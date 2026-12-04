@@ -1,0 +1,220 @@
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { Client, useApp, uuid } from './helpers.js';
+
+const ctx = useApp({ registerRateLimit: 100 });
+
+const register = (client, email = `${uuid()}@test.cz`, password = 'dlouhe-heslo', extra = {}) =>
+  client.post('/api/auth/register', { email, password, ...extra });
+
+/** Druhá instance API nad stejnou databází s jiným režimem registrace. */
+async function appWith(config) {
+  const app = await buildApp({
+    mongo: ctx.mongo,
+    config: { sessionKey: randomBytes(32), cookieSecure: false, ...config },
+  });
+  return app;
+}
+
+describe('registrace (N11)', () => {
+  it('založí účet, rovnou přihlásí a nový uživatel začíná bez dat', async () => {
+    const client = new Client(ctx.app);
+    const res = await register(client, ' Nova@Onward.cz ');
+    expect(res.statusCode).toBe(200);
+    expect(res.data.user).toEqual({ id: expect.any(String), email: 'nova@onward.cz' });
+    expect((await client.get('/api/auth/me')).data.user.email).toBe('nova@onward.cz');
+    expect((await client.get('/api/projects')).data.projects).toEqual([]);
+    expect((await client.get('/api/auth/config')).data).toEqual({ registration: 'open' });
+
+    // a může se příště přihlásit heslem
+    const again = await new Client(ctx.app).post('/api/auth/login', {
+      email: 'nova@onward.cz',
+      password: 'dlouhe-heslo',
+    });
+    expect(again.statusCode).toBe(200);
+  });
+
+  it('obsazený e-mail = 409 EMAIL_TAKEN, krátké heslo = 400 VALIDATION', async () => {
+    const email = `${uuid()}@test.cz`;
+    await register(new Client(ctx.app), email);
+    const taken = await register(new Client(ctx.app), email.toUpperCase());
+    expect(taken.statusCode).toBe(409);
+    expect(taken.data.code).toBe('EMAIL_TAKEN');
+
+    const short = await register(new Client(ctx.app), undefined, '1234567');
+    expect(short.statusCode).toBe(400);
+    expect(short.data.code).toBe('VALIDATION');
+  });
+
+  it('účty jsou oddělené: druhý uživatel nevidí ani neupraví data prvního (I8)', async () => {
+    const alice = new Client(ctx.app);
+    await register(alice);
+    const { id } = await alice.createProject('Alenčin');
+    const bob = new Client(ctx.app);
+    await register(bob);
+    expect((await bob.get('/api/projects')).data.projects).toEqual([]);
+    expect((await bob.get(`/api/projects/${id}`)).statusCode).toBe(404);
+    expect((await bob.patch(`/api/projects/${id}`, { name: 'Bobův' })).statusCode).toBe(404);
+    expect((await alice.project(id)).project.name).toBe('Alenčin');
+  });
+
+  it('REGISTRATION=closed registraci odmítne, REGISTRATION_CODE vyžaduje kód', async () => {
+    const closed = await appWith({ registration: 'closed' });
+    const coded = await appWith({ registrationCode: 'rodina-2026' });
+    try {
+      expect((await new Client(closed).get('/api/auth/config')).data.registration).toBe('closed');
+      const refused = await register(new Client(closed));
+      expect(refused.statusCode).toBe(403);
+      expect(refused.data.code).toBe('REGISTRATION_CLOSED');
+      expect(refused.data.title).toBe('Forbidden');
+
+      expect((await new Client(coded).get('/api/auth/config')).data.registration).toBe('code');
+      const noCode = await register(new Client(coded));
+      expect(noCode.data.code).toBe('INVALID_CODE');
+      const wrong = await register(new Client(coded), undefined, undefined, { code: 'rodina' });
+      expect(wrong.statusCode).toBe(403);
+      const ok = await register(new Client(coded), undefined, undefined, { code: 'rodina-2026' });
+      expect(ok.statusCode).toBe(200);
+    } finally {
+      await closed.close();
+      await coded.close();
+    }
+  });
+
+  it('omezí počet registrací z jedné IP adresy', async () => {
+    const limited = await appWith({ registerRateLimit: 2 });
+    try {
+      const results = [];
+      for (let i = 0; i < 3; i += 1) results.push(await register(new Client(limited)));
+      expect(results.map((r) => r.statusCode)).toEqual([200, 200, 429]);
+    } finally {
+      await limited.close();
+    }
+  });
+});
+
+describe('účet (N11)', () => {
+  it('změna hesla: špatné současné heslo = 403 (neodhlásí), jinak odhlásí ostatní zařízení', async () => {
+    const email = `${uuid()}@test.cz`;
+    const laptop = new Client(ctx.app);
+    await register(laptop, email, 'stare-heslo');
+    const phone = new Client(ctx.app);
+    await phone.post('/api/auth/login', { email, password: 'stare-heslo' });
+
+    const wrong = await laptop.post('/api/auth/password', {
+      currentPassword: 'spatne',
+      newPassword: 'nove-heslo-123',
+    });
+    expect(wrong.statusCode).toBe(403);
+    expect(wrong.data.code).toBe('WRONG_PASSWORD');
+    expect((await laptop.get('/api/auth/me')).statusCode).toBe(200);
+
+    const changed = await laptop.post('/api/auth/password', {
+      currentPassword: 'stare-heslo',
+      newPassword: 'nove-heslo-123',
+    });
+    expect(changed.statusCode).toBe(200);
+    expect((await laptop.get('/api/projects')).statusCode).toBe(200);
+    expect((await phone.get('/api/projects')).statusCode).toBe(401);
+
+    const old = await new Client(ctx.app).post('/api/auth/login', {
+      email,
+      password: 'stare-heslo',
+    });
+    expect(old.statusCode).toBe(401);
+    const fresh = await new Client(ctx.app).post('/api/auth/login', {
+      email,
+      password: 'nove-heslo-123',
+    });
+    expect(fresh.statusCode).toBe(200);
+  });
+
+  it('smazání účtu odstraní všechna data uživatele a jen jeho; e-mail jde znovu použít', async () => {
+    const email = `${uuid()}@test.cz`;
+    const client = new Client(ctx.app);
+    const { data } = await register(client, email, 'heslo-ke-smazani');
+    const { id: projectId, sectionId } = await client.createProject('Smazat');
+    await client.post('/api/tasks', { id: uuid(), sectionId, title: 'Úkol' });
+    const other = new Client(ctx.app);
+    await register(other);
+    const { id: otherProject } = await other.createProject('Zůstane');
+
+    const wrong = await client.delete('/api/auth/account', { password: 'spatne' });
+    expect(wrong.statusCode).toBe(403);
+
+    const deleted = await client.delete('/api/auth/account', { password: 'heslo-ke-smazani' });
+    expect(deleted.statusCode).toBe(204);
+    const { db } = ctx.mongo;
+    for (const name of ['projects', 'sections', 'tasks', 'ops']) {
+      expect(await db.collection(name).countDocuments({ ownerId: data.user.id })).toBe(0);
+    }
+    expect(await db.collection('users').countDocuments({ _id: data.user.id })).toBe(0);
+    expect(await db.collection('projects').countDocuments({ _id: projectId })).toBe(0);
+    expect((await other.project(otherProject)).project.name).toBe('Zůstane');
+    expect((await client.get('/api/auth/me')).statusCode).toBe(401);
+
+    expect((await register(new Client(ctx.app), email)).statusCode).toBe(200);
+  });
+
+  it('cookie smazaného účtu neplatí ani na jiném zařízení', async () => {
+    const email = `${uuid()}@test.cz`;
+    const first = new Client(ctx.app);
+    await register(first, email, 'heslo-ke-smazani');
+    const second = new Client(ctx.app);
+    await second.post('/api/auth/login', { email, password: 'heslo-ke-smazani' });
+    await first.delete('/api/auth/account', { password: 'heslo-ke-smazani' });
+    expect((await second.get('/api/projects')).statusCode).toBe(401);
+  });
+
+  it('„Odhlásit ostatní zařízení“ zneplatní ostatní cookie, toto zařízení zůstane', async () => {
+    const email = `${uuid()}@test.cz`;
+    const laptop = new Client(ctx.app);
+    await register(laptop, email, 'heslo-123456');
+    const borrowed = new Client(ctx.app);
+    await borrowed.post('/api/auth/login', { email, password: 'heslo-123456' });
+    expect((await laptop.post('/api/auth/sessions/revoke')).statusCode).toBe(200);
+    expect((await laptop.get('/api/projects')).statusCode).toBe(200);
+    expect((await borrowed.get('/api/projects')).statusCode).toBe(401);
+  });
+
+  it('starší session bez verze přihlášení dál platí (účty z doby před N11)', async () => {
+    const client = await ctx.signUp();
+    expect((await client.get('/api/projects')).statusCode).toBe(200);
+  });
+});
+
+describe('limity pokusů (N11)', () => {
+  const login = (app, email, ip) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email, password: 'spatne' },
+      headers: ip ? { 'x-forwarded-for': ip } : {},
+    });
+
+  it('jedna IP nezkusí heslo na neomezeně mnoho e-mailů', async () => {
+    const app = await appWith({ loginRateLimit: 2 });
+    try {
+      const codes = [];
+      for (let i = 0; i < 11; i += 1) codes.push((await login(app, `u${i}@test.cz`)).statusCode);
+      expect(codes.slice(0, 10).every((code) => code === 401)).toBe(true);
+      expect(codes[10]).toBe(429);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('za proxy (TRUST_PROXY) se počítá skutečná IP klienta, ne IP proxy', async () => {
+    // inject přichází z 127.0.0.1 = „proxy“
+    const app = await appWith({ loginRateLimit: 1, trustProxy: 'loopback' });
+    try {
+      expect((await login(app, 'a@test.cz', '203.0.113.1')).statusCode).toBe(401);
+      expect((await login(app, 'a@test.cz', '203.0.113.1')).statusCode).toBe(429);
+      // jiný klient se stejným e-mailem zablokovaný není (útočník nezamkne cizí účet)
+      expect((await login(app, 'a@test.cz', '203.0.113.2')).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+});

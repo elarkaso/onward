@@ -10,7 +10,7 @@ Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném
 |---|---|
 | **N6** Koš | Smazané úkoly (i s pod-úkoly), oddíly a projekty zůstávají **30 dní v koši** (navigace → **Koš**, `/kos`). Jdou obnovit i po jiných změnách, kdy už „Zpět“ nefunguje. Obnovení jde samo vrátit (Zpět, `Ctrl+Z`). Trvalé smazání jedné položky i „Vysypat koš“ se potvrzuje. |
 | **N7** Offline | Aplikace se **otevře bez sítě** (service worker) s posledními daty (IndexedDB). Změny provedené offline se uloží v zařízení, **přežijí zavření prohlížeče** a odešlou se po připojení. Lišta nahoře hlásí „Jste offline“ a počet čekajících změn. |
-| **N7** PWA | Aplikaci jde **nainstalovat** (manifest, ikony, `display: standalone`). Nová verze se načte, až to uživatel potvrdí v toastu „Je připravená nová verze · Načíst“. |
+| **N7** PWA | Aplikaci jde **nainstalovat** (manifest, ikony, `display: standalone`). Nová verze se načte, až to uživatel potvrdí v toastu „Je připravená nová verze Onwardu. · Načíst“. |
 
 | Kontrola | Výsledek |
 |---|---|
@@ -108,7 +108,7 @@ flowchart TB
 | **TanStack Query + IndexedDB** | data z API a čekající příkazy | Query ví, co je čerstvé, co zastaralé a co čeká na odeslání. Service worker by o tom nevěděl nic. |
 | **onlineManager** | stav připojení | pozastaví odesílání bez sítě a po připojení pokračuje |
 
-Service worker **záměrně neukládá `/api`** (`navigateFallbackDenylist: [/^\/api\//]`). Kdyby data cachovaly dvě vrstvy, rozcházely by se.
+Service worker **záměrně neukládá `/api`**: precache obsahuje jen soubory aplikace a `runtimeCaching` není nastavené. `navigateFallbackDenylist: [/^\/api\//]` navíc zajistí, že navigace na `/api/…` nedostane `index.html`. Kdyby data cachovaly dvě vrstvy, rozcházely by se.
 
 ### 3.2 Klíčový refaktoring: příkaz jako čistá data
 

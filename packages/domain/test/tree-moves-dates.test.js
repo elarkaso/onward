@@ -3,11 +3,11 @@ import {
   applyChanges,
   createState,
   deleteCounts,
-  dropTarget,
   dueKind,
   sortTasks,
   indentTarget,
   outdentTarget,
+  projectDrop,
   projectProgress,
   rankAfter,
   sectionOpenCount,
@@ -137,13 +137,60 @@ describe('move targets', () => {
     expect(stepTarget(w.state, id('C'), 'up')).toBeNull();
   });
 
-  it('drop before/after a row in another branch makes the task its sibling (never nests)', () => {
-    const w = world();
-    apply(w, indentTarget(w.state, id('B')));
-    apply(w, dropTarget(w.state, id('C'), id('B'), 'before'));
-    expect(titles(w, 'P/Úkoly', 'A')).toEqual(['C', 'B']);
-    apply(w, dropTarget(w.state, id('X'), id('A'), 'after'));
-    expect(titles(w, 'P/Úkoly')).toEqual(['A', 'X']);
+  describe('projectDrop (N13: drag with horizontal offset)', () => {
+    // A (0) › B (1), C (0); řádky bez taženého úkolu
+    const nested = () => {
+      const w = world();
+      apply(w, indentTarget(w.state, id('B')));
+      return w;
+    };
+    const row = (name, depth) => ({ id: id(name), depth });
+    const drop = (w, task, rows, index, depth, section = 'P/Úkoly') =>
+      projectDrop(w.state, { taskId: id(task), sectionId: id(section), rows, index, depth });
+
+    it('the offset picks the depth between the neighbours: sibling, child, grandchild', () => {
+      const rows = [row('A', 0), row('B', 1)];
+      // bez posunu na stejném místě = nic se nemění
+      expect(drop(nested(), 'C', rows, 2, 0)).toEqual({ depth: 0, target: null });
+
+      let w = nested();
+      const asChild = drop(w, 'C', rows, 2, 1);
+      expect(asChild.depth).toBe(1);
+      apply(w, asChild.target);
+      expect(titles(w, 'P/Úkoly', 'A')).toEqual(['B', 'C']);
+
+      w = nested();
+      const asGrandchild = drop(w, 'C', rows, 2, 2);
+      apply(w, asGrandchild.target);
+      expect(titles(w, 'P/Úkoly', 'B')).toEqual(['C']);
+    });
+
+    it('clamps: at most one level below the row above, at least the depth of the row below', () => {
+      const w = nested();
+      expect(drop(w, 'C', [row('A', 0), row('B', 1)], 2, 7).depth).toBe(2);
+      // mezi A a jeho dítětem B: jen jako první dítě A, i když táhne doleva
+      const between = drop(w, 'C', [row('A', 0), row('B', 1)], 1, -3);
+      expect(between.depth).toBe(1);
+      apply(w, between.target);
+      expect(titles(w, 'P/Úkoly', 'A')).toEqual(['C', 'B']);
+    });
+
+    it('top of the list is always top level; works across sections', () => {
+      const w = nested();
+      const target = drop(w, 'X', [row('A', 0), row('B', 1), row('C', 0)], 0, 3);
+      expect(target.depth).toBe(0);
+      apply(w, target.target);
+      expect(titles(w, 'P/Úkoly')).toEqual(['X', 'A', 'C']);
+      expect(titles(w, 'Backlog')).toEqual([]);
+    });
+
+    it('dragging left outdents a subtask behind its former parent', () => {
+      const w = nested();
+      const rows = [row('A', 0), row('C', 0)];
+      expect(drop(w, 'B', rows, 1, 1).target).toBeNull(); // pořád první dítě A
+      apply(w, drop(w, 'B', rows, 1, 0).target);
+      expect(titles(w, 'P/Úkoly')).toEqual(['A', 'B', 'C']);
+    });
   });
 
   it('stepListTarget moves sections/projects by one place', () => {

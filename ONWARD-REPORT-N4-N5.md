@@ -76,12 +76,14 @@ const found = await db.collection('tasks').find({
 |---|---|
 | `GET /api/views/today?today=` | `{today, tasks, truncated}`: termín ≤ dnes |
 | `GET /api/views/upcoming?today=&days=14` | `{today, until, tasks, truncated}`: dnes < termín ≤ dnes + `days` (1–90) |
+| `GET /api/search?q=` | `{terms, tasks, total}`: nejvýš 50 nejlepších z nejvýš 500 kandidátů, u poznámky `noteSnippet` (kap. 4). Od N11 limit 120 požadavků za minutu na uživatele. |
 
 ### 3.4 Frontend
 
 - **`ViewTaskRow`** (`features/views/ViewTaskRow.jsx`) je řádek pro pohledy i hledání. Na rozdíl od S2 to není strom (`treeitem` s roving tabindexem), ale **obyčejný seznam**: checkbox a **odkaz** s názvem jsou přirozené zastávky klávesy Tab, Enter na odkazu otevře detail. Štítky (priorita, termín, `n/m`, poznámka) používají stejnou komponentu `TaskMeta` jako S2.
 - **Skupiny** (`TaskGroup`) vypadají jako karty oddílů v S2: „Po termínu“ jantarově, „Dnes“ akcentovou barvou, vždy s textem. Význam tedy nikdy nenese jen barva.
 - **Nadpis dne** `dayHeading()` skládá „Zítra · so 5. 12.“ z doménové funkce `longDate`. Rok se přidá, jen když se liší od letošního.
+  - **Aktualizace (N8):** `dayHeading` i `longDate` jsou od N8 v `apps/web/src/i18n/dates.js` (podle jazyka); `ViewPages.jsx` je jen importuje.
 
 ### 3.5 Dokončení mimo projekt
 
@@ -108,6 +110,8 @@ export function invalidateDerived(queryClient) {
 }
 ```
 
+(Od N6 zneplatňuje i koš, `keys.trash`.)
+
 Volá ji úspěšný příkaz (`useCommand`), „Zpět“ (`undo.js`) i import (`TransferDialog`). Dřív tam byly tři kopie stejného volání pro seznamy projektů. `invalidateQueries` data jen označí jako zastaralá a znovu se načtou, až když je někdo zobrazuje, takže to nic nestojí.
 
 Pohledy mají navíc `staleTime: 0`: při každém otevření stránky se načtou znovu. Projeví se tak i změny z jiného zařízení. E2E test na to narazil: data vložená přes API se v pohledu neukázala, protože navigace měla výsledek „Dnes“ v cache z doby před vložením.
@@ -120,13 +124,13 @@ Vzor hledání žije v `@onward/domain` (`src/search.js`), protože ho potřebuj
 
 ```js
 termPattern('dlaz')
-// → '[dď][lĺľłLĹĽŁ][aáäàâăąåAÁÄÀÂĂĄÅ][zžźżZŽŹŻ]'
+// → '[dďDĎ][lĺľłLĹĽŁ][aáäàâăąåAÁÄÀÂĂĄÅ][zžźżZŽŹŻ]'
 ```
 
 - Každé písmeno se nahradí **třídou znaků** se všemi variantami s diakritikou.
 - **Velká písmena jsou v třídě výslovně.** Příznak `i` (ignoruj velikost) v MongoDB (knihovna PCRE) nemusí sjednotit velikost u znaků mimo ASCII, tedy právě u `Ž` a `ž`.
 - Speciální znaky regulárních výrazů se escapují: dotaz `c++ (kurz` hledá doslova tento text a `.*` nenajde všechno.
-- `searchTerms()` rozdělí dotaz na nejvýš 5 slov po 100 znacích. **Každé slovo musí být v názvu nebo v poznámce** (AND mezi slovy, OR mezi poli).
+- `searchTerms()` zkrátí dotaz na 100 znaků a rozdělí ho na nejvýš 5 slov (od N11 se řídicí znaky mění na mezeru). **Každé slovo musí být v názvu nebo v poznámce** (AND mezi slovy, OR mezi poli).
 
 ### 4.2 Relevance
 

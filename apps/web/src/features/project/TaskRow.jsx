@@ -134,7 +134,11 @@ function TaskRowImpl({
         dnd?.indicator === 'after' && styles.dropAfter,
         className,
       )}
-      style={{ '--lvl': level }}
+      style={{
+        '--lvl': level,
+        // N13: čára při tažení začíná v hloubce, kam úkol padne.
+        ...(dnd?.indicator ? { '--drop-lvl': Math.min(dnd.indicatorDepth ?? depth, 3) } : {}),
+      }}
       onFocus={(event) => {
         if (event.target === event.currentTarget) onFocusRow?.(task);
       }}

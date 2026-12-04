@@ -1,4 +1,4 @@
 # compose.dev.yaml — vývoj: MongoDB dostupná jen z hostitele, API a Vite běží lokálně
 services:
   mongo:
-    ports: ["127.0.0.1:27017:27017"]
+    ports: ['127.0.0.1:27017:27017']

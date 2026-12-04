@@ -56,3 +56,8 @@
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
+.switchHint {
+  margin: 0 0 0 calc(40px + var(--space-3));
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}

@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router';
+import { AccountPage } from '../features/account/AccountPage.jsx';
 import { Login } from '../features/auth/Login.jsx';
+import { Register } from '../features/auth/Register.jsx';
 import { ArchivePage } from '../features/projects/ArchivePage.jsx';
 import { ProjectsPage } from '../features/projects/ProjectsPage.jsx';
 import { ProjectPage } from '../features/project/ProjectPage.jsx';
@@ -12,6 +14,7 @@ import { Shell } from './Shell.jsx';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
+  { path: '/registrace', element: <Register /> },
   {
     element: <AuthGate />,
     children: [
@@ -24,6 +27,7 @@ export const router = createBrowserRouter([
           { path: 'nadchazejici', element: <UpcomingPage /> },
           { path: 'hledat', element: <SearchPage /> },
           { path: 'kos', element: <TrashPage /> },
+          { path: 'ucet', element: <AccountPage /> },
           {
             path: 'p/:projectId',
             element: <ProjectPage />,

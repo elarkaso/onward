@@ -229,7 +229,7 @@ Při chybě (409, 5xx, výpadek sítě po opakování) vrátí klient cache do s
 | `projects` | projekty včetně `rev` |
 | `sections` | oddíly (`projectId`) |
 | `tasks` | úkoly všech úrovní, plochě |
-| `ops` | operace s před-obrazem pro „Zpět“, automaticky mazané po 24 h |
+| `ops` | operace s před-obrazem pro „Zpět“, automaticky mazané po 24 h (od N6 smazání po 30 dnech, koš) |
 
 Dokument úkolu:
 
@@ -289,6 +289,8 @@ Dokument operace:
 | `tasks` | `{ownerId: 1, projectId: 1}` | načtení projektu (S2 i každý příkaz), agregace pro S1 |
 | `ops` | `{ownerId: 1, at: -1}` | „je to poslední operace?“ (I9) |
 | `ops` | `{at: 1}`, `expireAfterSeconds: 86400` | automatický úklid operací po 24 h |
+
+> **Aktualizace:** pro I9 slouží index `{ownerId: 1, seq: -1}` (plán, O3). Od N6 řídí úklid `ops` TTL index `{expiresAt: 1}`: smazání 30 dní kvůli koši, ostatní operace 24 h. Přibyly indexy `tasks {ownerId, done, due}` a `{ownerId, parentId}` (N4) a `ops {ownerId, type, at}` (N6).
 
 Indexy zakládá API při startu (`createIndexes` je idempotentní). Tvar dokumentů hlídá zod na vstupu API, jiná cesta zápisu do DB není.
 
@@ -423,6 +425,7 @@ Dlouhý stisk na mobilu: dnd-kit zahájí tažení po 300 ms. Skončí-li tažen
 - Mutace: v `onMutate` se nad cache spustí stejná doménová funkce jako na serveru, takže UI reaguje okamžitě. `onSuccess` sloučí `changes` ze serveru (autorita), `onError` vrátí cache a ukáže toast ⚠.
 - `scope: {id: projectId}`: mutace jednoho projektu odcházejí v pořadí, ve kterém je uživatel udělal (přidat a hned dokončit).
 - Bez sítě se mutace pozastaví a odešlou po obnovení spojení, dokud je stránka otevřená.
+  - **Aktualizace (N7):** fronta mutací i cache se ukládají do IndexedDB, takže změny provedené offline přežijí i zavření prohlížeče. Viz `ONWARD-REPORT-N6-N7.md`.
 - Strom, počty oddílů, `n/m` a „Dokončené (n)“ se počítají memoizovaně z plochého seznamu (`@onward/domain/tree`).
 - `refetchOnWindowFocus`: po přechodu z mobilu na desktop jsou data čerstvá.
 - `Ctrl+Z`: globální handler vezme `lastOpId` a zavolá `POST /api/ops/:opId/undo`. Při 409 `UNDO_STALE` ukáže toast „Tuto akci už nejde vrátit“.
@@ -531,7 +534,7 @@ services:
 
 secrets:
   session_key:
-    file: ./secrets/session_key # vytvoří: npx @fastify/secure-session > secrets/session_key
+    file: ./secrets/session_key # vytvoří: npm run session-key
 
 volumes:
   mongo-data:
@@ -569,14 +572,15 @@ services:
 | Produkce | jeden VPS nebo domácí server: `DOMAIN=onward.example.cz docker compose up -d --build`. Caddy si sám vydá TLS certifikát. |
 | Zálohy | služba `backup`: denně `mongodump --gzip`, drží 14 dní. Obnova `mongorestore --gzip --archive=…`, vyzkoušet před ostrým provozem. Kopii mimo server (rsync, cloud) doporučuji. |
 | Bezpečnost DB | Port MongoDB se v produkci nepublikuje (jen interní síť Compose). Autentizace v replica setu vyžaduje i `keyFile`. Doporučuji ji zapnout, pokud server sdílí víc služeb. |
-| Účet | `npm run user:create -w apps/api` (CLI, heslo do argon2). Registrace v UI není. |
+| Účty | Registrace v UI (`/registrace`, N11), výchozí `REGISTRATION=open` i v compose (po aktualizaci existující instance se tedy otevře). `REGISTRATION=closed` ji vypne, `REGISTRATION_CODE=…` ji pustí jen s kódem pozvánky. CLI `npm run user:create -w apps/api` zakládá účty i mění hesla (obnova zapomenutého hesla). `TRUST_PROXY` = adresy proxy před API (v compose `uniquelocal`), aby limity pokusů viděly skutečné IP. Limity pokusů: `LOGIN_RATE_LIMIT` (přihlášení za 15 min pro IP + e-mail, výchozí 10; na samotnou IP 5×; na změnu hesla a smazání účtu stejný počet na uživatele) a `REGISTER_RATE_LIMIT` (registrace za hodinu z jedné IP, výchozí 5). `COOKIE_SECURE` přepíše příznak `Secure` cookie (v compose `true`). Všechny proměnné popisuje `.env.example`. |
 | Logy a zdraví | pino JSON na stdout. `GET /api/health` slouží jako healthcheck kontejneru `api`. |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) na push do `main` a na pull requesty. Joby: `checks` (aktuálnost `tokens.css`, ESLint, `prettier --check`, build webu), `test` (domain, API s Testcontainers a web zvlášť), `e2e` (Playwright v Chromiu nad MongoDB z `npm run db:up`, při selhání artefakt s HTML reportem a `test-results`) a `images` (build obou Dockerfile s cache v GHA, až po zelených `checks`, `test` a `e2e`). Z `main` se image pushnou do GHCR jako `ghcr.io/<owner>/<repo>/api` a `/web` s tagy `sha-<commit>` a `latest`, na PR se jen sestaví. |
 
 ## 7. Rizika a otevřené otázky
 
 | # | Riziko / otázka | Návrh |
 |---|---|---|
-| 1 | Bez sítě nejde zapisovat (mobil v metru). | MVP: pozastavené mutace se odešlou po obnovení sítě, dokud je stránka otevřená. Plný offline (PWA, uložená cache a fronta) v roadmapě. Příkazy s klientskými id jsou na to připravené. |
+| 1 | Bez sítě nejde zapisovat (mobil v metru). | MVP: pozastavené mutace se odešlou po obnovení sítě, dokud je stránka otevřená. Plný offline (PWA, uložená cache a fronta) v roadmapě. Příkazy s klientskými id jsou na to připravené. **Aktualizace (N7):** vyřešeno, fronta a cache přežijí i zavření prohlížeče. |
 | 2 | Vize neřeší přidání nebo přesun otevřeného úkolu pod hotového rodiče. | Odvozeno z invariantu „hotový rodič = hotový podstrom“: hotoví předci se znovu otevřou, stejně jako při znovuotevření pod-úkolu. **K potvrzení.** |
 | 3 | Nejbližší termín na kartě S1: jen úkoly nejvyšší úrovně, nebo všechny? | Návrh: všechny otevřené úkoly projektu. |
 | 4 | Délkové limity názvů a poznámky | návrh 200 / 500 / 20 000 znaků |

@@ -1,3 +1,5 @@
 apps/web/src/styles/tokens.css
 preview/
 *.md
+# Vlastní formát npm (přepisuje ho při každé instalaci)
+package.json

@@ -4,6 +4,8 @@ import { useT } from '../../i18n/index.js';
 import { Icon } from '../../ui/Icon.jsx';
 import { cx } from '../../ui/cx.js';
 import styles from './AddRow.module.css';
+import { QuickParseHint } from './QuickParseHint.jsx';
+import { useQuickParse } from './useQuickParse.js';
 
 /** Pole pro název. Existuje jen dokud je řádek otevřený, takže se text i chyba po zavření samy zahodí. */
 function AddField({
@@ -11,6 +13,7 @@ function AddField({
   context,
   depth,
   className,
+  quickParse,
   onClose,
   onSubmit,
   onIndent,
@@ -20,21 +23,26 @@ function AddField({
   const [error, setError] = useState(null);
   const inputRef = useRef(null);
   const errorId = useId();
+  const hintId = useId();
   const t = useT();
+  const quick = useQuickParse(value, quickParse);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   function submit() {
-    const problem = nameError(value, { max: 500, escHint: true });
+    // Rozpoznaný termín a priorita se z názvu odřežou; kontrola platí pro výsledný název.
+    const fields = quick.resolve(value);
+    const problem = nameError(fields.title, { max: 500, escHint: true });
     if (problem) {
       setError(problem);
       return;
     }
-    onSubmit(value.trim());
+    onSubmit(fields);
     setValue('');
     setError(null);
+    quick.reset();
   }
 
   function onKeyDown(event) {
@@ -55,6 +63,10 @@ function AddField({
     }
   }
 
+  const describedBy = [error ? errorId : null, quickParse ? hintId : null]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
       className={cx(styles.addRow, styles.adding, className)}
@@ -67,13 +79,14 @@ function AddField({
           className={cx(styles.field, error && styles.invalid)}
           aria-label={ariaLabel}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={describedBy || undefined}
           value={value}
           maxLength={500}
           placeholder={context}
           onChange={(event) => {
             setValue(event.target.value);
             setError(null);
+            quick.track(event.target.value);
           }}
           onKeyDown={onKeyDown}
         />
@@ -82,6 +95,16 @@ function AddField({
             <Icon name="alert" />
             {error}
           </div>
+        ) : null}
+        {quickParse ? (
+          <QuickParseHint
+            id={hintId}
+            result={quick.recognized}
+            onKeep={() => {
+              quick.keepInTitle();
+              inputRef.current?.focus();
+            }}
+          />
         ) : null}
       </div>
       <span className={styles.hint}>
@@ -94,10 +117,13 @@ function AddField({
 /**
  * Řádek přidání: „+ Přidat úkol“ → inline pole. Enter uloží a pole zůstane otevřené, Esc ho zavře,
  * prázdný název ukáže ⚠ chybu. Je-li zadáno `onIndent` / `onOutdent`, zanořuje je Tab / Shift+Tab.
+ * `onSubmit` dostane `{ title, due, priority }`; s `quickParse` (N10) se termín a priorita
+ * rozpoznají na konci názvu (podle nastavení), jinak je `due: null` a `priority: 'none'`.
  *
  * @param {{ label: string, ariaLabel: string, open: boolean, depth?: number,
- *   onOpen: () => void, onClose: () => void, onSubmit: (title: string) => void,
- *   onIndent?: () => void, onOutdent?: () => void, context?: string, className?: string }} props
+ *   onOpen: () => void, onClose: () => void, onSubmit: (fields: { title: string, due: string | null, priority: string }) => void,
+ *   onIndent?: () => void, onOutdent?: () => void, context?: string, className?: string,
+ *   quickParse?: boolean }} props
  */
 export function AddRow({
   label,
@@ -111,6 +137,7 @@ export function AddRow({
   onOutdent,
   context,
   className,
+  quickParse = false,
 }) {
   const triggerRef = useRef(null);
   const wasOpen = useRef(false);
@@ -140,6 +167,7 @@ export function AddRow({
       context={context}
       depth={depth}
       className={className}
+      quickParse={quickParse}
       onClose={onClose}
       onSubmit={onSubmit}
       onIndent={onIndent}

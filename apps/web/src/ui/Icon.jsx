@@ -26,6 +26,7 @@ const SYMBOLS = {
   arrow: 'M5 12h14M13 6l6 6-6 6',
   menu: 'M4 7h16M4 12h16M4 17h16',
   logout: 'M9 4H5v16h4M16 8l4 4-4 4M20 12H9',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
   restore: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5',
   up: 'M12 19V5M6 11l6-6 6 6',

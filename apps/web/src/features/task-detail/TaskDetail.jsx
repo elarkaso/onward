@@ -136,13 +136,16 @@ function Subtree({ state, task, readOnly, mobile, today, actions, onOpenTask, on
             open={adding}
             onOpen={() => setAdding(true)}
             onClose={() => setAdding(false)}
-            onSubmit={(title) => {
+            quickParse
+            onSubmit={({ title, due, priority }) => {
               setExpanded(task._id, true);
               run('task.create', {
                 id: crypto.randomUUID(),
                 sectionId: task.sectionId,
                 parentId: task._id,
                 title,
+                due,
+                priority,
               });
             }}
           />

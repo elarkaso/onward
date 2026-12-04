@@ -2,7 +2,7 @@ import { DEFAULT_NAMES } from '../commands/projects.js';
 import { LIMITS } from '../schemas.js';
 import { childrenOf, sectionsOf, topLevelOf } from '../tree.js';
 import { parseCsv, toCsv } from './csv.js';
-import { cleanLine, cleanNote, importError } from './plan.js';
+import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
 
 /**
  * CSV jednoho projektu ve formátu, který používá Todoist (TYPE, CONTENT, DESCRIPTION,
@@ -168,6 +168,11 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
     return section;
   };
 
+  // Velikost hlídat před rozborem: obří soubor nesmí zablokovat server ostatním (N11).
+  if (rows.length - 1 > IMPORT_LIMITS.rows) {
+    throw importError('TOO_LARGE', `${rows.length - 1} rows`);
+  }
+
   rows.slice(1).forEach((row, index) => {
     const line = index + 2; // řádek 1 je hlavička
     const cell = (key) => (columns[key] === undefined ? '' : (row[columns[key]] ?? '').trim());
@@ -224,7 +229,9 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
       children: [],
     };
     (depth === 1 ? current.tasks : stack[depth - 2].children).push(task);
-    stack = [...stack.slice(0, depth - 1), task];
+    // Bez kopírování: hluboké zanoření by jinak stálo O(n²).
+    stack.length = depth - 1;
+    stack.push(task);
     lastTask = task;
   });
 

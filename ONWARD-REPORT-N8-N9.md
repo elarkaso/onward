@@ -16,7 +16,7 @@ Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném
 |---|---|
 | Unit testy domény | 103/103 (testy textů termínů přešly na frontend, přibyly testy `dueKind` a `sortTasks`) |
 | Integrační testy API (skutečná MongoDB) | 66/66 (2 nové) |
-| Komponentové testy FE | 100/100 (31 nových) |
+| Komponentové testy FE | 100/100 (32 nových; 1 test českých tvarů v `DeleteDialog.test.jsx` nahradily testy katalogu) |
 | E2E v prohlížeči | 23/23 (2 nové) |
 | ESLint, Prettier, build | čisté |
 
@@ -168,7 +168,7 @@ Při běhu celé sady E2E se ukázal **závod v testu N2**: `count()` v Playwrig
 ## 5. Omezení
 
 - **Manifest PWA** (`lang`, popis) je česky. Manifest je statický soubor a jazyk instalované aplikace se nemění podle volby v aplikaci.
-- **Přihlašovací stránka** nemá přepínač jazyka. Řídí se jazykem prohlížeče nebo volbou uloženou z dřívějška.
+- **Přihlašovací stránka** nemá přepínač jazyka. Řídí se jazykem prohlížeče nebo volbou uloženou z dřívějška. (Od N11 totéž platí pro registraci.)
 - Název souboru zálohy zůstává `onward-zaloha-….json` v obou jazycích.
 - Řazení a skrytí se nepřenáší mezi zařízeními (záměrně, viz 3.2).
 

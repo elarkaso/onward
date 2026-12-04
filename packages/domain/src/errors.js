@@ -13,6 +13,12 @@ export const ERROR_CODES = /** @type {const} */ ({
   IMPORT_INVALID: 'IMPORT_INVALID',
   TRASH_CONFLICT: 'TRASH_CONFLICT',
   TRASH_TARGET_MISSING: 'TRASH_TARGET_MISSING',
+  // N11: účty
+  EMAIL_TAKEN: 'EMAIL_TAKEN',
+  REGISTRATION_CLOSED: 'REGISTRATION_CLOSED',
+  INVALID_CODE: 'INVALID_CODE',
+  WRONG_PASSWORD: 'WRONG_PASSWORD',
+  RATE_LIMITED: 'RATE_LIMITED',
 });
 
 /** @type {Record<string, number>} */
@@ -27,6 +33,12 @@ export const HTTP_STATUS = {
   IMPORT_INVALID: 400,
   TRASH_CONFLICT: 409,
   TRASH_TARGET_MISSING: 409,
+  EMAIL_TAKEN: 409,
+  REGISTRATION_CLOSED: 403,
+  INVALID_CODE: 403,
+  // Ne 401: špatné současné heslo u přihlášeného uživatele ho nesmí odhlásit.
+  WRONG_PASSWORD: 403,
+  RATE_LIMITED: 429,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

@@ -24,7 +24,6 @@ button.addRow:hover {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: var(--space-1);
 }
 .field {
   height: 32px;
@@ -46,6 +45,7 @@ button.addRow:hover {
 }
 .error {
   display: flex;
+  margin-top: var(--space-1);
   align-items: flex-start;
   gap: var(--space-1);
   color: var(--color-danger);

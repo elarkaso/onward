@@ -93,8 +93,32 @@ export const inputSchemas = {
   }),
 };
 
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
+
 export const loginSchema = z.object({
   // Nejdřív ořez a malá písmena, teprve potom kontrola formátu.
-  email: z.string().trim().toLowerCase().pipe(z.email()),
+  email: emailSchema,
+  password: z.string().min(1).max(200),
+});
+
+/**
+ * N11: nové heslo. Jen délka, žádná pravidla o skladbě (NIST SP 800-63B):
+ * dlouhá věta je bezpečnější než krátké „Heslo1!“.
+ */
+export const PASSWORD_MIN_LENGTH = 8;
+const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(200);
+
+export const registerSchema = z.object({
+  email: emailSchema,
+  password: newPasswordSchema,
+  code: z.string().max(200).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: newPasswordSchema,
+});
+
+export const deleteAccountSchema = z.object({
   password: z.string().min(1).max(200),
 });

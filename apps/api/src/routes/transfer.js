@@ -34,6 +34,7 @@ function attachment(name) {
 export default async function transferRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
+  const perUser = (request) => `user:${request.session.get('userId') ?? request.ip}`;
 
   app.get('/api/export', guarded, async (request, reply) => {
     const data = await exportAll(db, request.userId);
@@ -60,7 +61,12 @@ export default async function transferRoutes(app) {
 
   app.post(
     '/api/import',
-    { ...guarded, bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024 },
+    {
+      ...guarded,
+      bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024,
+      // Import je nejdražší požadavek; s registrací ho nesmí jeden uživatel opakovat donekonečna.
+      config: { rateLimit: { max: 20, timeWindow: '1 hour', keyGenerator: perUser } },
+    },
     async (request) => {
       const body = parseInputWith(importBody, request.body);
       // Rozbor souboru je čistá doménová funkce: chyby (400 IMPORT_INVALID) vzniknou ještě před DB.

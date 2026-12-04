@@ -20,7 +20,8 @@ import viewRoutes from './routes/views.js';
  *   config: ReturnType<typeof import('./config.js').loadConfig>, logger?: any }} deps
  */
 export async function buildApp({ mongo, config, logger = false }) {
-  const app = Fastify({ logger, bodyLimit: 256 * 1024 });
+  // trustProxy: request.ip = skutečný klient za Caddy (limity pokusů podle IP, N11).
+  const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: config.trustProxy ?? false });
   app.decorate('mongo', mongo);
 
   // Prázdné JSON tělo (např. POST …/complete s Content-Type) = prázdný objekt.
@@ -40,7 +41,12 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(rateLimit, { global: false });
   await registerAuth(app, config);
 
-  await app.register(authRoutes, { loginRateLimit: config.loginRateLimit });
+  await app.register(authRoutes, {
+    loginRateLimit: config.loginRateLimit,
+    registerRateLimit: config.registerRateLimit,
+    registration: config.registration,
+    registrationCode: config.registrationCode,
+  });
   await app.register(projectRoutes);
   await app.register(sectionRoutes);
   await app.register(taskRoutes);

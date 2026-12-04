@@ -1,0 +1,41 @@
+import { localDateString, parseQuickAdd } from '@onward/domain';
+import { useMemo, useState } from 'react';
+import { useShortcutSettings } from '../shortcuts/settings.js';
+
+/**
+ * Rychlé zadání (N10) pro pole s názvem nového úkolu. Rozpoznává se jen při zapnutém nastavení
+ * a dokud uživatel pro aktuální zadání nezvolil „Ponechat v názvu“.
+ *
+ * @param {string} value text v poli
+ * @param {boolean} [enabled] pole smí rozpoznávat (u oddílů ne)
+ * @returns {{ recognized: ReturnType<typeof parseQuickAdd> | null,
+ *   resolve: (text: string) => { title: string, due: string | null, priority: string },
+ *   track: (next: string) => void, keepInTitle: () => void, reset: () => void }}
+ */
+export function useQuickParse(value, enabled = true) {
+  const setting = useShortcutSettings((s) => s.quickParse);
+  const [dismissed, setDismissed] = useState(false);
+  const active = enabled && setting && !dismissed;
+
+  const recognized = useMemo(() => {
+    if (!active) return null;
+    const result = parseQuickAdd(value, localDateString());
+    return result.tokens.length > 0 ? result : null;
+  }, [active, value]);
+
+  return {
+    recognized,
+    /** Výsledek pro odeslání; bez rozpoznávání je to surový název. */
+    resolve(text) {
+      if (!active) return { title: text.trim(), due: null, priority: 'none' };
+      const { title, due, priority } = parseQuickAdd(text, localDateString());
+      return { title: title.trim(), due, priority };
+    },
+    /** Vyprázdněné pole začíná nové zadání → „Ponechat v názvu“ přestane platit. */
+    track(next) {
+      if (next.trim() === '') setDismissed(false);
+    },
+    keepInTitle: () => setDismissed(true),
+    reset: () => setDismissed(false),
+  };
+}

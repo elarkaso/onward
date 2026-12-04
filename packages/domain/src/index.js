@@ -1,7 +1,10 @@
 export { DomainError, ERROR_CODES, HTTP_STATUS } from './errors.js';
 export {
   LIMITS,
+  PASSWORD_MIN_LENGTH,
   PRIORITIES,
+  changePasswordSchema,
+  deleteAccountSchema,
   dueSchema,
   idSchema,
   inputSchemas,
@@ -9,6 +12,7 @@ export {
   nameSchema,
   noteSchema,
   prioritySchema,
+  registerSchema,
   titleSchema,
 } from './schemas.js';
 export { compareRank, rankAfter } from './rank.js';
@@ -36,14 +40,15 @@ export { COMMANDS, executeCommand, parseInput } from './commands/index.js';
 export { DEFAULT_NAMES, DEFAULT_SECTION_NAME } from './commands/projects.js';
 export {
   appendPosition,
-  dropTarget,
   indentTarget,
   moveToSectionTarget,
+  projectDrop,
   outdentTarget,
   stepListTarget,
   stepTarget,
 } from './moves.js';
 export { addDays, dueKind, localDateString } from './dates.js';
+export { parseQuickAdd } from './quick-add.js';
 export { parseCsv, toCsv } from './transfer/csv.js';
 export {
   IMPORT_LIMITS,

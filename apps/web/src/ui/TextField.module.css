@@ -25,3 +25,9 @@
 .invalid {
   border-color: var(--color-danger);
 }
+
+.description {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--color-text-muted);
+}

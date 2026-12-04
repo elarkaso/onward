@@ -3,6 +3,15 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './client.js';
 import { keys } from './keys.js';
 
+/** N11: jak se na tomto serveru zakládají účty (`open` | `code` | `closed`). */
+export function useAuthConfig() {
+  return useQuery({
+    queryKey: keys.authConfig,
+    queryFn: () => api.get('/api/auth/config'),
+    staleTime: Infinity,
+  });
+}
+
 /** Přihlášený uživatel, nebo `null`. */
 export function useMe() {
   return useQuery({

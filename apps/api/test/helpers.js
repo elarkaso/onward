@@ -9,8 +9,9 @@ export const uuid = () => randomUUID();
 /**
  * Připraví aplikaci nad vlastní databází (každý testovací soubor má svou,
  * takže se testy navzájem neovlivní) a vrátí pomocníky.
+ * @param {Record<string, unknown>} [config] přepsání konfigurace (např. režim registrace)
  */
-export function useApp() {
+export function useApp(config = {}) {
   const ctx = {};
 
   beforeAll(async () => {
@@ -19,7 +20,7 @@ export function useApp() {
     await ensureIndexes(ctx.mongo.db);
     ctx.app = await buildApp({
       mongo: ctx.mongo,
-      config: { sessionKey: randomBytes(32), cookieSecure: false },
+      config: { sessionKey: randomBytes(32), cookieSecure: false, ...config },
     });
   });
 
@@ -76,8 +77,8 @@ export class Client {
   patch(url, payload) {
     return this.request('PATCH', url, payload);
   }
-  delete(url) {
-    return this.request('DELETE', url);
+  delete(url, payload) {
+    return this.request('DELETE', url, payload);
   }
 
   /** Založí projekt a vrátí id projektu a jeho výchozího oddílu. */

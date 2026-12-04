@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { compareRank } from '../rank.js';
 import { LIMITS, PRIORITIES } from '../schemas.js';
-import { cleanLine, cleanNote, importError } from './plan.js';
+import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
 
 /** Identifikace formátu zálohy. Verze se zvýší, až se tvar souboru změní nezpětně. */
 export const EXPORT_FORMAT = 'onward-export';
@@ -91,6 +91,14 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
     throw importError(formatIssue ? 'NOT_ONWARD_EXPORT' : 'INVALID_JSON', parsed.error.message);
   }
   const { projects, sections, tasks } = parsed.data;
+  // Velikost hlídat před sestavením plánu: obří soubor nesmí zablokovat server ostatním (N11).
+  if (
+    projects.length > IMPORT_LIMITS.projects ||
+    tasks.length > IMPORT_LIMITS.tasks ||
+    sections.length > IMPORT_LIMITS.sections
+  ) {
+    throw importError('TOO_LARGE', `${projects.length} projects, ${tasks.length} tasks`);
+  }
   const warnings = [];
   const warn = (value) => (code) => warnings.push({ code, value });
 
@@ -101,6 +109,11 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
   }
 
   const projectIds = new Set(projects.map((p) => p._id));
+  const sectionsByProject = new Map();
+  for (const section of sections) {
+    if (!sectionsByProject.has(section.projectId)) sectionsByProject.set(section.projectId, []);
+    sectionsByProject.get(section.projectId).push(section);
+  }
   const sectionById = new Map(sections.map((s) => [s._id, s]));
   const taskById = new Map(tasks.map((t) => [t._id, t]));
   for (const section of sections) {
@@ -149,7 +162,7 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
       status: project.status,
       archivedAt: project.archivedAt ?? null,
       createdAt: project.createdAt ?? undefined,
-      sections: byRank(sections.filter((s) => s.projectId === project._id)).map((section) => ({
+      sections: byRank(sectionsByProject.get(project._id) ?? []).map((section) => ({
         name: cleanLine(section.name, LIMITS.name, warn(section.name)) ?? names.untitled,
         collapsed: section.collapsed,
         tasks: toPlanTasks(`section:${section._id}`),

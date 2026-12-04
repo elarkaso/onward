@@ -2,20 +2,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { loginSchema } from '@onward/domain';
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { api, ApiError } from '../../api/client.js';
-import { keys } from '../../api/keys.js';
-import { useMe } from '../../api/queries.js';
+import { useAuthConfig, useMe } from '../../api/queries.js';
 import { errorMessage } from '../../errors.js';
 import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { TextField } from '../../ui/TextField.jsx';
-import { clearPersistedCache } from '../../app/persist.js';
 import styles from './Login.module.css';
-
-/** Id posledního přihlášeného uživatele v tomto zařízení (komu patří uložená cache). */
-const LAST_USER_KEY = 'onward.lastUser';
+import { finishSignIn } from './session.js';
 
 export function Login() {
   const t = useT();
@@ -23,6 +19,7 @@ export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { data: user } = useMe();
+  const { data: authConfig } = useAuthConfig();
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(false);
 
@@ -43,12 +40,7 @@ export function Login() {
     setError(null);
     try {
       const data = await api.post('/api/auth/login', parsed.data);
-      // Uložená cache (N7) patří poslednímu uživateli zařízení; jiný účet začíná načisto.
-      if (localStorage.getItem(LAST_USER_KEY) !== data.user.id) {
-        await clearPersistedCache(queryClient);
-        localStorage.setItem(LAST_USER_KEY, data.user.id);
-      }
-      queryClient.setQueryData(keys.me, data.user);
+      await finishSignIn(queryClient, data.user);
       navigate(location.state?.from ?? '/', { replace: true });
     } catch (e) {
       setError(
@@ -69,6 +61,12 @@ export function Login() {
           Onward
         </div>
         <h1 className={styles.title}>{t('auth.title')}</h1>
+        {location.state?.notice ? (
+          <p className={styles.notice} role="status">
+            <Icon name="check-c" />
+            <span>{location.state.notice}</span>
+          </p>
+        ) : null}
         <TextField
           label={t('auth.email')}
           name="email"
@@ -91,6 +89,11 @@ export function Login() {
         <Button variant="primary" type="submit" isDisabled={pending}>
           {t('auth.submit')}
         </Button>
+        {authConfig && authConfig.registration !== 'closed' ? (
+          <p className={styles.switch}>
+            {t('auth.noAccount')} <Link to="/registrace">{t('auth.toRegister')}</Link>
+          </p>
+        ) : null}
       </form>
     </main>
   );

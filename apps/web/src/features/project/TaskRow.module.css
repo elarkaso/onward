@@ -26,7 +26,8 @@
 .dropAfter::after {
   content: '';
   position: absolute;
-  left: 0;
+  /* N13: odsazení podle hloubky, do které úkol padne (vodorovný posun při tažení) */
+  left: calc(20px + var(--drop-lvl, 0) * var(--task-indent));
   right: 0;
   height: 2px;
   background: var(--color-primary);

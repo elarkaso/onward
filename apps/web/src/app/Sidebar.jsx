@@ -21,13 +21,12 @@ import { NavLink, useLocation, useNavigate } from 'react-router';
 import { useCommand } from '../api/useCommand.js';
 import { api } from '../api/client.js';
 import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
-import { keys } from '../api/keys.js';
 import { count, initial } from '../format.js';
 import { useT } from '../i18n/index.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
-import { clearPersistedCache } from './persist.js';
+import { finishSignOut } from '../features/auth/session.js';
 import styles from './Sidebar.module.css';
 import { useUiStore } from './uiStore.js';
 
@@ -136,8 +135,7 @@ export function Sidebar() {
       await api.post('/api/auth/logout');
     } finally {
       // Data i čekající změny pryč z paměti i ze zařízení (sdílený počítač).
-      await clearPersistedCache(queryClient);
-      queryClient.setQueryData(keys.me, null);
+      await finishSignOut(queryClient);
       navigate('/login', { replace: true });
     }
   }
@@ -264,6 +262,14 @@ export function Sidebar() {
             <Icon name="transfer" />
             <span className={styles.name}>{t('sidebar.transfer')}</span>
           </button>
+          <NavLink
+            to="/ucet"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+            title={user?.email}
+          >
+            <Icon name="user" />
+            <span className={styles.name}>{t('sidebar.account')}</span>
+          </NavLink>
           <button type="button" className={styles.item} onClick={logout} title={user?.email}>
             <Icon name="logout" />
             <span className={styles.name}>{t('sidebar.logout')}</span>

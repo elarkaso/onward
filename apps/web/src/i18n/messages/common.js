@@ -57,6 +57,7 @@ export default {
     'validation.required': 'Název je povinný. Napište aspoň jedno písmeno.',
     'validation.requiredEsc': 'Název je povinný. Napište aspoň jedno písmeno nebo stiskněte Esc.',
     'validation.tooLong': 'Název může mít nejvýš {max} znaků. Zkraťte ho.',
+    'validation.passwordRequired': 'Zadejte heslo.',
 
     // ---------- chyby podle `code` (každá s řešením) ----------
     'error.VALIDATION': 'Zadaná hodnota není platná. Zkontrolujte ji a zkuste to znovu.',
@@ -78,11 +79,17 @@ export default {
       'Položka už mezi daty je (byla obnovena jinak, třeba tlačítkem Zpět). Koš se aktualizoval.',
     'error.TRASH_TARGET_MISSING':
       'Projekt, do kterého položka patřila, je smazaný. Obnovte z koše nejdřív projekt.',
+    'error.EMAIL_TAKEN':
+      'Účet s tímto e-mailem už existuje. Přihlaste se, nebo použijte jiný e-mail.',
+    'error.REGISTRATION_CLOSED':
+      'Registrace je na tomto serveru vypnutá. Účet vám může založit správce.',
+    'error.INVALID_CODE': 'Kód pozvánky nesouhlasí. Zkontrolujte ho u toho, kdo vás pozval.',
+    'error.WRONG_PASSWORD': 'Současné heslo nesouhlasí. Zkontrolujte ho a zkuste to znovu.',
 
     // ---------- import (N2) ----------
     'import.reason.EMPTY': 'Soubor neobsahuje žádné projekty ani úkoly. Vyberte jiný soubor.',
     'import.reason.TOO_LARGE':
-      'Soubor je příliš velký (nejvýš 200 projektů a 5 000 úkolů). Rozdělte ho na menší části.',
+      'Soubor je příliš velký (nejvýš 200 projektů, 2 000 oddílů, 5 000 úkolů a 20 000 řádků CSV). Rozdělte ho na menší části.',
     'import.reason.TOO_LARGE_FILE': 'Soubor je větší než 10 MB. Rozdělte ho na menší části.',
     'import.reason.NOT_ONWARD_EXPORT':
       'Tento JSON není záloha z Onwardu. Pro import z jiné aplikace použijte CSV.',
@@ -142,6 +149,7 @@ export default {
     'validation.required': 'A name is required. Type at least one character.',
     'validation.requiredEsc': 'A name is required. Type at least one character or press Esc.',
     'validation.tooLong': 'The name can have at most {max} characters. Please shorten it.',
+    'validation.passwordRequired': 'Enter your password.',
 
     'error.VALIDATION': 'The value is not valid. Check it and try again.',
     'error.UNAUTHORIZED': 'Your session has expired. Please sign in again.',
@@ -162,10 +170,15 @@ export default {
       'The item is already back (restored another way, e.g. with Undo). The trash has been refreshed.',
     'error.TRASH_TARGET_MISSING':
       'The project this item belonged to is deleted. Restore the project from the trash first.',
+    'error.EMAIL_TAKEN': 'An account with this email already exists. Sign in or use another email.',
+    'error.REGISTRATION_CLOSED':
+      'Registration is turned off on this server. The administrator can create an account for you.',
+    'error.INVALID_CODE': 'The invitation code does not match. Check it with whoever invited you.',
+    'error.WRONG_PASSWORD': 'The current password does not match. Check it and try again.',
 
     'import.reason.EMPTY': 'The file contains no projects or tasks. Choose another file.',
     'import.reason.TOO_LARGE':
-      'The file is too large (at most 200 projects and 5,000 tasks). Split it into smaller parts.',
+      'The file is too large (at most 200 projects, 2,000 sections, 5,000 tasks and 20,000 CSV rows). Split it into smaller parts.',
     'import.reason.TOO_LARGE_FILE': 'The file is larger than 10 MB. Split it into smaller parts.',
     'import.reason.NOT_ONWARD_EXPORT':
       'This JSON is not an Onward backup. To import from another app, use CSV.',

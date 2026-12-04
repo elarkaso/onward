@@ -17,14 +17,15 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { descendantIds, dropTarget, siblingsOf } from '@onward/domain';
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { descendantIds, projectDrop } from '@onward/domain';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
 import { useT } from '../../i18n/index.js';
 import { TaskRow } from './TaskRow.jsx';
 import styles from './dnd.module.css';
+import { useViewStore } from './viewStore.js';
 
-const IDLE = { activeId: null, overId: null, side: null, blocked: new Set() };
+const IDLE = { activeId: null, overId: null, side: null, depth: null, blocked: new Set() };
 const DragStateContext = createContext(IDLE);
 
 const taskDndId = (id) => `t:${id}`;
@@ -78,38 +79,91 @@ export function collisionDetection(args) {
     });
 }
 
-/** Úkol se na místě `side` řádku `overId` (nebo na konci oddílu) → vstup `task.move`; `null`, pokud se nic nemění. */
-export function moveFromDrop(state, taskId, over, side) {
-  const task = state.tasks.get(taskId);
-  if (!task) return null;
-  if (over.type === 'task') {
-    const target = dropTarget(state, taskId, over.taskId, side);
-    if (!target) return null;
-    const siblings = siblingsOf(state, target.sectionId, target.parentId).filter(
-      (t) => t._id !== taskId,
-    );
-    const index =
-      target.afterId === null ? -1 : siblings.findIndex((t) => t._id === target.afterId);
-    const prev = siblingsOf(state, task.sectionId, task.parentId);
-    const prevIndex = prev.findIndex((t) => t._id === taskId);
-    const unchanged =
-      target.sectionId === task.sectionId &&
-      target.parentId === task.parentId &&
-      prevIndex - 1 === index;
-    return unchanged ? null : target;
-  }
-  return { id: taskId, sectionId: over.sectionId, parentId: null, afterId: undefined };
+/** Šířka jedné úrovně zanoření v px (`--task-indent`); čte se při začátku tažení. */
+function indentWidth() {
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--task-indent');
+  return Number.parseFloat(value) || 28;
 }
 
 /**
- * Tažení (dnd-kit) pro celý projekt: řádky úkolů (v rámci oddílu i mezi oddíly, jen přeřazení),
- * hlavičky oddílů. Myš, klávesnice a dotyk (dlouhý stisk 300 ms).
+ * N13: kam úkol při upuštění padne. Nad řádkem úkolu rozhoduje i vodorovný posun
+ * (projekce hloubky, `projectDrop` v doméně), nad oddílem je to konec oddílu.
+ * @param {{ state: any, rowsBySection: Map<string, { open: any[], done: any[] }>,
+ *   taskId: string, blocked: Set<string>, requestedDepth: number }} drag
+ * @returns {{ depth: number | null, target: any }}
  */
-export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
+export function dropFor({ state, rowsBySection, taskId, blocked, requestedDepth }, over, side) {
+  if (over?.type === 'zone') {
+    return {
+      depth: null,
+      target: { id: taskId, sectionId: over.sectionId, parentId: null, afterId: undefined },
+    };
+  }
+  if (over?.type !== 'task') return { depth: null, target: null };
+  const overTask = state.tasks.get(over.taskId);
+  const lists = overTask ? rowsBySection.get(overTask.sectionId) : null;
+  if (!lists) return { depth: null, target: null };
+  // Řádek patří buď do otevřených, nebo do skupiny „Dokončené“; projekce jen v rámci jednoho seznamu.
+  const list = lists.open.some((row) => row.task._id === over.taskId) ? lists.open : lists.done;
+  const moving = (id) => id === taskId || blocked.has(id);
+  const rows = list
+    .filter((row) => !moving(row.task._id))
+    .map((row) => ({ id: row.task._id, depth: row.depth }));
+  let index;
+  if (moving(over.taskId)) {
+    // Ukazatel nad vlastním řádkem (nebo podstromem): mezera, odkud úkol vzešel. Tažení
+    // na místě doprava / doleva tak zanoří / vynoří.
+    const own = list.findIndex((row) => row.task._id === taskId);
+    if (own === -1) return { depth: null, target: null };
+    index = list.slice(0, own).filter((row) => !moving(row.task._id)).length;
+  } else {
+    const at = rows.findIndex((row) => row.id === over.taskId);
+    if (at === -1) return { depth: null, target: null };
+    index = side === 'after' ? at + 1 : at;
+  }
+  return projectDrop(state, {
+    taskId,
+    sectionId: overTask.sectionId,
+    rows,
+    index,
+    depth: requestedDepth,
+  });
+}
+
+/**
+ * Tažení (dnd-kit) pro celý projekt: řádky úkolů (v rámci oddílu i mezi oddíly; N13: posun
+ * doprava / doleva mění zanoření), hlavičky oddílů. Myš, klávesnice a dotyk (dlouhý stisk 300 ms).
+ * @param {{ state: any, sectionIds: string[], rowsBySection: Map<string, any>,
+ *   indentable: boolean, onLongPress?: (taskId: string) => void, children: any }} props
+ *   `indentable` = vodorovný posun mění hloubku (na mobilu ne: seznam ukazuje jen nejvyšší úroveň)
+ */
+export function ProjectDnd({
+  state,
+  sectionIds,
+  rowsBySection,
+  indentable,
+  onLongPress,
+  children,
+}) {
   const run = useCommand();
   const t = useT();
   const [drag, setDrag] = useState(IDLE);
   const [overlayTask, setOverlayTask] = useState(null);
+  // Hloubka taženého řádku a šířka úrovně z doby začátku tažení (mění se jen posunem).
+  const origin = useRef({ depth: 0, indent: 28 });
+
+  const dropOf = (taskId, blocked, over, side, deltaX) =>
+    dropFor(
+      {
+        state,
+        rowsBySection,
+        taskId,
+        blocked,
+        requestedDepth: indentable ? origin.current.depth + deltaX / origin.current.indent : 0,
+      },
+      over,
+      side,
+    );
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -125,18 +179,27 @@ export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
   const onDragStart = ({ active }) => {
     const data = active.data.current;
     if (data?.type !== 'task') return;
-    setOverlayTask(state.tasks.get(data.taskId) ?? null);
+    const task = state.tasks.get(data.taskId);
+    const lists = task ? rowsBySection.get(task.sectionId) : null;
+    const row = lists && [...lists.open, ...lists.done].find((r) => r.task._id === data.taskId);
+    origin.current = { depth: row?.depth ?? 0, indent: indentWidth() };
+    setOverlayTask(task ?? null);
     setDrag({ ...IDLE, activeId: active.id, blocked: new Set(descendantIds(state, data.taskId)) });
   };
 
-  const onDragMove = ({ active, collisions }) => {
-    if (active.data.current?.type !== 'task') return;
+  const onDragMove = ({ active, collisions, delta }) => {
+    const data = active.data.current;
+    if (data?.type !== 'task') return;
     const hit = collisions?.[0];
     const overId = hit?.id ?? null;
     const side = hit?.data?.side ?? null;
-    setDrag((prev) =>
-      prev.overId === overId && prev.side === side ? prev : { ...prev, overId, side },
-    );
+    setDrag((prev) => {
+      const over = hit?.data?.droppableContainer?.data.current;
+      const depth = over ? dropOf(data.taskId, prev.blocked, over, side, delta.x).depth : null;
+      return prev.overId === overId && prev.side === side && prev.depth === depth
+        ? prev
+        : { ...prev, overId, side, depth };
+    });
   };
 
   const onDragEnd = (event) => {
@@ -164,8 +227,12 @@ export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
     const hit = collisions?.[0];
     const over = hit?.data?.droppableContainer?.data.current;
     if (!over) return;
-    const target = moveFromDrop(state, data.taskId, over, hit.data.side);
-    if (target) run('task.move', target);
+    const blocked = new Set(descendantIds(state, data.taskId));
+    const { target } = dropOf(data.taskId, blocked, over, hit.data.side, delta.x);
+    if (!target) return;
+    // Nový rodič se rozbalí, aby přesunutý úkol zůstal vidět (jako u Ctrl+]).
+    if (target.parentId) useViewStore.getState().setExpanded(target.parentId, true);
+    run('task.move', target);
   };
 
   // Hlášení pro čtečky obrazovky: název úkolu / oddílu místo výchozích anglických hlášek dnd-kit.
@@ -235,10 +302,11 @@ export function useRowDnd(task, depth, locked) {
     disabled: !draggable,
     attributes: { roleDescription: t('project.dnd.roleDescription') },
   });
+  // Vlastní řádek a podstrom zůstávají cílem: tažení na místě do stran mění zanoření (N13).
   const { setNodeRef: setDropRef } = useDroppable({
     id: taskDndId(task._id),
     data: { type: 'task', taskId: task._id },
-    disabled: !draggable || drag.blocked.has(task._id) || drag.activeId === taskDndId(task._id),
+    disabled: !draggable,
   });
   const setRowRef = useCallback(
     (node) => {
@@ -248,6 +316,7 @@ export function useRowDnd(task, depth, locked) {
     [setDragRef, setDropRef],
   );
   const indicator = drag.overId === taskDndId(task._id) ? drag.side : null;
+  const indicatorDepth = indicator ? drag.depth : null;
 
   return useMemo(() => {
     const { role: _role, tabIndex: _tabIndex, ...attrs } = attributes;
@@ -259,9 +328,19 @@ export function useRowDnd(task, depth, locked) {
       },
       isDragging,
       indicator,
+      indicatorDepth,
       draggable,
     };
-  }, [attributes, listeners, setRowRef, setActivatorNodeRef, isDragging, indicator, draggable]);
+  }, [
+    attributes,
+    listeners,
+    setRowRef,
+    setActivatorNodeRef,
+    isDragging,
+    indicator,
+    indicatorDepth,
+    draggable,
+  ]);
 }
 
 /** Oddíl: řazení hlaviček + cíl pro upuštění úkolu (= konec oddílu). */

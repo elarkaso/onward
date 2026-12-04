@@ -4,10 +4,7 @@
       "id": "onward-red-dark",
       "name": "Onward červené – tmavé (PoC)",
       "mode": "dark",
-      "extends": [
-        "primitives.json",
-        "base.json"
-      ]
+      "extends": ["primitives.json", "base.json"]
     }
   },
   "color": {

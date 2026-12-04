@@ -56,7 +56,7 @@ export async function undoOperation({ client, db }, { ownerId, opId }) {
       if (projects.length || removedProjects.length) {
         changes.projects = { upsert: projects, remove: removedProjects };
       }
-      await ops.updateOne({ _id: opId }, { $set: { undoneAt: new Date() } }, { session });
+      await ops.updateOne({ _id: opId, ownerId }, { $set: { undoneAt: new Date() } }, { session });
       // „Zpět“ po obnovení z koše: položka je znovu smazaná, vrátí se tedy i do koše.
       if (latest.sourceOpId) {
         await ops.updateOne(

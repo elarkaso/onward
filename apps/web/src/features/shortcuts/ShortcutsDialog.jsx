@@ -1,4 +1,5 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
+import { useId } from 'react';
 import { Switch } from 'react-aria-components';
 import { useUiStore } from '../../app/uiStore.js';
 import { useT } from '../../i18n/index.js';
@@ -37,6 +38,9 @@ export function ShortcutsDialog() {
   const close = useUiStore((s) => s.closeShortcuts);
   const singleKeys = useShortcutSettings((s) => s.singleKeys);
   const setSingleKeys = useShortcutSettings((s) => s.setSingleKeys);
+  const quickParse = useShortcutSettings((s) => s.quickParse);
+  const setQuickParse = useShortcutSettings((s) => s.setQuickParse);
+  const quickHintId = useId();
 
   return (
     <AppDialog
@@ -72,6 +76,22 @@ export function ShortcutsDialog() {
         </span>
         <span>{t(singleKeys ? 'shortcuts.singleKeysOn' : 'shortcuts.singleKeysOff')}</span>
       </Switch>
+      <div>
+        <Switch
+          isSelected={quickParse}
+          onChange={setQuickParse}
+          className={styles.switch}
+          aria-describedby={quickHintId}
+        >
+          <span className={styles.track} aria-hidden="true">
+            <span className={styles.thumb} />
+          </span>
+          <span>{t('quickAdd.setting')}</span>
+        </Switch>
+        <p id={quickHintId} className={styles.switchHint}>
+          {t('quickAdd.settingExample')}
+        </p>
+      </div>
       <p>{t('shortcuts.note', { button: t('sidebar.appearance') })}</p>
       <DialogButtons>
         <Button variant="secondary" onPress={close} autoFocus>

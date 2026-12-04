@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 26
+
+jobs:
+  checks:
+    name: Lint, formát, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # tokens.css je v repozitáři; po vygenerování se musí shodovat s commitem
+      - name: Tokeny jsou aktuální
+        run: |
+          npm run tokens
+          git diff --exit-code -- apps/web/src/styles/tokens.css
+      - run: npm run lint
+      - run: npx prettier --check .
+      - run: npm run build -w apps/web
+
+  test:
+    name: Testy (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # api používá Testcontainers (mongo:8.0), Docker je na runneru k dispozici
+        workspace: [packages/domain, apps/api, apps/web]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm test -w ${{ matrix.workspace }}
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # Klíč session pro API; compose.yaml odkazuje na secrets/session_key, proto ještě před compose.
+      - run: npm run session-key
+      # MongoDB na localhost:27017; healthcheck založí replica set rs0, --wait čeká na „healthy“
+      - name: MongoDB (single-node replica set)
+        run: npm run db:up -- --wait
+      # všechny projekty (desktop, mobile = Pixel 7, pwa) běží v Chromiu
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - name: Logy MongoDB
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.dev.yaml logs mongo
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  images:
+    name: Docker image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    # Image se publikuje, jen když prošlo všechno včetně E2E.
+    needs: [checks, test, e2e]
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Přihlášení do GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.image }}/Dockerfile
+          # push jen z main (na PR se image jen sestaví)
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max

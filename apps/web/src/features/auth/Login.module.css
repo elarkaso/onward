@@ -49,3 +49,36 @@
 .error svg {
   margin-top: 2px;
 }
+
+/* Odkaz mezi přihlášením a registrací. */
+.switch {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+.switch a {
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-semibold);
+}
+.hint {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--color-text-secondary);
+}
+
+/* Zpráva z předchozí obrazovky (např. „Účet byl smazán.“). */
+.notice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-success-subtle);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+.notice svg {
+  margin-top: 2px;
+  color: var(--color-success);
+}

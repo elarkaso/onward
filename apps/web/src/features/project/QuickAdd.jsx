@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
 import { nameError } from '../../errors.js';
 import { useT } from '../../i18n/index.js';
@@ -7,6 +7,8 @@ import { Button } from '../../ui/Button.jsx';
 import { AppDialog, DialogButtons } from '../../ui/Dialog.jsx';
 import { TextField } from '../../ui/TextField.jsx';
 import styles from './QuickAdd.module.css';
+import { QuickParseHint } from './QuickParseHint.jsx';
+import { useQuickParse } from './useQuickParse.js';
 
 function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
   const run = useCommand();
@@ -14,18 +16,23 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
   const [title, setTitle] = useState('');
   const [error, setError] = useState(null);
   const [sectionId, setSectionId] = useState(initialSectionId);
+  const quick = useQuickParse(title);
+  const hintId = useId();
+  const inputRef = useRef(null);
 
   function submit(event) {
     event.preventDefault();
-    const problem = nameError(title, { max: 500, escHint: true });
+    const fields = quick.resolve(title);
+    const problem = nameError(fields.title, { max: 500, escHint: true });
     if (problem) {
       setError(problem);
       return;
     }
-    run('task.create', { id: crypto.randomUUID(), sectionId, parentId: null, title: title.trim() });
+    run('task.create', { id: crypto.randomUUID(), sectionId, parentId: null, ...fields });
     onSection(sectionId);
     setTitle('');
     setError(null);
+    quick.reset();
   }
 
   return (
@@ -36,9 +43,21 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
         autoFocus
         error={error}
         maxLength={500}
+        inputRef={inputRef}
+        describedBy={hintId}
         onChange={(event) => {
           setTitle(event.target.value);
           setError(null);
+          quick.track(event.target.value);
+        }}
+      />
+      <QuickParseHint
+        id={hintId}
+        className={styles.hintSlot}
+        result={quick.recognized}
+        onKeep={() => {
+          quick.keepInTitle();
+          inputRef.current?.focus();
         }}
       />
       <label className={styles.select}>

@@ -34,16 +34,30 @@ export default async function viewRoutes(app) {
     return { today: day, until, ...result };
   });
 
-  app.get('/api/search', guarded, async (request) => {
-    const { q } = parseInputWith(
-      z.object({
-        q: z
-          .string()
-          .max(SEARCH_LIMITS.queryLength * 2)
-          .default(''),
-      }),
-      request.query,
-    );
-    return searchTasks(db, { ownerId: request.userId, query: q });
-  });
+  app.get(
+    '/api/search',
+    {
+      ...guarded,
+      // Hledání bez indexu prochází úkoly uživatele; hledá se při psaní, proto štědrý limit.
+      config: {
+        rateLimit: {
+          max: 120,
+          timeWindow: '1 minute',
+          keyGenerator: (request) => `user:${request.session.get('userId') ?? request.ip}`,
+        },
+      },
+    },
+    async (request) => {
+      const { q } = parseInputWith(
+        z.object({
+          q: z
+            .string()
+            .max(SEARCH_LIMITS.queryLength * 2)
+            .default(''),
+        }),
+        request.query,
+      );
+      return searchTasks(db, { ownerId: request.userId, query: q });
+    },
+  );
 }

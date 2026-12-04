@@ -173,6 +173,8 @@ Seřazeno podle poměru přínos / náklad. Každá položka staví na hotovém 
 | N11 | CI (GitHub Actions): lint, testy, e2e, build obrazů | S | |
 | N12 | Zanoření tažením (vodorovný posun) | M | dnd-kit projekce hloubky |
 
+> **Aktualizace:** seznam se dál vedl v `ONWARD-NICE-TO-HAVES.md`, který čísluje N1, N2, N4–N13 (N3 se nepoužívá). Položky N3–N12 této tabulky tam odpovídají N4–N13: Pohledy = N4, Vyhledávání = N5, Koš = N6, Offline / PWA = N7, i18n = N8, Řazení = N9, Rychlé zadání = N10, Více uživatelů = N11, CI = N12, Zanoření tažením = N13. Reporty a komentáře v kódu používají číslování z `ONWARD-NICE-TO-HAVES.md`. Vyhledávání místo textového indexu používá regulární výraz (viz `ONWARD-REPORT-N4-N5.md`, kap. 2). Všechny položky jsou hotové.
+
 ## 5. Fáze 5 — Výsledný aplikační model hotového MVP
 
 ### 5.1 Komponenty běhu
@@ -214,4 +216,4 @@ flowchart LR
 5. Odpověď `{opId, rev, changes}` → klient sloučí `changes` a uloží `lastOpId` → toast „Zpět“.
 6. Chyba → rollback snapshotu, toast ⚠ s větou podle `code`.
 
-Po implementaci popisuje skutečný stav report `ONWARD-REPORT-IMPLEMENTACE.md` (kap. Aplikační model).
+Po implementaci popisuje skutečný stav report `ONWARD-REPORT-IMPLEMENTACE-MVP.md` (kap. 9 Výsledný aplikační model).

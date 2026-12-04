@@ -82,7 +82,8 @@ export default {
     'project.row.openSubtask': 'Otevřít detail pod-úkolu: {title}',
 
     // ---------- tažení (čtečky obrazovky) ----------
-    'project.dnd.instructions': 'Úkol přesunete tažením nebo klávesou Alt a šipkami.',
+    'project.dnd.instructions':
+      'Úkol přesunete tažením (posun doprava zanoří, doleva vynoří) nebo klávesou Alt a šipkami; zanořit jde i Ctrl+] a Ctrl+[.',
     'project.dnd.roleDescription': 'přetahovatelná položka',
     'project.dnd.start': 'Zvednuto: {name}.',
     'project.dnd.over': 'Přesouvané: {name}, nad: {over}.',
@@ -160,7 +161,8 @@ export default {
     'project.row.hasNote': 'has a note',
     'project.row.openSubtask': 'Open subtask details: {title}',
 
-    'project.dnd.instructions': 'Drag the task, or hold Alt and use the arrow keys to move it.',
+    'project.dnd.instructions':
+      'Drag the task (moving right nests it, moving left un-nests it), or hold Alt and use the arrow keys; Ctrl+] and Ctrl+[ also nest and un-nest.',
     'project.dnd.roleDescription': 'draggable item',
     'project.dnd.start': 'Picked up {name}.',
     'project.dnd.over': 'Moving {name} over {over}.',

@@ -4,7 +4,7 @@ name: onward
 services:
   mongo:
     image: mongo:8.0
-    command: ["--replSet", "rs0", "--bind_ip_all"]
+    command: ['--replSet', 'rs0', '--bind_ip_all']
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -25,11 +25,24 @@ services:
       MONGO_URL: mongodb://mongo:27017/onward?directConnection=true
       SESSION_KEY_FILE: /run/secrets/session_key
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # API je dostupné jen přes Caddy v síti Dockeru: věřit jeho X-Forwarded-For,
+      # jinak by všichni klienti měli pro limity pokusů jednu IP (Caddy).
+      TRUST_PROXY: uniquelocal
+      REGISTRATION: ${REGISTRATION:-open}
+      REGISTRATION_CODE: ${REGISTRATION_CODE:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
     secrets: [session_key]
     depends_on:
       mongo: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
       interval: 10s
     restart: unless-stopped
 
@@ -37,7 +50,7 @@ services:
     build: { context: ., dockerfile: apps/web/Dockerfile }
     environment:
       DOMAIN: ${DOMAIN:-localhost}
-    ports: ["80:80", "443:443"]
+    ports: ['80:80', '443:443']
     volumes:
       - caddy-data:/data
     depends_on:
@@ -46,7 +59,7 @@ services:
 
   backup:
     image: mongo:8.0
-    entrypoint: ["sh", "-c"]
+    entrypoint: ['sh', '-c']
     command:
       - |
         while true; do

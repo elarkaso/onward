@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  IMPORT_LIMITS,
   applyChanges,
   buildExport,
   createState,
@@ -275,5 +276,34 @@ describe('materializePlan', () => {
     expect(reason(() => materialize(plan([{ name: 'S', collapsed: false, tasks }])))).toBe(
       'TOO_LARGE',
     );
+  });
+});
+
+describe('import limits before parsing (N11: one user must not block the server)', () => {
+  it('CSV with too many rows fails fast, deep indentation is linear', () => {
+    const huge = `CONTENT\n${'x\n'.repeat(IMPORT_LIMITS.rows + 1)}`;
+    expect(reason(() => planFromCsv(huge, { projectName: 'P' }))).toBe('TOO_LARGE');
+
+    // každý řádek o úroveň hlouběji: dřív O(n²) kopírování zásobníku
+    const rows = Array.from({ length: 5000 }, (_, i) => `t${i},${i + 1}`).join('\n');
+    const started = performance.now();
+    const { plan: deep } = planFromCsv(`CONTENT,INDENT\n${rows}`, { projectName: 'P' });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(deep.projects[0].sections[0].tasks).toHaveLength(1);
+  });
+
+  it('JSON over the limits fails before building the plan', () => {
+    const data = {
+      format: 'onward-export',
+      version: 1,
+      projects: [{ _id: 'p', name: 'P' }],
+      sections: Array.from({ length: IMPORT_LIMITS.sections + 1 }, (_, i) => ({
+        _id: `s${i}`,
+        projectId: 'p',
+        name: 'S',
+      })),
+      tasks: [],
+    };
+    expect(reason(() => planFromJson(data))).toBe('TOO_LARGE');
   });
 });

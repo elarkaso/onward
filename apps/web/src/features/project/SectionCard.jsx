@@ -45,10 +45,17 @@ export function SectionCard({ section, rows, openCount, index, total }) {
     startAdding(section._id);
   }
 
-  function submit(title) {
+  function submit({ title, due, priority }) {
     const parentId = adding?.parentId ?? null;
     if (parentId) setExpanded(parentId, true);
-    run('task.create', { id: crypto.randomUUID(), sectionId: section._id, parentId, title });
+    run('task.create', {
+      id: crypto.randomUUID(),
+      sectionId: section._id,
+      parentId,
+      title,
+      due,
+      priority,
+    });
   }
 
   // Tab: nový řádek se stane posledním dítětem předchozího sourozence na své úrovni.
@@ -204,6 +211,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
               }
               open={Boolean(adding)}
               depth={addDepth}
+              quickParse
               onOpen={beginAdding}
               onClose={stopAdding}
               onSubmit={submit}

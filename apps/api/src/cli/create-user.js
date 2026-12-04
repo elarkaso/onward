@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 /**
- * Založí účet (nebo změní heslo existujícímu). Registrace v UI v MVP není.
+ * Založí účet (nebo změní heslo existujícímu). Hodí se i při `REGISTRATION=closed`
+ * a pro obnovu zapomenutého hesla (změna hesla odhlásí všechna zařízení).
  *
  *   npm run user:create -w apps/api -- --email ja@example.cz --password 'tajné-heslo'
  */
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { hash } from '@node-rs/argon2';
-import { loginSchema } from '@onward/domain';
+import { PASSWORD_MIN_LENGTH, loginSchema } from '@onward/domain';
 import { connectMongo, ensureIndexes } from '../db/mongo.js';
 
 const { values } = parseArgs({
   options: { email: { type: 'string' }, password: { type: 'string' } },
 });
 const parsed = loginSchema.safeParse(values);
-if (!parsed.success || parsed.data.password.length < 8) {
-  console.error('Použití: --email <e-mail> --password <heslo, aspoň 8 znaků>');
+if (!parsed.success || parsed.data.password.length < PASSWORD_MIN_LENGTH) {
+  console.error(`Použití: --email <e-mail> --password <heslo, aspoň ${PASSWORD_MIN_LENGTH} znaků>`);
   process.exit(1);
 }
 const { email, password } = parsed.data;
@@ -30,6 +31,8 @@ try {
     { email },
     {
       $set: { passwordHash },
+      // Nová verze přihlášení: cookie vydané se starým heslem přestanou platit.
+      $inc: { sessionVersion: 1 },
       $setOnInsert: { _id: randomUUID(), email, opSeq: 0, createdAt: new Date() },
     },
     { upsert: true },

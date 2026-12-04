@@ -472,7 +472,13 @@ function ProjectView({ projectId, state }) {
                   </EmptyState>
                 </div>
               ) : null}
-              <ProjectDnd state={state} sectionIds={sectionIds} onLongPress={openFromLongPress}>
+              <ProjectDnd
+                state={state}
+                sectionIds={sectionIds}
+                rowsBySection={rowsBySection}
+                indentable={!mobile}
+                onLongPress={openFromLongPress}
+              >
                 {sections.map((section, index) => (
                   <SectionCard
                     key={section._id}
@@ -492,8 +498,8 @@ function ProjectView({ projectId, state }) {
                     open={addingSection}
                     onOpen={() => useViewStore.getState().setAddingSection(true)}
                     onClose={() => useViewStore.getState().setAddingSection(false)}
-                    onSubmit={(name) =>
-                      run('section.create', { id: crypto.randomUUID(), projectId, name })
+                    onSubmit={({ title }) =>
+                      run('section.create', { id: crypto.randomUUID(), projectId, name: title })
                     }
                   />
                 </div>

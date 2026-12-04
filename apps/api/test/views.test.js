@@ -106,6 +106,11 @@ describe('search (N5)', () => {
       'Zavolat obkladači',
     ]);
     expect(titles(await client.get('/api/search?q=dlaz%20tokio'))).toEqual([]);
+    // řídicí znak (NUL) je oddělovač, ne chyba serveru
+    expect(titles(await client.get('/api/search?q=dlaz%00koupel'))).toEqual([
+      'Objednat dlažbu do koupelny',
+      'Zavolat obkladači',
+    ]);
   });
 
   it('returns a note snippet around the match instead of the whole note', async () => {

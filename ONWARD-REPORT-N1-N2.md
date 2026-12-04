@@ -158,6 +158,8 @@ Import je záměrně tolerantní, protože soubory z cizích aplikací nebývaj�
 
 **Upozornění a chyby nesou kódy, ne české věty** (`{code: 'DATE_IGNORED', line: 7, value: 'every day'}`). Text skládá frontend (`apps/web/src/errors.js`). Je to stejné pravidlo jako u chyb API z MVP a připravuje půdu pro angličtinu (N8).
 
+> **Aktualizace (N8):** texty jsou od N8 v katalogu `apps/web/src/i18n/messages/common.js` (`import.warning.<CODE>`, `import.reason.<REASON>`), `errors.js` je jen vyhledá.
+
 Export CSV začíná znakem BOM (`\uFEFF`). Bez něj by Excel soubor v UTF-8 otevřel jako Windows-1250 a rozbil diakritiku.
 
 ### 3.6 HTTP API
@@ -171,6 +173,8 @@ Export CSV začíná znakem BOM (`\uFEFF`). Bez něj by Excel soubor v UTF-8 ote
 - Chyba souboru: `400 IMPORT_INVALID` s důvodem v `issues[0].reason` (`NOT_ONWARD_EXPORT`, `INVALID_JSON`, `BROKEN_REFERENCE`, `NO_TITLE_COLUMN`, `EMPTY`, `TOO_LARGE`). Rozbor souboru proběhne před transakcí, takže při chybě se nic nezapíše.
 - Limity: 10 MB, 200 projektů, 5 000 úkolů (hranice z rizika 5 architektury). Výchozí limit těla API zůstává 256 kB, vyšší limit platí jen pro trasu importu.
 - Název souboru s diakritikou: hlavička nese `filename="…"` (ASCII záloha) i `filename*=UTF-8''…` (RFC 5987).
+
+> **Aktualizace (N8, N11):** `POST /api/import` přijímá i `locale: 'cs' | 'en'` (názvy, které import doplní sám). Od N11 platí navíc nejvýš 2 000 oddílů v JSON a 20 000 řádků CSV, limity se kontrolují před sestavením plánu a import má limit 20 požadavků za hodinu na uživatele (429 `RATE_LIMITED`).
 
 ### 3.7 Frontend
 
@@ -203,6 +207,7 @@ Sdílené pomocné funkce E2E testů (`login`, `createProject`, `scanA11y`, `toa
 
 - Tlačítko pro výběr souboru je nativní, jeho text („Vybrat soubor“ / „Choose File“) řídí jazyk prohlížeče.
 - Slovní termíny z Todoistu („every day“, „tomorrow“) se neimportují, jen se ohlásí. Smysluplně je převede až parser rychlého zadání (N10).
+  - **Aktualizace (N10):** parser rychlého zadání do importu CSV zapojený není; slovní termíny se dál jen ohlásí (`DATE_IGNORED`). „tomorrow“ by záviselo na dni exportu a „every day“ je opakování, které Onward nemá.
 - CSV obsahuje jen data, která Onward zná. Štítky z Todoistu (`@label` v názvu) zůstanou v názvu jako text.
 - Import nevkládá úkoly do **existujícího** projektu, vždy zakládá nový. Pro zálohy je to bezpečnější. Import do existujícího projektu by potřeboval jiný příkaz s kontrolou I5 (archiv).
 

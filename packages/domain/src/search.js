@@ -43,12 +43,17 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * @returns {string[]}
  */
 export function searchTerms(query) {
-  return String(query ?? '')
-    .slice(0, SEARCH_LIMITS.queryLength)
-    .toLocaleLowerCase('cs')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, SEARCH_LIMITS.terms);
+  return (
+    String(query ?? '')
+      .slice(0, SEARCH_LIMITS.queryLength)
+      // Řídicí znaky v hledání nedávají smysl a NUL by MongoDB v regexu odmítla.
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .toLocaleLowerCase('cs')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, SEARCH_LIMITS.terms)
+  );
 }
 
 /**

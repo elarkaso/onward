@@ -4,10 +4,7 @@
       "id": "onward-red-light",
       "name": "Onward červené – světlé",
       "mode": "light",
-      "extends": [
-        "primitives.json",
-        "base.json"
-      ]
+      "extends": ["primitives.json", "base.json"]
     }
   },
   "color": {

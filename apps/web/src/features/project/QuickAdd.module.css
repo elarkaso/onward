@@ -16,3 +16,7 @@
   background: var(--color-bg-surface);
   font-size: var(--font-size-md);
 }
+/* Prázdný živý region nesmí v mřížce formuláře přidat mezeru. */
+.hintSlot:empty {
+  margin-top: calc(-1 * var(--space-4));
+}

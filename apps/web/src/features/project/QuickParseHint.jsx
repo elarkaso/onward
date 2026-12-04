@@ -1,0 +1,48 @@
+import { localDateString } from '@onward/domain';
+import { dueLabel } from '../../i18n/dates.js';
+import { useLocale, useT } from '../../i18n/index.js';
+import { Badge } from '../../ui/Badge.jsx';
+import { Icon } from '../../ui/Icon.jsx';
+import styles from './QuickParseHint.module.css';
+
+const BANGS = { low: '!', medium: '!!', high: '!!!' };
+
+/**
+ * Nápověda pod polem názvu: co se z textu rozpozná („Rozpoznáno: Zítra · !! Střední“) a tlačítko
+ * „Ponechat v názvu“. Kontejner je stále v DOM (viditelný jen při rozpoznání), aby šlo o živý region
+ * (`polite`): čtečka oznámí jen změnu rozpoznaného výsledku, ne každý stisk klávesy.
+ *
+ * @param {{ id: string, result: { due: string | null, priority: string } | null,
+ *   onKeep: () => void, className?: string }} props
+ */
+export function QuickParseHint({ id, result, onKeep, className }) {
+  const t = useT();
+  const locale = useLocale();
+  const due = result?.due ? dueLabel(result.due, localDateString(), locale) : null;
+  const priority = result && result.priority !== 'none' ? result.priority : null;
+
+  return (
+    <div id={id} className={className} aria-live="polite">
+      {result ? (
+        <div className={styles.hint}>
+          <span>{t('quickAdd.recognized')}</span>
+          {due ? (
+            <Badge>
+              <Icon name="cal" />
+              {due.text}
+            </Badge>
+          ) : null}
+          {priority ? (
+            <Badge tone={priority}>
+              <span aria-hidden="true">{BANGS[priority]}</span>
+              {t(`priority.${priority}`)}
+            </Badge>
+          ) : null}
+          <button type="button" className={styles.keep} onClick={onKeep}>
+            {t('quickAdd.keep')}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

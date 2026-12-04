@@ -22,6 +22,8 @@ export async function createProject(page, name) {
 
 /** axe: žádné porušení WCAG 2.2 A/AA na aktuální stránce. */
 export async function scanA11y(page, label) {
+  // Během animace otevírání (React Aria `data-entering`) jsou barvy smíchané s pozadím.
+  await expect(page.locator('[data-entering]')).toHaveCount(0);
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();

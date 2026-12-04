@@ -1,6 +1,6 @@
 # Onward — report z implementace MVP (pro juniory a studenty)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-VIZE.md`, `ONWARD-ARCHITEKTURA.md` a `ONWARD-IMPLEMENTACNI-PLAN.md`
+Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-VIZE.md`, `ONWARD-ARCHITEKTURA.md` a `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Tento dokument vysvětluje, **co jsme postavili, proč to je postavené zrovna takhle a jak to funguje uvnitř**. Je psaný pro člověka, který zná základy JavaScriptu a chce pochopit celý stack: React na frontendu, Node.js (Fastify) na backendu a MongoDB v Dockeru. Každá kapitola začíná „proč“, potom ukazuje „jak“ na skutečném kódu z repozitáře.
 
@@ -37,6 +37,8 @@ Produkce: `DOMAIN=onward.example.cz docker compose up -d --build` (Caddy sám za
 | Fáze 4 — nice-to-haves | sepsané a seřazené v plánu (kap. 4), neimplementované |
 | Fáze 5 — aplikační model | kap. 9 tohoto dokumentu |
 
+> **Aktualizace:** fáze 4 se vede v `ONWARD-NICE-TO-HAVES.md` (číslování N1, N2, N4–N13, jiné než v tabulce plánu). Všechny položky jsou hotové, viz `ONWARD-REPORT-N1-N2.md` až `ONWARD-REPORT-N12-N13.md`.
+
 ---
 
 ## 2. Mapa repozitáře
@@ -52,7 +54,7 @@ onward/
 │     │  ├─ rank.js        ← pořadí položek (fractional indexing)
 │     │  ├─ tree.js        ← práce se stromem: děti, potomci, předci, počty
 │     │  ├─ moves.js       ← výpočet cíle přesunu (Alt+↑, Ctrl+], tažení…)
-│     │  ├─ dates.js       ← „Dnes“, „Zítra“, „Po termínu · 12. 11.“
+│     │  ├─ dates.js       ← „Dnes“, „Zítra“, „Po termínu · 12. 11.“ (od N8 jen druh termínu, viz níže)
 │     │  └─ commands/      ← 17 příkazů: createTask, completeTask, moveTask…
 │     └─ test/             ← unit testy (Vitest)
 ├─ apps/
@@ -299,6 +301,8 @@ Každá operace si uloží **před-obraz**: seznam dotčených dokumentů ve sta
 
 Undo v transakci: (1) najde poslední operaci vlastníka podle `seq`, (2) pokud to není ta požadovaná nebo už byla vrácena, odpoví `409 UNDO_STALE`, (3) dokumenty s `doc` vrátí přes `replaceOne(upsert)`, dokumenty s `doc: null` smaže. Jeden obecný mechanismus tak umí vrátit všech 16 typů operací. Operace se samy smažou po 24 hodinách (TTL index na `ops.at`).
 
+> **Aktualizace (N6):** úklid od N6 řídí pole `expiresAt` (TTL index `{expiresAt: 1}`): smazání (`task.delete`, `section.delete`, `project.delete`) zůstávají 30 dní kvůli koši, ostatní operace 24 h. Přibyly i vratné operace `data.import` (N2) a `trash.restore` (N6).
+
 Proč čítač `seq` a ne čas `at`? Dvě operace ve stejné milisekundě by se podle času nedaly seřadit. Čítač na dokumentu uživatele navíc zapisuje každá operace, takže zápisy jednoho uživatele se serializují.
 
 ### 5.6 Čtecí model pro karty projektů
@@ -329,6 +333,8 @@ Pozor na detail: v BSON platí `null < "2026-12-04"`, takže bez podmínky `hasD
 | filtr `ownerId` v každém dotazu, 404 místo 403 | cizí data nejsou vidět a ani se nedá zjistit, že existují (I8) |
 | `@fastify/helmet` | bezpečnostní HTTP hlavičky |
 
+> **Aktualizace (N11):** cookie nese i verzi přihlášení (`sv`), kterou server při každém požadavku porovná s `users.sessionVersion`; změna hesla nebo „Odhlásit ostatní zařízení“ tak ostatní cookie odvolá. K limitu na IP + e-mail přibyl limit na samotnou IP (5 × `LOGIN_RATE_LIMIT`, výchozí 50 / 15 min) a díky `TRUST_PROXY` API za Caddy vidí skutečnou IP klienta. Viz `ONWARD-REPORT-N10-N11.md`, kap. 3.2 a 3.4.
+
 ### 5.8 Chyby
 
 Všechny chyby mají stejný tvar (RFC 9457) a strojový `code`:
@@ -338,6 +344,8 @@ Všechny chyby mají stejný tvar (RFC 9457) a strojový `code`:
 ```
 
 Frontend zobrazuje text podle `code` (`apps/web/src/errors.js`). Díky tomu se API nemusí měnit, až přijde angličtina.
+
+> **Aktualizace (N8):** texty jsou od N8 v katalogu `apps/web/src/i18n/messages/common.js` (`error.<CODE>`), `errors.js` je jen vyhledá.
 
 ---
 
@@ -515,6 +523,8 @@ Ověřeno: celý stack se postavil a nastartoval (`docker compose up --build --w
 ---
 
 ## 9. Výsledný aplikační model hotového MVP (fáze 5)
+
+> **Aktualizace:** kapitola popisuje stav po MVP. Později přibyly trasy `/dnes`, `/nadchazejici`, `/hledat` (N4, N5), `/kos` (N6), `/registrace` a `/ucet` (N11); endpointy `GET /api/export`, `GET /api/projects/:id/export.csv`, `POST /api/import` (N2), `GET /api/views/today|upcoming`, `GET /api/search` (N4, N5), `/api/trash…` (N6), `GET /api/auth/config`, `POST /api/auth/register`, `POST /api/auth/password`, `POST /api/auth/sessions/revoke`, `DELETE /api/auth/account` (N11); indexy `tasks {ownerId, done, due}` a `{ownerId, parentId}` (N4), `ops {ownerId, type, at}` a TTL `{expiresAt}` (N6); pole `users.sessionVersion` (N11). Popisky termínů skládá od N8 frontend (`apps/web/src/i18n/dates.js`), doména vrací jen `dueKind`.
 
 ### 9.1 Vrstvy a závislosti
 

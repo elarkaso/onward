@@ -4,24 +4,11 @@
     "family": {
       "sans": {
         "$type": "fontFamily",
-        "$value": [
-          "Inter",
-          "Segoe UI",
-          "system-ui",
-          "-apple-system",
-          "Roboto",
-          "sans-serif"
-        ]
+        "$value": ["Inter", "Segoe UI", "system-ui", "-apple-system", "Roboto", "sans-serif"]
       },
       "mono": {
         "$type": "fontFamily",
-        "$value": [
-          "JetBrains Mono",
-          "ui-monospace",
-          "SF Mono",
-          "Consolas",
-          "monospace"
-        ]
+        "$value": ["JetBrains Mono", "ui-monospace", "SF Mono", "Consolas", "monospace"]
       }
     },
     "size": {
@@ -164,12 +151,7 @@
   "easing": {
     "standard": {
       "$type": "cubicBezier",
-      "$value": [
-        0.2,
-        0,
-        0,
-        1
-      ]
+      "$value": [0.2, 0, 0, 1]
     }
   }
 }

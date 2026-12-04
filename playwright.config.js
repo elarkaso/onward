@@ -12,7 +12,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list']],
+  // V CI navíc HTML report (artefakt při selhání) a zákaz zapomenutého test.only.
+  forbidOnly: Boolean(process.env.CI),
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
   globalSetup: './e2e/global-setup.js',
   use: {
     baseURL: 'http://localhost:5174',
@@ -47,7 +49,13 @@ export default defineConfig({
     {
       command: 'node apps/api/src/server.js',
       // Testy se přihlašují opakovaně ze stejné IP, limit pokusů se proto zvedá.
-      env: { MONGO_URL: E2E_MONGO, PORT: '3100', LOG_LEVEL: 'warn', LOGIN_RATE_LIMIT: '1000' },
+      env: {
+        MONGO_URL: E2E_MONGO,
+        PORT: '3100',
+        LOG_LEVEL: 'warn',
+        LOGIN_RATE_LIMIT: '1000',
+        REGISTER_RATE_LIMIT: '1000',
+      },
       url: 'http://localhost:3100/api/health',
       reuseExistingServer: false,
     },

@@ -24,7 +24,14 @@ import { LIMITS } from '../schemas.js';
  */
 
 /** Horní meze importu (architektura, riziko 5: nad ~5 000 úkolů v projektu se zpomalí příkazy). */
-export const IMPORT_LIMITS = { projects: 200, tasks: 5000, bytes: 10 * 1024 * 1024 };
+export const IMPORT_LIMITS = {
+  projects: 200,
+  tasks: 5000,
+  sections: 2000,
+  // Řádků CSV včetně oddílů a poznámek; kontroluje se před rozborem (ochrana serveru).
+  rows: 20_000,
+  bytes: 10 * 1024 * 1024,
+};
 
 /** Chyba importu: celý soubor je nepoužitelný (`reason` určuje text na FE). */
 export const importError = (reason, detail) =>
