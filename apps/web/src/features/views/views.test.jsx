@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUndoStore } from '../undo/store.js';
+import { registerCommandDefaults } from '../../api/useCommand.js';
 import { SearchPage, resultSummary } from './SearchPage.jsx';
 import { dayHeading, groupByDue } from './ViewPages.jsx';
 import { TaskGroup } from './ViewTaskRow.jsx';
@@ -65,6 +66,8 @@ const json = (body, status = 200) =>
 
 function renderWith(element, path = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Jako v aplikaci (app/queryClient.js): odeslání a společné zpracování příkazů.
+  registerCommandDefaults(queryClient);
   const router = createMemoryRouter(
     [
       { path: '/', element },

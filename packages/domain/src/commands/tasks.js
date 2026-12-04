@@ -11,7 +11,7 @@ import { assertActive, getSection, getTask, stamps } from './guards.js';
  * @param {ChangeSet} changes
  * @param {string} iso
  */
-function reopenDoneAncestors(state, parentId, changes, iso) {
+export function reopenDoneAncestors(state, parentId, changes, iso) {
   if (!parentId) return;
   for (const id of [parentId, ...ancestorIds(state, parentId)]) {
     const task = state.tasks.get(id);

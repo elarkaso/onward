@@ -3,6 +3,7 @@ import { searchTerms } from '@onward/domain';
 import { useEffect, useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { SEARCH_MIN_LENGTH, useSearch } from '../../api/queries.js';
+import { useOnline } from '../../app/ConnectionStatus.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { plural } from '../../format.js';
 import { EmptyState } from '../../ui/EmptyState.jsx';
@@ -40,6 +41,7 @@ export function SearchPage() {
   }, [input, urlQuery, setParams]);
 
   const query = useSearch(urlQuery);
+  const online = useOnline();
   const tooShort = urlQuery.trim().length < SEARCH_MIN_LENGTH;
   const data = tooShort ? null : query.data;
   const terms = searchTerms(urlQuery);
@@ -51,7 +53,9 @@ export function SearchPage() {
   }
 
   let status = '';
-  if (data) status = resultSummary(data.tasks.length, data.total);
+  // Hledání prochází data na serveru (i projekty, které zařízení nemá uložené).
+  if (!online && !tooShort) status = 'Hledání funguje jen online. Po připojení se výsledky načtou.';
+  else if (data) status = resultSummary(data.tasks.length, data.total);
   else if (query.isError && !tooShort) status = 'Hledání se nepodařilo. Zkuste to znovu.';
 
   return (

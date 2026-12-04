@@ -40,7 +40,9 @@ describe('DeleteDialog (D2)', () => {
       />,
     );
     const dialog = await screen.findByRole('alertdialog', { name: 'Smazat oddíl „Backlog“?' });
-    expect(dialog).toHaveTextContent('Smažou se i 2 úkoly a 4 pod-úkoly. Akci nelze vrátit.');
+    expect(dialog).toHaveTextContent(
+      'Smažou se i 2 úkoly a 4 pod-úkoly. Smazané položky najdete 30 dní v koši.',
+    );
     expect(screen.getByRole('button', { name: 'Zrušit' })).toHaveFocus();
   });
 
@@ -59,7 +61,9 @@ describe('DeleteDialog (D2)', () => {
       />,
     );
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Smažou se 3 oddíly a 16 úkolů. Akci nelze vrátit.');
+    expect(dialog).toHaveTextContent(
+      'Smažou se 3 oddíly a 16 úkolů. Smazané položky najdete 30 dní v koši.',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Archivovat' }));
     expect(onArchive).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();

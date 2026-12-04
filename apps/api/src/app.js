@@ -9,6 +9,7 @@ import projectRoutes from './routes/projects.js';
 import sectionRoutes from './routes/sections.js';
 import taskRoutes from './routes/tasks.js';
 import transferRoutes from './routes/transfer.js';
+import trashRoutes from './routes/trash.js';
 import viewRoutes from './routes/views.js';
 
 /**
@@ -46,5 +47,6 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(opsRoutes);
   await app.register(transferRoutes);
   await app.register(viewRoutes);
+  await app.register(trashRoutes);
   return app;
 }

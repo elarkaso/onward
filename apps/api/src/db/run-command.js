@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { COLLECTIONS, COMMANDS, DomainError, executeCommand, parseInput } from '@onward/domain';
+import {
+  COLLECTIONS,
+  COMMANDS,
+  DELETE_OP_TYPES,
+  DomainError,
+  TRASH_RETENTION_DAYS,
+  executeCommand,
+  parseInput,
+} from '@onward/domain';
 import { fromDb, toDb } from './mapping.js';
 import { loadProjectState } from './project-state.js';
 
@@ -32,9 +40,16 @@ const CREATED_IN = {
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
  * @param {{ type: keyof typeof COMMANDS, ownerId: string, input: unknown,
  *   resolveScope: (input: any, session: import('mongodb').ClientSession) =>
- *     Promise<import('./project-state.js').Scope> }} params
+ *     Promise<import('./project-state.js').Scope>,
+ *   opFields?: Record<string, unknown>,
+ *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void> }} params
+ *   `opFields` se přidají do záznamu operace, `afterWrite` běží ve stejné transakci po zápisu
+ *   (koš: označí položku jako obnovenou; když hodí chybu, celá transakce se zruší).
  */
-export async function runCommand(mongo, { type, ownerId, input: rawInput, resolveScope }) {
+export async function runCommand(
+  mongo,
+  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite },
+) {
   const { client, db } = mongo;
   // Validace ještě před transakcí: neplatný vstup nemá smysl posílat do DB.
   const parsed = parseInput(type, rawInput);
@@ -74,8 +89,10 @@ export async function runCommand(mongo, { type, ownerId, input: rawInput, resolv
           at: now,
           projectIds: affected.all,
           before,
+          ...opFields,
         });
       }
+      await afterWrite?.(session);
       return { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes };
     }, TX_OPTIONS),
   );
@@ -167,7 +184,11 @@ export async function bumpRevisions(db, ownerId, projectIds, session) {
  * která operace je poslední (I9). Inkrement čítače zároveň serializuje
  * zápisy jednoho vlastníka.
  */
-export async function recordOperation(db, session, { ownerId, type, at, projectIds, before }) {
+export async function recordOperation(
+  db,
+  session,
+  { ownerId, type, at, projectIds, before, ...extra },
+) {
   const user = await db
     .collection('users')
     .findOneAndUpdate(
@@ -177,11 +198,28 @@ export async function recordOperation(db, session, { ownerId, type, at, projectI
     );
   if (!user) throw new DomainError('UNAUTHORIZED', 'user vanished');
   const opId = randomUUID();
-  await db
-    .collection('ops')
-    .insertOne(
-      { _id: opId, ownerId, seq: user.opSeq, type, at, projectIds, before, undoneAt: null },
-      { session },
-    );
+  await db.collection('ops').insertOne(
+    {
+      _id: opId,
+      ownerId,
+      seq: user.opSeq,
+      type,
+      at,
+      // TTL: smazané položky drží koš 30 dní, ostatní operace stačí pro „Zpět“ 24 h.
+      expiresAt: new Date(at.getTime() + opRetentionMs(type)),
+      projectIds,
+      before,
+      undoneAt: null,
+      ...extra,
+    },
+    { session },
+  );
   return opId;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Jak dlouho operace zůstane v databázi (TTL index na `expiresAt`). */
+export function opRetentionMs(type) {
+  return DELETE_OP_TYPES.includes(type) ? TRASH_RETENTION_DAYS * DAY_MS : DAY_MS;
 }

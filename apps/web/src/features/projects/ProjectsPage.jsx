@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { useUiStore } from '../../app/uiStore.js';
+import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useIsMobile } from '../../app/useMediaQuery.js';
 import { useProjects } from '../../api/queries.js';
@@ -21,15 +22,17 @@ function mobileSubtitle(stats) {
 
 /** S1: všechny aktivní projekty. */
 export function ProjectsPage() {
-  const { data: projects, isPending, isError, refetch } = useProjects('active');
+  const query = useProjects('active');
+  const { data: projects, isPending, isError, refetch } = query;
   const openNewProject = useUiStore((s) => s.openNewProject);
   const mobile = useIsMobile();
 
   const openTasks = (projects ?? []).reduce((sum, p) => sum + p.stats.open, 0);
 
   let body;
-  if (isPending) body = <p className={styles.state}>Načítání projektů…</p>;
-  else if (isError) {
+  if (isPending) {
+    body = <LoadingMessage query={query} label="Načítání projektů…" className={styles.state} />;
+  } else if (isError) {
     body = (
       <div className={styles.state} role="alert">
         <p>Projekty se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.</p>

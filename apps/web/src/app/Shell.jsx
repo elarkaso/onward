@@ -5,6 +5,7 @@ import { TransferDialog } from '../features/transfer/TransferDialog.jsx';
 import { useShortcuts } from '../features/shortcuts/useShortcuts.js';
 import { ToastHost } from '../features/undo/ToastHost.jsx';
 import { useUndo } from '../features/undo/undo.js';
+import { ConnectionStatus } from './ConnectionStatus.jsx';
 import styles from './Shell.module.css';
 import { Sidebar } from './Sidebar.jsx';
 import { useUiStore } from './uiStore.js';
@@ -32,6 +33,7 @@ export function Shell() {
       </a>
       <Sidebar />
       <div className={styles.content} id="main" tabIndex={-1}>
+        <ConnectionStatus />
         <Outlet />
       </div>
       <ToastHost />

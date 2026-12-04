@@ -24,12 +24,23 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
-      grepInvert: /@mobile/,
+      grepInvert: /@mobile|@pwa/,
     },
     {
       name: 'mobile',
       use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
       grep: /@mobile/,
+    },
+    {
+      // N7: produkční build se service workerem (ve vývojovém serveru SW neběží).
+      name: 'pwa',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        baseURL: 'http://localhost:5175',
+        serviceWorkers: 'allow',
+      },
+      grep: /@pwa/,
     },
   ],
   webServer: [
@@ -45,6 +56,14 @@ export default defineConfig({
       env: { API_URL: 'http://localhost:3100' },
       url: 'http://localhost:5174',
       reuseExistingServer: false,
+    },
+    {
+      command:
+        'npm run build -w apps/web && npm run preview -w apps/web -- --port 5175 --strictPort',
+      env: { API_URL: 'http://localhost:3100' },
+      url: 'http://localhost:5175',
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
   ],
 });

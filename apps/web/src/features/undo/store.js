@@ -5,7 +5,7 @@ let nextToastId = 1;
 /**
  * Stav „Zpět“: aktuální toast a id poslední operace (`lastOpId`) pro Ctrl+Z.
  * @typedef {{ id: number, message: string, tone: 'info' | 'error', opId: string | null,
- *   actionLabel?: string }} ToastState
+ *   actionLabel?: string, onAction?: () => void }} ToastState
  */
 export const useUndoStore = create((set) => ({
   /** @type {ToastState | null} */
@@ -13,16 +13,19 @@ export const useUndoStore = create((set) => ({
   /** @type {string | null} */
   lastOpId: null,
   /**
-   * @param {{ message: string, tone?: 'info' | 'error', opId?: string | null }} toast
+   * Akce toastu je „Zpět“ (s `opId`), nebo vlastní `action` (např. „Načíst“ novou verzi).
+   * @param {{ message: string, tone?: 'info' | 'error', opId?: string | null,
+   *   action?: { label: string, run: () => void } }} toast
    */
-  showToast: ({ message, tone = 'info', opId = null }) =>
+  showToast: ({ message, tone = 'info', opId = null, action }) =>
     set({
       toast: {
         id: nextToastId++,
         message,
         tone,
         opId,
-        actionLabel: opId ? 'Zpět' : undefined,
+        actionLabel: action?.label ?? (opId ? 'Zpět' : undefined),
+        onAction: action?.run,
       },
     }),
   dismissToast: () => set({ toast: null }),

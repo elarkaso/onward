@@ -16,6 +16,7 @@ import {
   setSectionCollapsed,
 } from './sections.js';
 import { completeTask, createTask, deleteTask, moveTask, reopenTask, updateTask } from './tasks.js';
+import { restoreDeleted } from './trash.js';
 
 /**
  * Registr příkazů. Klíč je typ operace (ukládá se do `ops.type`).
@@ -39,6 +40,7 @@ export const COMMANDS = {
   'task.reopen': { run: reopenTask, recordsOp: true },
   'task.move': { run: moveTask, recordsOp: true },
   'task.delete': { run: deleteTask, recordsOp: true },
+  'trash.restore': { run: restoreDeleted, recordsOp: true },
 };
 
 /**

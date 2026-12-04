@@ -10,7 +10,11 @@ import { ERROR_MESSAGES } from '../../errors.js';
 import { Button } from '../../ui/Button.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { TextField } from '../../ui/TextField.jsx';
+import { clearPersistedCache } from '../../app/persist.js';
 import styles from './Login.module.css';
+
+/** Id posledního přihlášeného uživatele v tomto zařízení (komu patří uložená cache). */
+const LAST_USER_KEY = 'onward.lastUser';
 
 const BAD_CREDENTIALS = 'Nesprávný e-mail nebo heslo. Zkontrolujte údaje a zkuste to znovu.';
 
@@ -39,6 +43,11 @@ export function Login() {
     setError(null);
     try {
       const data = await api.post('/api/auth/login', parsed.data);
+      // Uložená cache (N7) patří poslednímu uživateli zařízení; jiný účet začíná načisto.
+      if (localStorage.getItem(LAST_USER_KEY) !== data.user.id) {
+        await clearPersistedCache(queryClient);
+        localStorage.setItem(LAST_USER_KEY, data.user.id);
+      }
       queryClient.setQueryData(keys.me, data.user);
       navigate(location.state?.from ?? '/', { replace: true });
     } catch (e) {

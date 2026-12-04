@@ -1,13 +1,11 @@
 # Nice-to-haves (po MVP)
 
-Verze 1.3 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
+Verze 1.4 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Seřazeno podle poměru přínos / náklad. Každá položka staví na hotovém MVP bez změny architektury.
 
 | # | Položka | Náklad | Poznámka k realizaci |
 |---|---|---|---|
-| N6 | Koš (obnovení starších akcí) | M | delší TTL `ops`, obrazovka nad smazanými před-obrazy |
-| N7 | Offline / PWA | L | service worker, persistovaná cache TanStack Query, fronta mutací (klientská id jsou připravená) |
 | N8 | i18n (angličtina) | M | texty podle `code` jsou už oddělené od API |
 | N9 | Řazení podle termínu / priority, „Skrýt dokončené“ | S | čistě klientské, nad stromem z domény |
 | N10 | Rychlé zadání („zítra !!“) | S | parser v doméně, sdílený |
@@ -27,3 +25,6 @@ položky N1 (tmavé téma) a N2 (export / import JSON + CSV) hotové a odstraně
 
 Úpravy v rámci verze 1.3:
 položky N4 (pohledy „Dnes“ a „Nadcházející“) a N5 (vyhledávání) hotové a odstraněny ze seznamu, viz `ONWARD-REPORT-N4-N5.md`. Vyhledávání místo textového indexu MongoDB (bez podpory češtiny a hledání části slova) používá regulární výraz nezávislý na diakritice.
+
+Úpravy v rámci verze 1.4:
+položky N6 (koš) a N7 (offline / PWA) hotové a odstraněny ze seznamu, viz `ONWARD-REPORT-N6-N7.md`. Koš pokrývá smazané úkoly, oddíly a projekty (30 dní); obnovení jiných starších akcí do rozsahu nepatří.

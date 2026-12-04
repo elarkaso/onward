@@ -1,10 +1,11 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
+import { TRASH_RETENTION_DAYS } from '@onward/domain';
 import { describeDeletion } from '../format.js';
 import { Button } from './Button.jsx';
 import { AppDialog, DialogButtons } from './Dialog.jsx';
 
 /**
- * D2: potvrzení smazání oddílu nebo projektu. Ukáže počty a nevratnost,
+ * D2: potvrzení smazání oddílu nebo projektu. Ukáže počty a kam smazané položky jdou (koš),
  * u projektu nabídne bezpečnější „Archivovat“. Fokus začíná na „Zrušit“.
  *
  * @param {{ isOpen: boolean, onClose: () => void, kind: 'project' | 'section', name: string,
@@ -24,7 +25,8 @@ export function DeleteDialog({ isOpen, onClose, kind, name, counts, onConfirm, o
     >
       <p>
         {isProject ? 'Smažou se ' : 'Smažou se i '}
-        <b>{describeDeletion(counts, kind)}</b>. Akci nelze vrátit.{' '}
+        <b>{describeDeletion(counts, kind)}</b>. Smazané položky najdete {TRASH_RETENTION_DAYS} dní
+        v koši.{' '}
         {isProject
           ? onArchive
             ? 'Pokud projekt jen chcete schovat, archivujte ho.'

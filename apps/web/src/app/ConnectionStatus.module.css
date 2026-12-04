@@ -1,0 +1,16 @@
+.region {
+  flex: none;
+}
+/* Upozornění: jantarová + ikona + věta s vysvětlením (význam nikdy jen barvou). */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-warning-subtle);
+  color: var(--color-warning);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-medium);
+}

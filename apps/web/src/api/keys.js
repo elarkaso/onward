@@ -12,10 +12,12 @@ export const keys = {
   /** N5: výsledky hledání podle dotazu. */
   searchAll: ['search'],
   search: (query) => ['search', query],
+  /** N6: koš (smazané položky). */
+  trash: ['trash'],
 };
 
 /**
- * Data, která se mění s každou úpravou úkolů (seznamy, pohledy, hledání).
+ * Data, která se mění s každou úpravou úkolů (seznamy, pohledy, hledání, koš).
  * Po úspěšném příkazu nebo „Zpět“ se jen označí jako zastaralá; načtou se znovu,
  * až je někdo zobrazuje.
  */
@@ -23,4 +25,5 @@ export function invalidateDerived(queryClient) {
   queryClient.invalidateQueries({ queryKey: keys.allProjects });
   queryClient.invalidateQueries({ queryKey: keys.views });
   queryClient.invalidateQueries({ queryKey: keys.searchAll });
+  queryClient.invalidateQueries({ queryKey: keys.trash });
 }

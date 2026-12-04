@@ -1,5 +1,5 @@
 import { applyChanges } from '@onward/domain';
-import { useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { patchListStats, projectStateOf, pruneToProject } from '../../api/cache.js';
 import { api } from '../../api/client.js';
@@ -34,6 +34,14 @@ export function whenMutationsIdle(queryClient, timeoutMs = 10_000) {
 export async function undoOperation(queryClient, opId) {
   if (!opId) {
     showToast({ message: 'Není co vrátit. Zpět jde jen poslední akce.' });
+    return false;
+  }
+  // „Zpět“ potřebuje server (I9: jen poslední operace a jen pokud se data nezměnila).
+  if (!onlineManager.isOnline()) {
+    showToast({
+      message: 'Zpět funguje jen online. Připojte se a zkuste to znovu.',
+      tone: 'error',
+    });
     return false;
   }
   await whenMutationsIdle(queryClient);

@@ -20,12 +20,13 @@ import { useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { useCommand } from '../api/useCommand.js';
 import { api } from '../api/client.js';
-import { useMe, useProjects, useView } from '../api/queries.js';
+import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
 import { keys } from '../api/keys.js';
 import { initial, otevrenychUkolu, ukolu } from '../format.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
+import { clearPersistedCache } from './persist.js';
 import styles from './Sidebar.module.css';
 import { useUiStore } from './uiStore.js';
 
@@ -86,6 +87,7 @@ export function Sidebar() {
   const { data: user } = useMe();
   const { data: todayView } = useView('today');
   const todayCount = todayView?.tasks.length ?? 0;
+  const { data: trash } = useTrash();
   const open = useUiStore((s) => s.sidebarOpen);
   const setOpen = useUiStore((s) => s.setSidebarOpen);
   const openNewProject = useUiStore((s) => s.openNewProject);
@@ -130,7 +132,8 @@ export function Sidebar() {
     try {
       await api.post('/api/auth/logout');
     } finally {
-      queryClient.clear();
+      // Data i čekající změny pryč z paměti i ze zařízení (sdílený počítač).
+      await clearPersistedCache(queryClient);
       queryClient.setQueryData(keys.me, null);
       navigate('/login', { replace: true });
     }
@@ -228,6 +231,16 @@ export function Sidebar() {
             <Icon name="archive" />
             <span className={styles.name}>Archiv</span>
             {archived ? <span className={styles.count}>{archived.length}</span> : null}
+          </NavLink>
+          <NavLink
+            to="/kos"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+          >
+            <Icon name="trash" />
+            <span className={styles.name}>Koš</span>
+            {trash?.items.length ? (
+              <span className={styles.count}>{trash.items.length}</span>
+            ) : null}
           </NavLink>
           <button
             type="button"

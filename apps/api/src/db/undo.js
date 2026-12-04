@@ -22,7 +22,8 @@ export async function undoOperation({ client, db }, { ownerId, opId }) {
         .limit(1)
         .toArray();
       // Neexistující (nebo už po 24 h smazaná) operace se chová stejně jako zastaralá.
-      if (!latest || latest._id !== opId || latest.undoneAt) {
+      // Trvale smazaná položka koše (`purgedAt`) už nemá před-obraz.
+      if (!latest || latest._id !== opId || latest.undoneAt || latest.purgedAt) {
         throw new DomainError('UNDO_STALE', `op ${opId}`);
       }
 
@@ -56,6 +57,14 @@ export async function undoOperation({ client, db }, { ownerId, opId }) {
         changes.projects = { upsert: projects, remove: removedProjects };
       }
       await ops.updateOne({ _id: opId }, { $set: { undoneAt: new Date() } }, { session });
+      // „Zpět“ po obnovení z koše: položka je znovu smazaná, vrátí se tedy i do koše.
+      if (latest.sourceOpId) {
+        await ops.updateOne(
+          { _id: latest.sourceOpId, ownerId },
+          { $set: { restoredAt: null } },
+          { session },
+        );
+      }
       return { changes, projectIds: latest.projectIds };
     }, TX_OPTIONS),
   );

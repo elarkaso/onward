@@ -86,3 +86,12 @@ export function useSearch(query) {
     staleTime: 10_000,
   });
 }
+
+/** N6: obsah koše. */
+export function useTrash() {
+  return useQuery({
+    queryKey: keys.trash,
+    queryFn: ({ signal }) => api.get('/api/trash', { signal }),
+    staleTime: 0,
+  });
+}

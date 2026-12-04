@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useProjects } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
@@ -9,9 +10,10 @@ import { DeleteDialog } from '../../ui/DeleteDialog.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
 import styles from './ArchivePage.module.css';
 
-/** S4: archivované projekty (jen pro čtení), akce Obnovit a Smazat trvale. */
+/** S4: archivované projekty (jen pro čtení), akce Obnovit a Smazat (do koše, N6). */
 export function ArchivePage() {
-  const { data: projects, isPending } = useProjects('archived');
+  const query = useProjects('archived');
+  const { data: projects, isPending } = query;
   const run = useCommand();
   const [deleting, setDeleting] = useState(null);
 
@@ -27,7 +29,7 @@ export function ArchivePage() {
       />
       <main className={styles.body}>
         {isPending ? (
-          <p>Načítání archivu…</p>
+          <LoadingMessage query={query} label="Načítání archivu…" />
         ) : projects.length === 0 ? (
           <EmptyState icon="archive" title="Archiv je prázdný">
             Archivované projekty se objeví tady. Zůstanou jen pro čtení a můžete je kdykoli obnovit.
@@ -55,10 +57,10 @@ export function ArchivePage() {
                   <Button
                     variant="danger"
                     icon="trash"
-                    aria-label={`Smazat trvale projekt ${project.name}`}
+                    aria-label={`Smazat projekt ${project.name}`}
                     onPress={() => setDeleting(project)}
                   >
-                    Smazat trvale
+                    Smazat
                   </Button>
                 </div>
               </li>

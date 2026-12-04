@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ERROR_MESSAGES } from '../errors.js';
 import { useUndoStore } from '../features/undo/store.js';
 import { keys } from './keys.js';
-import { useCommand } from './useCommand.js';
+import { registerCommandDefaults, useCommand } from './useCommand.js';
 
 const PROJECT = crypto.randomUUID();
 const SECTION = crypto.randomUUID();
@@ -64,6 +64,8 @@ const json = (status, body) =>
 
 function setup() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Jako v aplikaci (app/queryClient.js): odeslání a společné zpracování příkazů.
+  registerCommandDefaults(queryClient);
   const original = seed();
   queryClient.setQueryData(keys.project(PROJECT), original);
   const wrapper = ({ children }) => (

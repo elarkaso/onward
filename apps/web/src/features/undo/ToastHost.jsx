@@ -12,9 +12,10 @@ export function ToastHost() {
       toast={toast}
       onClose={dismiss}
       onAction={() => {
-        const opId = toast?.opId;
+        const current = toast;
         dismiss();
-        undo(opId);
+        if (current?.onAction) current.onAction();
+        else undo(current?.opId);
       }}
     />
   );

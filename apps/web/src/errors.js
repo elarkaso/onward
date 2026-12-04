@@ -16,6 +16,10 @@ export const ERROR_MESSAGES = {
   RATE_LIMITED: 'Příliš mnoho pokusů za krátkou dobu. Chvíli počkejte a zkuste to znovu.',
   INTERNAL: 'Na straně serveru se něco pokazilo. Zkuste to za chvíli znovu.',
   NETWORK: 'Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.',
+  TRASH_CONFLICT:
+    'Položka už mezi daty je (byla obnovena jinak, třeba tlačítkem Zpět). Koš se aktualizoval.',
+  TRASH_TARGET_MISSING:
+    'Projekt, do kterého položka patřila, je smazaný. Obnovte z koše nejdřív projekt.',
 };
 
 /** N2: proč nejde soubor importovat (`IMPORT_INVALID` + `issues[0].reason`). */

@@ -57,3 +57,4 @@ export {
   projectToCsv,
 } from './transfer/csv-project.js';
 export { SEARCH_LIMITS, highlight, searchTerms, snippet, termPattern } from './search.js';
+export { DELETE_OP_TYPES, TRASH_RETENTION_DAYS, describeDeleted } from './commands/trash.js';

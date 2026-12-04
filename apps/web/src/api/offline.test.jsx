@@ -1,0 +1,176 @@
+import { createState } from '@onward/domain';
+import {
+  QueryClient,
+  QueryClientProvider,
+  dehydrate,
+  hydrate,
+  onlineManager,
+} from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConnectionStatus } from '../app/ConnectionStatus.jsx';
+import { persistOptions } from '../app/persist.js';
+import { useUndoStore } from '../features/undo/store.js';
+import { keys } from './keys.js';
+import { registerCommandDefaults, retryDelay, runCommand, shouldRetry } from './useCommand.js';
+
+const PROJECT = crypto.randomUUID();
+const SECTION = crypto.randomUUID();
+const now = '2026-12-01T10:00:00.000Z';
+
+const state = () =>
+  createState({
+    projects: [
+      {
+        _id: PROJECT,
+        name: 'P',
+        rank: 'a0',
+        status: 'active',
+        archivedAt: null,
+        rev: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    sections: [
+      {
+        _id: SECTION,
+        projectId: PROJECT,
+        name: 'Úkoly',
+        rank: 'a0',
+        collapsed: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+  });
+
+function client() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  registerCommandDefaults(queryClient);
+  return queryClient;
+}
+
+const tasksOf = (queryClient) => [
+  ...queryClient.getQueryData(keys.project(PROJECT)).tasks.values(),
+];
+
+beforeEach(() => {
+  useUndoStore.setState({ toast: null, lastOpId: null });
+  onlineManager.setOnline(true);
+});
+afterEach(() => {
+  onlineManager.setOnline(true);
+  vi.unstubAllGlobals();
+});
+
+describe('offline queue (N7)', () => {
+  it('a change made offline shows at once, survives a reload in storage and is sent after reconnecting', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    onlineManager.setOnline(false);
+
+    // 1) Offline: přidat úkol. Cache se změní hned, na server nic neodejde.
+    const before = client();
+    before.setQueryData(keys.project(PROJECT), state());
+    const taskId = crypto.randomUUID();
+    const pending = runCommand(before, 'task.create', {
+      id: taskId,
+      sectionId: SECTION,
+      title: 'Offline',
+    });
+    await pending.applied;
+    expect(tasksOf(before).map((t) => t.title)).toEqual(['Offline']);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // 2) „Zavření a znovuotevření“: uložený stav (jako v IndexedDB) do nového klienta.
+    const saved = structuredClone(dehydrate(before, persistOptions.dehydrateOptions));
+    expect(saved.mutations).toHaveLength(1);
+    expect(saved.mutations[0].state.variables).toMatchObject({
+      type: 'task.create',
+      projectId: PROJECT,
+    });
+
+    const after = client();
+    hydrate(after, saved);
+    expect(tasksOf(after).map((t) => t.title)).toEqual(['Offline']); // optimistická změna přežila
+
+    // 3) Připojení: fronta se odešle a odpověď serveru se sloučí.
+    const serverTask = { ...tasksOf(after)[0], updatedAt: '2026-12-04T12:00:00.000Z' };
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          opId: 'op-1',
+          rev: {},
+          changes: { tasks: { upsert: [serverTask], remove: [] } },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    onlineManager.setOnline(true);
+    await act(() => after.resumePausedMutations());
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tasks');
+    expect(JSON.parse(init.body)).toMatchObject({
+      id: taskId,
+      title: 'Offline',
+      sectionId: SECTION,
+    });
+    await waitFor(() => expect(tasksOf(after)[0].updatedAt).toBe('2026-12-04T12:00:00.000Z'));
+    expect(useUndoStore.getState().lastOpId).toBe('op-1');
+  });
+
+  it('retries only network failures, with growing pauses capped at 30 s', () => {
+    expect(shouldRetry(5, { code: 'NETWORK' })).toBe(true);
+    expect(shouldRetry(0, { code: 'PROJECT_ARCHIVED' })).toBe(false);
+    expect([0, 1, 2, 10].map(retryDelay)).toEqual([1000, 2000, 4000, 30_000]);
+  });
+
+  it('stores data but not search results', () => {
+    const queryClient = client();
+    queryClient.setQueryData(keys.project(PROJECT), state());
+    queryClient.setQueryData(keys.search('dlaz'), { tasks: [] });
+    const saved = dehydrate(queryClient, persistOptions.dehydrateOptions);
+    expect(saved.queries.map((q) => q.queryKey[0])).toEqual(['project']);
+  });
+});
+
+describe('ConnectionStatus', () => {
+  it('tells the user they are offline and how many changes wait on this device', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const queryClient = client();
+    queryClient.setQueryData(keys.project(PROJECT), state());
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ConnectionStatus />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    act(() => onlineManager.setOnline(false));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Jste offline. Můžete dál pracovat, změny se odešlou po připojení.',
+    );
+
+    await act(async () => {
+      await runCommand(queryClient, 'task.create', {
+        id: crypto.randomUUID(),
+        sectionId: SECTION,
+        title: 'A',
+      }).applied;
+      await runCommand(queryClient, 'task.create', {
+        id: crypto.randomUUID(),
+        sectionId: SECTION,
+        title: 'B',
+      }).applied;
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Jste offline. 2 změny čekají v tomto zařízení a odešlou se po připojení.',
+      ),
+    );
+  });
+});

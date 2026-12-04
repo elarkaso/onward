@@ -24,11 +24,7 @@ export function useTaskActions(projectId) {
       complete(task) {
         if (task.done)
           return run('task.reopen', { id: task._id }, { message: 'Úkol znovu otevřen' });
-        return run(
-          'task.complete',
-          { id: task._id },
-          { message: completedMessage },
-        );
+        return run('task.complete', { id: task._id }, { message: completedMessage });
       },
 
       remove(task) {

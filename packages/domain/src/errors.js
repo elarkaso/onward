@@ -11,6 +11,8 @@ export const ERROR_CODES = /** @type {const} */ ({
   MOVE_INTO_SELF: 'MOVE_INTO_SELF',
   UNDO_STALE: 'UNDO_STALE',
   IMPORT_INVALID: 'IMPORT_INVALID',
+  TRASH_CONFLICT: 'TRASH_CONFLICT',
+  TRASH_TARGET_MISSING: 'TRASH_TARGET_MISSING',
 });
 
 /** @type {Record<string, number>} */
@@ -23,6 +25,8 @@ export const HTTP_STATUS = {
   MOVE_INTO_SELF: 409,
   UNDO_STALE: 409,
   IMPORT_INVALID: 400,
+  TRASH_CONFLICT: 409,
+  TRASH_TARGET_MISSING: 409,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

@@ -1,5 +1,6 @@
 import { addDays, localDateString, longDate } from '@onward/domain';
 import { useView } from '../../api/queries.js';
+import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { plural, ukolu } from '../../format.js';
 import { Button } from '../../ui/Button.jsx';
@@ -20,7 +21,9 @@ export function dayHeading(due, today) {
 
 /** Načítání / chyba / obsah — společné pro oba pohledy. */
 function ViewBody({ query, children }) {
-  if (query.isPending) return <p className={styles.state}>Načítání úkolů…</p>;
+  if (query.isPending) {
+    return <LoadingMessage query={query} label="Načítání úkolů…" className={styles.state} />;
+  }
   if (query.isError) {
     return (
       <div className={styles.state} role="alert">

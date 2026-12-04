@@ -77,6 +77,14 @@ export const inputSchemas = {
     afterId: afterIdSchema,
   }),
   'task.delete': z.object({ id: idSchema }),
+  // Vstup sestavuje server z před-obrazu operace v koši, ne uživatel.
+  'trash.restore': z.object({
+    deleted: z.object({
+      projects: z.array(z.looseObject({ _id: z.string() })),
+      sections: z.array(z.looseObject({ _id: z.string() })),
+      tasks: z.array(z.looseObject({ _id: z.string() })),
+    }),
+  }),
 };
 
 export const loginSchema = z.object({

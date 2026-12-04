@@ -36,13 +36,23 @@ import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
 import { useTaskActions } from './useTaskActions.js';
 import { useViewStore } from './viewStore.js';
 import { downloadFile } from '../transfer/prepare.js';
+import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 
 /** S2 (+ S3): načte stav projektu a vykreslí ho; chyby a neexistující projekt ošetří tady. */
 export function ProjectPage() {
   const { projectId } = useParams();
-  const { data: state, isPending, error } = useProject(projectId);
+  const projectQuery = useProject(projectId);
+  const { data: state, isPending, error } = projectQuery;
 
-  if (isPending) return <p style={{ padding: 'var(--space-8)' }}>Načítání projektu…</p>;
+  if (isPending) {
+    return (
+      <LoadingMessage
+        query={projectQuery}
+        label="Načítání projektu…"
+        style={{ padding: 'var(--space-8)' }}
+      />
+    );
+  }
   if (error instanceof ApiError && error.status === 404) return <NotFound />;
   if (error && !state) {
     return (
@@ -334,7 +344,7 @@ function ProjectView({ projectId, state }) {
         },
         {
           id: 'delete',
-          label: 'Smazat trvale…',
+          label: 'Smazat…',
           icon: 'trash',
           danger: true,
           onAction: () => setDeleteProject(true),

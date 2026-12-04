@@ -1,12 +1,16 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMe } from '../api/queries.js';
+import { LoadingMessage } from './LoadingMessage.jsx';
 
 /** Pustí dál jen přihlášeného uživatele. */
 export function AuthGate() {
-  const { data: user, isPending, isError, refetch } = useMe();
+  const query = useMe();
+  const { data: user, isPending, isError, refetch } = query;
   const location = useLocation();
 
-  if (isPending) return <p style={{ padding: 'var(--space-8)' }}>Načítání…</p>;
+  if (isPending) {
+    return <LoadingMessage query={query} label="Načítání…" style={{ padding: 'var(--space-8)' }} />;
+  }
   if (isError) {
     return (
       <div
