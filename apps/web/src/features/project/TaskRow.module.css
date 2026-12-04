@@ -1,0 +1,139 @@
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: 6px var(--space-2) 6px calc(20px + var(--lvl, 0) * var(--task-indent));
+  border-bottom: 1px solid var(--color-border-subtle);
+  position: relative;
+  background: var(--color-bg-surface);
+  cursor: default;
+}
+.task:last-child {
+  border-bottom: 0;
+}
+.task:hover {
+  background: var(--color-bg-hover);
+}
+.selected,
+.selected:hover {
+  background: var(--color-bg-selected);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.dragging {
+  opacity: 0.4;
+}
+.dropBefore::before,
+.dropAfter::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-primary);
+  z-index: 3;
+  pointer-events: none;
+}
+.dropBefore::before {
+  top: -1px;
+}
+.dropAfter::after {
+  bottom: -1px;
+}
+
+.grip,
+.chev {
+  width: 20px;
+  height: var(--hit-target);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+  flex: none;
+}
+.grip {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--lvl, 0) * var(--task-indent));
+  visibility: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.task:hover .grip,
+.task:focus-visible .grip,
+.task:focus-within .grip {
+  visibility: visible;
+}
+.chev {
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  padding-top: calc((var(--hit-target) - var(--task-line-height)) / 2);
+}
+.title {
+  font-size: var(--task-font-size);
+  line-height: var(--task-line-height);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.sub .title {
+  font-size: var(--subtask-font-size);
+  line-height: var(--subtask-line-height);
+}
+.sub .body {
+  padding-top: calc((var(--hit-target) - var(--subtask-line-height)) / 2);
+}
+.done .title {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 2px 0 2px -6px;
+}
+.bang {
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+.actions {
+  display: flex;
+  visibility: hidden;
+  flex: none;
+}
+.task:hover .actions,
+.task:focus-visible .actions,
+.task:focus-within .actions {
+  visibility: visible;
+}
+.drill {
+  flex: none;
+  width: var(--hit-target);
+  height: var(--hit-target);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 767px) {
+  .task {
+    padding-left: var(--space-2);
+    padding-right: var(--space-1);
+  }
+  .chev,
+  .grip {
+    display: none;
+  }
+  .body {
+    padding-top: calc((var(--hit-target) - var(--task-line-height)) / 2);
+  }
+}
+
+/* Obal štítků jen kvůli aria-labelledby, rozložení neovlivní. */
+.metaWrap {
+  display: contents;
+}

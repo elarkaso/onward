@@ -1,0 +1,183 @@
+{
+  "$extensions": {
+    "onward.theme": {
+      "id": "onward-red-dark",
+      "name": "Onward červené – tmavé (PoC)",
+      "mode": "dark",
+      "extends": [
+        "primitives.json",
+        "base.json"
+      ]
+    }
+  },
+  "color": {
+    "bg": {
+      "canvas": {
+        "$type": "color",
+        "$value": "{color.neutral.950}"
+      },
+      "sunken": {
+        "$type": "color",
+        "$value": "{color.neutral.950}"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{color.neutral.900}"
+      },
+      "raised": {
+        "$type": "color",
+        "$value": "{color.neutral.850}"
+      },
+      "hover": {
+        "$type": "color",
+        "$value": "{color.neutral.800}"
+      },
+      "selected": {
+        "$type": "color",
+        "$value": "{color.red.950}"
+      },
+      "inverse": {
+        "$type": "color",
+        "$value": "{color.neutral.100}"
+      },
+      "scrim": {
+        "$type": "color",
+        "$value": "{color.overlay.dark}"
+      }
+    },
+    "text": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.neutral.100}"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "{color.neutral.300}"
+      },
+      "muted": {
+        "$type": "color",
+        "$value": "{color.neutral.400}"
+      },
+      "disabled": {
+        "$type": "color",
+        "$value": "{color.neutral.600}"
+      },
+      "on-primary": {
+        "$type": "color",
+        "$value": "{color.neutral.950}"
+      },
+      "inverse": {
+        "$type": "color",
+        "$value": "{color.neutral.900}"
+      },
+      "accent": {
+        "$type": "color",
+        "$value": "{color.red.300}"
+      }
+    },
+    "border": {
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.neutral.800}"
+      },
+      "default": {
+        "$type": "color",
+        "$value": "{color.neutral.700}"
+      },
+      "strong": {
+        "$type": "color",
+        "$value": "{color.neutral.400}"
+      },
+      "input": {
+        "$type": "color",
+        "$value": "{color.neutral.450}"
+      }
+    },
+    "focus": {
+      "ring": {
+        "$type": "color",
+        "$value": "{color.red.400}"
+      }
+    },
+    "primary": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.red.400}"
+      },
+      "hover": {
+        "$type": "color",
+        "$value": "{color.red.300}"
+      },
+      "pressed": {
+        "$type": "color",
+        "$value": "{color.red.200}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.red.950}"
+      },
+      "subtle-text": {
+        "$type": "color",
+        "$value": "{color.red.200}"
+      }
+    },
+    "success": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.green.400}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.green.900}"
+      }
+    },
+    "warning": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.amber.400}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.amber.900}"
+      }
+    },
+    "danger": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.red.300}"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "{color.red.950}"
+      }
+    },
+    "priority": {
+      "high": {
+        "$type": "color",
+        "$value": "{color.red.300}"
+      },
+      "medium": {
+        "$type": "color",
+        "$value": "{color.amber.400}"
+      },
+      "low": {
+        "$type": "color",
+        "$value": "{color.neutral.300}"
+      }
+    }
+  },
+  "shadow": {
+    "sm": {
+      "$type": "shadow",
+      "$value": "0 1px 2px rgba(0,0,0,.4)"
+    },
+    "md": {
+      "$type": "shadow",
+      "$value": "0 2px 8px rgba(0,0,0,.5)"
+    },
+    "lg": {
+      "$type": "shadow",
+      "$value": "0 12px 32px rgba(0,0,0,.6), 0 0 0 1px {color.neutral.800}"
+    }
+  }
+}

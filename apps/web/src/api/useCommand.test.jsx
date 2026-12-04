@@ -1,0 +1,192 @@
+import { createState } from '@onward/domain';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ERROR_MESSAGES } from '../errors.js';
+import { useUndoStore } from '../features/undo/store.js';
+import { keys } from './keys.js';
+import { useCommand } from './useCommand.js';
+
+const PROJECT = crypto.randomUUID();
+const SECTION = crypto.randomUUID();
+const TASK = crypto.randomUUID();
+const now = '2026-12-01T10:00:00.000Z';
+
+const seed = () =>
+  createState({
+    projects: [
+      {
+        _id: PROJECT,
+        name: 'P',
+        rank: 'a0',
+        status: 'active',
+        archivedAt: null,
+        rev: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    sections: [
+      {
+        _id: SECTION,
+        projectId: PROJECT,
+        name: 'Úkoly',
+        rank: 'a0',
+        collapsed: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    tasks: [
+      {
+        _id: TASK,
+        projectId: PROJECT,
+        sectionId: SECTION,
+        parentId: null,
+        rank: 'a0',
+        title: 'Úkol',
+        done: false,
+        doneAt: null,
+        priority: 'none',
+        due: null,
+        note: '',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+  });
+
+const json = (status, body) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': status >= 400 ? 'application/problem+json' : 'application/json' },
+  });
+
+function setup() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const original = seed();
+  queryClient.setQueryData(keys.project(PROJECT), original);
+  const wrapper = ({ children }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(() => useCommand(), { wrapper });
+  const task = () => queryClient.getQueryData(keys.project(PROJECT)).tasks.get(TASK);
+  return { queryClient, run: result.current, original, task };
+}
+
+describe('useCommand', () => {
+  beforeEach(() => {
+    useUndoStore.setState({ toast: null, lastOpId: null });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('applies the command to the cache BEFORE the server answers, then merges the server result', async () => {
+    let answer;
+    const fetchMock = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    vi.stubGlobal('fetch', fetchMock);
+    const { run, task } = setup();
+
+    let pending;
+    await act(async () => {
+      pending = run('task.complete', { id: TASK });
+      await pending.applied;
+    });
+
+    expect(task().done).toBe(true); // okamžitá odezva
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`/api/tasks/${TASK}/complete`);
+    expect(init.method).toBe('POST');
+
+    const serverTask = {
+      ...task(),
+      doneAt: '2026-12-04T12:00:00.000Z',
+      updatedAt: '2026-12-04T12:00:00.000Z',
+    };
+    await act(async () => {
+      answer(
+        json(200, {
+          opId: 'op-1',
+          rev: { [PROJECT]: 2 },
+          changes: { tasks: { upsert: [serverTask], remove: [] } },
+        }),
+      );
+      await pending;
+    });
+
+    expect(task().doneAt).toBe('2026-12-04T12:00:00.000Z'); // autorita serveru
+    expect(useUndoStore.getState().lastOpId).toBe('op-1');
+  });
+
+  it('rolls the cache back and shows a Czech ⚠ toast with a solution when the server refuses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json(404, { type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }),
+      ),
+    );
+    const { run, task, original } = setup();
+
+    let result;
+    await act(async () => {
+      result = await run('task.complete', { id: TASK });
+    });
+
+    expect(result.ok).toBe(false);
+    expect(task().done).toBe(false);
+    expect(task()).toBe(original.tasks.get(TASK));
+    const toast = useUndoStore.getState().toast;
+    expect(toast.tone).toBe('error');
+    expect(toast.message).toBe(ERROR_MESSAGES.NOT_FOUND);
+    expect(toast.message).toMatch(/Obnovte stránku/);
+    expect(useUndoStore.getState().lastOpId).toBeNull();
+  });
+
+  it('a domain validation error never reaches the server and leaves the cache alone', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { run, task, original } = setup();
+
+    let result;
+    await act(async () => {
+      result = await run('task.create', {
+        id: crypto.randomUUID(),
+        sectionId: SECTION,
+        parentId: null,
+        title: '   ',
+      });
+    });
+
+    expect(result.ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(task()).toBe(original.tasks.get(TASK));
+    expect(useUndoStore.getState().toast.message).toBe(ERROR_MESSAGES.VALIDATION);
+  });
+
+  it('shows the action toast with "Zpět" bound to the operation only after the server confirmed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json(200, {
+          opId: 'op-9',
+          rev: { [PROJECT]: 2 },
+          changes: { tasks: { upsert: [], remove: [TASK] } },
+        }),
+      ),
+    );
+    const { run, queryClient } = setup();
+
+    await act(async () => {
+      await run('task.delete', { id: TASK }, { message: 'Úkol smazán' });
+    });
+
+    expect(queryClient.getQueryData(keys.project(PROJECT)).tasks.has(TASK)).toBe(false);
+    expect(useUndoStore.getState().toast).toMatchObject({
+      message: 'Úkol smazán',
+      opId: 'op-9',
+      actionLabel: 'Zpět',
+    });
+  });
+});

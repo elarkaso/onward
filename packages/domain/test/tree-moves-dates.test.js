@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyChanges,
+  createState,
+  deleteCounts,
+  dropTarget,
+  dueLabel,
+  indentTarget,
+  outdentTarget,
+  projectProgress,
+  rankAfter,
+  sectionOpenCount,
+  siblingsOf,
+  splitTopLevel,
+  stepListTarget,
+  stepTarget,
+  visibleRows,
+} from '../src/index.js';
+import { LATER, World, id } from './fixtures.js';
+
+const titles = (w, section, parent = null) =>
+  siblingsOf(w.state, id(section), parent ? id(parent) : null).map((t) => t.title);
+
+describe('rankAfter', () => {
+  it('produces keys that sort between neighbours', () => {
+    const a = rankAfter([], undefined);
+    const c = rankAfter([{ _id: '1', rank: a }], undefined);
+    const b = rankAfter(
+      [
+        { _id: '1', rank: a },
+        { _id: '2', rank: c },
+      ],
+      '1',
+    );
+    expect(a < b && b < c).toBe(true);
+  });
+
+  it('survives duplicate keys created by two devices (no exception, lands after the duplicates)', () => {
+    const siblings = [
+      { _id: '1', rank: 'a0' },
+      { _id: '2', rank: 'a0' },
+      { _id: '3', rank: 'a1' },
+    ];
+    const key = rankAfter(siblings, '1');
+    expect(key > 'a0' && key < 'a1').toBe(true);
+  });
+
+  it('falls back to the end when afterId no longer exists', () => {
+    expect(rankAfter([{ _id: '1', rank: 'a0' }], 'gone') > 'a0').toBe(true);
+  });
+});
+
+describe('counting rules (vision 3.2)', () => {
+  const world = () => {
+    const w = new World().project('P', { sections: ['Backlog'] });
+    w.task('A', 'P/Úkoly')
+      .task('A1', 'P/Úkoly', 'A')
+      .task('A2', 'P/Úkoly', 'A')
+      .task('B', 'P/Úkoly');
+    w.task('C', 'Backlog');
+    w.run('task.complete', { id: id('B') });
+    return w;
+  };
+
+  it('section and project counts use open top-level tasks only', () => {
+    const w = world();
+    expect(sectionOpenCount(w.state, id('P/Úkoly'))).toBe(1);
+    expect(projectProgress(w.state, id('P'))).toEqual({ open: 2, done: 1, total: 3 });
+  });
+
+  it('done top-level tasks are split off, newest first', () => {
+    const w = world();
+    w.run('task.complete', { id: id('A') }, LATER);
+    expect(splitTopLevel(w.state, id('P/Úkoly')).done.map((t) => t.title)).toEqual(['A', 'B']);
+  });
+
+  it('D2 counts tasks and subtasks', () => {
+    const w = world();
+    expect(deleteCounts(w.state, { sectionId: id('P/Úkoly') })).toEqual({
+      sections: 0,
+      tasks: 2,
+      subtasks: 2,
+    });
+    expect(deleteCounts(w.state, { projectId: id('P') })).toMatchObject({ sections: 2, tasks: 3 });
+    expect(deleteCounts(w.state, { taskId: id('A') })).toMatchObject({ tasks: 1, subtasks: 2 });
+  });
+
+  it('visibleRows walks expanded children and appends done tasks only when shown', () => {
+    const w = world();
+    const rows = (expanded, showDone) =>
+      visibleRows(w.state, id('P/Úkoly'), { expanded: new Set(expanded), showDone }).map(
+        (r) => `${'-'.repeat(r.depth)}${r.task.title}`,
+      );
+    expect(rows([], false)).toEqual(['A']);
+    expect(rows([id('A')], true)).toEqual(['A', '-A1', '-A2', 'B']);
+  });
+});
+
+describe('move targets', () => {
+  const world = () =>
+    new World()
+      .project('P', { sections: ['Backlog'] })
+      .task('A', 'P/Úkoly')
+      .task('B', 'P/Úkoly')
+      .task('C', 'P/Úkoly')
+      .task('X', 'Backlog');
+
+  const apply = (w, target) => w.run('task.move', target);
+
+  it('Ctrl+] indents under the previous sibling as its last child; first task cannot indent', () => {
+    const w = world();
+    expect(indentTarget(w.state, id('A'))).toBeNull();
+    apply(w, indentTarget(w.state, id('B')));
+    expect(titles(w, 'P/Úkoly')).toEqual(['A', 'C']);
+    expect(titles(w, 'P/Úkoly', 'A')).toEqual(['B']);
+  });
+
+  it('Ctrl+[ outdents right after the former parent', () => {
+    const w = world();
+    apply(w, indentTarget(w.state, id('B')));
+    apply(w, outdentTarget(w.state, id('B')));
+    expect(titles(w, 'P/Úkoly')).toEqual(['A', 'B', 'C']);
+    expect(outdentTarget(w.state, id('A'))).toBeNull();
+  });
+
+  it('Alt+↑/↓ swaps with neighbours and crosses section boundaries for top-level tasks', () => {
+    const w = world();
+    apply(w, stepTarget(w.state, id('C'), 'up'));
+    expect(titles(w, 'P/Úkoly')).toEqual(['A', 'C', 'B']);
+    apply(w, stepTarget(w.state, id('A'), 'down'));
+    expect(titles(w, 'P/Úkoly')).toEqual(['C', 'A', 'B']);
+    apply(w, stepTarget(w.state, id('B'), 'down'));
+    expect(titles(w, 'Backlog')).toEqual(['B', 'X']);
+    apply(w, stepTarget(w.state, id('B'), 'up'));
+    expect(titles(w, 'P/Úkoly')).toEqual(['C', 'A', 'B']);
+    expect(stepTarget(w.state, id('C'), 'up')).toBeNull();
+  });
+
+  it('drop before/after a row in another branch makes the task its sibling (never nests)', () => {
+    const w = world();
+    apply(w, indentTarget(w.state, id('B')));
+    apply(w, dropTarget(w.state, id('C'), id('B'), 'before'));
+    expect(titles(w, 'P/Úkoly', 'A')).toEqual(['C', 'B']);
+    apply(w, dropTarget(w.state, id('X'), id('A'), 'after'));
+    expect(titles(w, 'P/Úkoly')).toEqual(['A', 'X']);
+  });
+
+  it('stepListTarget moves sections/projects by one place', () => {
+    const items = [
+      { _id: 'a', rank: 'a0' },
+      { _id: 'b', rank: 'a1' },
+      { _id: 'c', rank: 'a2' },
+    ];
+    expect(stepListTarget(items, 'c', 'up')).toEqual({ id: 'c', afterId: 'a' });
+    expect(stepListTarget(items, 'b', 'up')).toEqual({ id: 'b', afterId: null });
+    expect(stepListTarget(items, 'a', 'down')).toEqual({ id: 'a', afterId: 'b' });
+    expect(stepListTarget(items, 'c', 'down')).toBeNull();
+  });
+});
+
+describe('dueLabel', () => {
+  const today = '2026-12-04'; // pátek
+  it.each([
+    ['2026-12-03', 'overdue', 'Po termínu · 3. 12.'],
+    ['2026-12-04', 'today', 'Dnes'],
+    ['2026-12-05', 'tomorrow', 'Zítra'],
+    ['2026-12-07', 'week', 'Po 7. 12.'],
+    ['2026-12-11', 'later', '11. 12.'],
+    ['2027-01-15', 'later', '15. 1. 2027'],
+    ['2025-12-31', 'overdue', 'Po termínu · 31. 12. 2025'],
+  ])('%s → %s', (due, kind, text) => {
+    expect(dueLabel(due, today)).toEqual({ kind, text });
+  });
+
+  it('is stable across a DST change (dates are calendar days, not timestamps)', () => {
+    expect(dueLabel('2027-03-29', '2027-03-28').kind).toBe('tomorrow');
+  });
+});
+
+describe('applyChanges', () => {
+  it('returns a new state and leaves the previous one untouched', () => {
+    const before = createState({ tasks: [{ _id: '1', title: 'a' }] });
+    const after = applyChanges(before, {
+      tasks: { upsert: [{ _id: '2', title: 'b' }], remove: ['1'] },
+    });
+    expect([...before.tasks.keys()]).toEqual(['1']);
+    expect([...after.tasks.keys()]).toEqual(['2']);
+    expect(after.projects).toBe(before.projects);
+  });
+});

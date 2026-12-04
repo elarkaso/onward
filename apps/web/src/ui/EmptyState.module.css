@@ -1,0 +1,42 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6);
+  color: var(--color-text-secondary);
+}
+.ill {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: var(--color-primary-subtle);
+  color: var(--color-text-accent);
+  display: grid;
+  place-items: center;
+}
+.ill svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.75;
+}
+.title {
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+}
+.text {
+  font-size: var(--font-size-sm);
+  max-width: 320px;
+}
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+.compact {
+  padding: var(--space-4);
+  gap: var(--space-1);
+}
+.compactTitle {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}

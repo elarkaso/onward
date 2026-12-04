@@ -1,0 +1,105 @@
+.section {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: clip;
+}
+.section + .section {
+  margin-top: var(--space-4);
+}
+.dragging {
+  opacity: 0.6;
+  z-index: 5;
+  box-shadow: var(--shadow-lg);
+}
+.dropTarget {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: 2px;
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  position: relative;
+}
+.collapsed .header {
+  border-bottom: 0;
+}
+.name {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-full);
+  padding: 0 8px;
+  line-height: 20px;
+  margin-left: var(--space-1);
+}
+.spacer {
+  margin-left: auto;
+}
+.grip {
+  position: absolute;
+  left: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+  cursor: grab;
+  visibility: hidden;
+  touch-action: none;
+}
+.header:hover .grip {
+  visibility: visible;
+}
+.tree {
+  display: block;
+}
+.addRow {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.tree + .addRow {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.doneToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border-subtle);
+  text-align: left;
+}
+.doneToggle:hover {
+  color: var(--color-text);
+}
+.section > :last-child {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+@media (max-width: 767px) {
+  .doneToggle {
+    min-height: 44px;
+  }
+  .header {
+    padding: var(--space-1);
+  }
+}

@@ -1,0 +1,42 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.badge svg {
+  width: 13px;
+  height: 13px;
+}
+.muted {
+}
+.high {
+  color: var(--color-priority-high);
+  background: var(--color-danger-subtle);
+}
+.medium {
+  color: var(--color-priority-medium);
+  background: var(--color-warning-subtle);
+}
+.low {
+  color: var(--color-priority-low);
+  background: var(--color-bg-hover);
+}
+.overdue {
+  color: var(--color-warning);
+  background: var(--color-warning-subtle);
+}
+.done {
+  color: var(--color-success);
+  background: var(--color-success-subtle);
+}
+.today {
+  color: var(--color-text-accent);
+}

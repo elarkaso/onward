@@ -1,0 +1,44 @@
+import { runCommand } from '../db/run-command.js';
+import { projectIdOf } from '../db/project-state.js';
+
+/**
+ * Vytvoří handler, který z HTTP požadavku složí vstup příkazu a spustí ho.
+ * Trasy tak obsahují jen „lepidlo“, žádná doménová pravidla.
+ *
+ * @param {import('fastify').FastifyInstance} app
+ * @param {string} type typ příkazu z `COMMANDS`
+ * @param {(input: any, ctx: { ownerId: string, session: any }) => Promise<import('../db/project-state.js').Scope>} resolveScope
+ */
+export function commandHandler(app, type, resolveScope) {
+  return async (request) => {
+    // Tělo + id z cesty (id z cesty má přednost).
+    const input = { ...(request.body ?? {}), ...request.params };
+    return runCommand(app.mongo, {
+      type,
+      ownerId: request.userId,
+      input,
+      resolveScope: (parsed, session) => resolveScope(parsed, { ownerId: request.userId, session }),
+    });
+  };
+}
+
+/** Pomocníci pro `resolveScope`: ke kterému projektu dokument patří. */
+export function scopes(db) {
+  const lookup = async (collection, id, { ownerId, session }) =>
+    projectIdOf(db, collection, ownerId, id, session);
+  const only = (...ids) => ({ projectIds: ids.filter(Boolean) });
+
+  return {
+    /** všechny projekty vlastníka bez obsahu (pořadí v navigaci) */
+    allProjects: async () => ({ allProjects: true }),
+    /** jeden projekt bez oddílů a úkolů */
+    projectOnly: async (input) => ({ projectIds: [input.id], content: false }),
+    /** projekt i s obsahem */
+    project: (field) => async (input) => only(input[field]),
+    section: (field) => async (input, ctx) => only(await lookup('sections', input[field], ctx)),
+    task: async (input, ctx) => only(await lookup('tasks', input.id, ctx)),
+    /** přesun úkolu: zdrojový i cílový projekt */
+    taskMove: async (input, ctx) =>
+      only(await lookup('tasks', input.id, ctx), await lookup('sections', input.sectionId, ctx)),
+  };
+}

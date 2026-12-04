@@ -1,0 +1,263 @@
+{
+  "$description": "Kontrastní smlouva: každé téma musí splnit všechny páry (WCAG 2.2 AA: text 4.5:1, UI prvky 3:1). Názvy = CSS proměnné bez '--'.",
+  "pairs": [
+    {
+      "fg": "color-text",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Text / surface"
+    },
+    {
+      "fg": "color-text",
+      "bg": "color-bg-canvas",
+      "min": 4.5,
+      "popis": "Text / canvas"
+    },
+    {
+      "fg": "color-text-secondary",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Sekundární text / surface"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Tlumený text (meta) / surface"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-sunken",
+      "min": 4.5,
+      "popis": "Tlumený text / sidebar"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-hover",
+      "min": 4.5,
+      "popis": "Tlumený text / hover řádku"
+    },
+    {
+      "fg": "color-text-on-primary",
+      "bg": "color-primary",
+      "min": 4.5,
+      "popis": "Text tlačítka / primary"
+    },
+    {
+      "fg": "color-text-on-primary",
+      "bg": "color-primary-hover",
+      "min": 4.5,
+      "popis": "Text tlačítka / primary hover"
+    },
+    {
+      "fg": "color-text-accent",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Akcentový text, odkaz / surface"
+    },
+    {
+      "fg": "color-primary-subtle-text",
+      "bg": "color-primary-subtle",
+      "min": 4.5,
+      "popis": "Text / primary-subtle (badge)"
+    },
+    {
+      "fg": "color-text",
+      "bg": "color-bg-selected",
+      "min": 4.5,
+      "popis": "Text / vybraná položka"
+    },
+    {
+      "fg": "color-success",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Success text / surface"
+    },
+    {
+      "fg": "color-success",
+      "bg": "color-success-subtle",
+      "min": 4.5,
+      "popis": "Success / success-subtle"
+    },
+    {
+      "fg": "color-warning",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Warning text / surface"
+    },
+    {
+      "fg": "color-warning",
+      "bg": "color-warning-subtle",
+      "min": 4.5,
+      "popis": "Warning / warning-subtle"
+    },
+    {
+      "fg": "color-danger",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Danger text / surface"
+    },
+    {
+      "fg": "color-danger",
+      "bg": "color-danger-subtle",
+      "min": 4.5,
+      "popis": "Danger / danger-subtle"
+    },
+    {
+      "fg": "color-priority-high",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Priorita vysoká / surface"
+    },
+    {
+      "fg": "color-priority-medium",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Priorita střední / surface"
+    },
+    {
+      "fg": "color-priority-low",
+      "bg": "color-bg-surface",
+      "min": 4.5,
+      "popis": "Priorita nízká / surface"
+    },
+    {
+      "fg": "color-border-strong",
+      "bg": "color-bg-surface",
+      "min": 3.0,
+      "popis": "Okraj checkboxu / surface (UI 3:1)"
+    },
+    {
+      "fg": "color-focus-ring",
+      "bg": "color-bg-surface",
+      "min": 3.0,
+      "popis": "Focus ring / surface (UI 3:1)"
+    },
+    {
+      "fg": "color-focus-ring",
+      "bg": "color-bg-canvas",
+      "min": 3.0,
+      "popis": "Focus ring / canvas (UI 3:1)"
+    },
+    {
+      "fg": "color-primary",
+      "bg": "color-bg-surface",
+      "min": 3.0,
+      "popis": "Zaškrtnutý checkbox / surface (UI 3:1)"
+    },
+    {
+      "fg": "color-priority-high",
+      "bg": "color-danger-subtle",
+      "min": 4.5,
+      "popis": "Štítek !!! Vysoká"
+    },
+    {
+      "fg": "color-priority-medium",
+      "bg": "color-warning-subtle",
+      "min": 4.5,
+      "popis": "Štítek !! Střední"
+    },
+    {
+      "fg": "color-priority-low",
+      "bg": "color-bg-hover",
+      "min": 4.5,
+      "popis": "Štítek ! Nízká"
+    },
+    {
+      "fg": "color-text-accent",
+      "bg": "color-bg-selected",
+      "min": 4.5,
+      "popis": "Aktivní navigace (akcent / selected)"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-selected",
+      "min": 4.5,
+      "popis": "Meta údaje ve vybraném řádku"
+    },
+    {
+      "fg": "color-text-accent",
+      "bg": "color-bg-canvas",
+      "min": 4.5,
+      "popis": "Akcentový text / canvas (mobil „Zpět“)"
+    },
+    {
+      "fg": "color-bg-surface",
+      "bg": "color-danger",
+      "min": 4.5,
+      "popis": "Plné destruktivní tlačítko"
+    },
+    {
+      "fg": "color-text-inverse",
+      "bg": "color-bg-inverse",
+      "min": 4.5,
+      "popis": "Toast"
+    },
+    {
+      "fg": "color-border-strong",
+      "bg": "color-bg-hover",
+      "min": 3.0,
+      "popis": "Okraj checkboxu / hover řádku (UI 3:1)"
+    },
+    {
+      "fg": "color-border-strong",
+      "bg": "color-bg-selected",
+      "min": 3.0,
+      "popis": "Okraj checkboxu / vybraný řádek (UI 3:1)"
+    },
+    {
+      "fg": "color-border-input",
+      "bg": "color-bg-surface",
+      "min": 3.0,
+      "popis": "Okraj pole / surface (UI 3:1)"
+    },
+    {
+      "fg": "color-border-input",
+      "bg": "color-bg-raised",
+      "min": 3.0,
+      "popis": "Okraj pole / dialog (UI 3:1)"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-canvas",
+      "min": 4.5,
+      "popis": "Tlumený text / canvas"
+    },
+    {
+      "fg": "color-text-muted",
+      "bg": "color-bg-raised",
+      "min": 4.5,
+      "popis": "Tlumený text / dialog"
+    },
+    {
+      "fg": "color-text-accent",
+      "bg": "color-bg-hover",
+      "min": 4.5,
+      "popis": "Akcentový text / hover"
+    },
+    {
+      "fg": "color-text-accent",
+      "bg": "color-primary-subtle",
+      "min": 3.0,
+      "popis": "Ikona prázdného stavu (UI 3:1)"
+    },
+    {
+      "fg": "color-focus-ring",
+      "bg": "color-bg-selected",
+      "min": 3.0,
+      "popis": "Focus ring / vybraný řádek (UI 3:1)"
+    },
+    {
+      "fg": "color-focus-ring",
+      "bg": "color-bg-hover",
+      "min": 3.0,
+      "popis": "Focus ring / hover (UI 3:1)"
+    },
+    {
+      "fg": "color-focus-ring",
+      "bg": "color-bg-sunken",
+      "min": 3.0,
+      "popis": "Focus ring / sidebar (UI 3:1)"
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "$description": "Vrstva 1 – primitivní paleta. Komponenty ji nikdy nepoužívají přímo.",
+  "color": {
+    "red": {
+      "50": {
+        "$type": "color",
+        "$value": "#FFF5F5"
+      },
+      "100": {
+        "$type": "color",
+        "$value": "#FFE4E4"
+      },
+      "200": {
+        "$type": "color",
+        "$value": "#FFC9C9"
+      },
+      "300": {
+        "$type": "color",
+        "$value": "#F7A1A1"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#EE6B6B"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#E03A3A"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#C62828"
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#A51F1F"
+      },
+      "800": {
+        "$type": "color",
+        "$value": "#821A1A"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#5E1414"
+      },
+      "950": {
+        "$type": "color",
+        "$value": "#2E1515"
+      }
+    },
+    "neutral": {
+      "0": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "50": {
+        "$type": "color",
+        "$value": "#FAF8F7"
+      },
+      "100": {
+        "$type": "color",
+        "$value": "#F4F1F0"
+      },
+      "200": {
+        "$type": "color",
+        "$value": "#E8E3E2"
+      },
+      "300": {
+        "$type": "color",
+        "$value": "#D6CFCE"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#ADA5A4"
+      },
+      "450": {
+        "$type": "color",
+        "$value": "#8C8483"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#6F6766"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#554D4C"
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#463F3E"
+      },
+      "800": {
+        "$type": "color",
+        "$value": "#2E2928"
+      },
+      "850": {
+        "$type": "color",
+        "$value": "#241F1F"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#1B1717"
+      },
+      "950": {
+        "$type": "color",
+        "$value": "#121010"
+      }
+    },
+    "green": {
+      "50": {
+        "$type": "color",
+        "$value": "#EEF8F2"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#5CC08A"
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#1E7A4C"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#123D27"
+      }
+    },
+    "amber": {
+      "50": {
+        "$type": "color",
+        "$value": "#FFF7E6"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#F2B441"
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#8A5700"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#4A3000"
+      }
+    },
+    "overlay": {
+      "light": {
+        "$type": "color",
+        "$value": "#12101073"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#000000A6"
+      }
+    }
+  }
+}

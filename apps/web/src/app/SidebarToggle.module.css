@@ -1,0 +1,8 @@
+.toggle {
+  display: none;
+}
+@media (max-width: 1199px) {
+  .toggle {
+    display: inline-grid;
+  }
+}

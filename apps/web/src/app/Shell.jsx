@@ -1,0 +1,34 @@
+import { Outlet } from 'react-router';
+import { NewProjectDialog } from '../features/projects/NewProjectDialog.jsx';
+import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog.jsx';
+import { useShortcuts } from '../features/shortcuts/useShortcuts.js';
+import { ToastHost } from '../features/undo/ToastHost.jsx';
+import { useUndo } from '../features/undo/undo.js';
+import styles from './Shell.module.css';
+import { Sidebar } from './Sidebar.jsx';
+import { useUiStore } from './uiStore.js';
+
+/** Rozvržení aplikace: postranní panel + obsah, toasty a globální dialogy a zkratky. */
+export function Shell() {
+  const undo = useUndo();
+  useShortcuts({
+    p: () => useUiStore.getState().openNewProject(),
+    '[Shift]+?': () => useUiStore.getState().openShortcuts(),
+    '$mod+z': () => undo(),
+  });
+
+  return (
+    <div className={styles.shell}>
+      <a href="#main" className={styles.skip}>
+        Přeskočit na obsah
+      </a>
+      <Sidebar />
+      <div className={styles.content} id="main" tabIndex={-1}>
+        <Outlet />
+      </div>
+      <ToastHost />
+      <NewProjectDialog />
+      <ShortcutsDialog />
+    </div>
+  );
+}

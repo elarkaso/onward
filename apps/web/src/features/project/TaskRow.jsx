@@ -1,0 +1,218 @@
+import { dueLabel, localDateString } from '@onward/domain';
+import { memo, useId } from 'react';
+import { Badge } from '../../ui/Badge.jsx';
+import { IconButton } from '../../ui/Button.jsx';
+import { Checkbox } from '../../ui/Checkbox.jsx';
+import { Icon } from '../../ui/Icon.jsx';
+import { cx } from '../../ui/cx.js';
+import styles from './TaskRow.module.css';
+
+const PRIORITY = {
+  high: { bangs: '!!!', word: 'Vysoká', tone: 'high' },
+  medium: { bangs: '!!', word: 'Střední', tone: 'medium' },
+  low: { bangs: '!', word: 'Nízká', tone: 'low' },
+};
+
+/** Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka. */
+export function TaskMeta({ task, progress, mobile = false, today = localDateString() }) {
+  const priority = PRIORITY[task.priority];
+  const due = task.due ? dueLabel(task.due, today) : null;
+  const overdue = due?.kind === 'overdue' && !task.done;
+  const complete = progress && progress.total > 0 && progress.done === progress.total;
+  if (!priority && !due && !progress && !task.note) return null;
+
+  // Mezery mezi štítky: ve flex kontejneru se nevykreslí, ale oddělí slova v přístupném jménu
+  // řádku. Skrytý text pro čtečky stojí ZA viditelným, aby viditelné štítky tvořily souvislou
+  // část jména (WCAG 2.5.3 Label in Name).
+  return (
+    <div className={styles.meta}>
+      {priority ? (
+        <Badge tone={priority.tone}>
+          <span className={styles.bang} aria-hidden="true">
+            {priority.bangs}
+          </span>
+          <span className={mobile ? 'sr-only' : undefined}>
+            {mobile ? `Priorita ${priority.word.toLowerCase()}` : priority.word}
+          </span>
+        </Badge>
+      ) : null}{' '}
+      {due ? (
+        <Badge tone={overdue ? 'overdue' : due.kind === 'today' && !task.done ? 'today' : 'muted'}>
+          <Icon name={overdue ? 'clock' : 'cal'} />
+          {due.text}
+        </Badge>
+      ) : null}{' '}
+      {progress ? (
+        <Badge tone={complete ? 'done' : 'muted'}>
+          <Icon name={complete ? 'check-c' : 'sub'} />
+          {progress.done}/{progress.total}{' '}
+          <span className="sr-only">
+            {complete ? 'pod-úkolů hotovo, všechny' : 'pod-úkolů hotovo'}
+          </span>
+        </Badge>
+      ) : null}{' '}
+      {task.note ? (
+        <Badge>
+          <Icon name="note" />
+          <span className="sr-only">má poznámku</span>
+        </Badge>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Řádek úkolu (`role=treeitem`). Je to jediná zastávka Tab pro celý strom: `tabbable` určuje roving
+ * tabindex, vnitřní ovládací prvky mají `tabIndex=-1`; klávesnice jedná na úrovni řádku.
+ *
+ * @param {{
+ *   task: import('@onward/domain').Task, depth: number, hasChildren: boolean, expanded?: boolean,
+ *   progress?: { done: number, total: number } | null, selected?: boolean, tabbable?: boolean,
+ *   readOnly?: boolean, mobile?: boolean, today?: string, lingering?: boolean,
+ *   dnd?: any, className?: string,
+ *   onToggleDone?: (task: any) => void, onToggleExpanded?: (task: any) => void,
+ *   onOpen?: (task: any) => void, onMove?: (task: any) => void,
+ *   onMenu?: (task: any, anchor: HTMLElement) => void, onFocusRow?: (task: any) => void,
+ *   drill?: boolean
+ * }} props
+ */
+function TaskRowImpl({
+  task,
+  depth,
+  hasChildren,
+  expanded = false,
+  progress = null,
+  selected = false,
+  tabbable = false,
+  readOnly = false,
+  mobile = false,
+  today,
+  lingering = false,
+  dnd,
+  className,
+  drill = false,
+  onToggleDone,
+  onToggleExpanded,
+  onOpen,
+  onMove,
+  onMenu,
+  onFocusRow,
+}) {
+  const level = Math.min(depth, 3);
+  const titleId = useId();
+  // Jméno řádku = název + štítky: viditelný text řádku musí být obsažen v přístupném jménu (WCAG 2.5.3).
+  const metaId = useId();
+  const showAsDone = task.done || lingering;
+
+  return (
+    // Klávesnice jedná na úrovni řádku (zkratky seznamu), proto zde není onKeyDown.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+    <div
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-labelledby={`${titleId} ${metaId}`}
+      aria-expanded={hasChildren ? expanded : undefined}
+      aria-selected={selected}
+      data-row-id={task._id}
+      tabIndex={tabbable ? 0 : -1}
+      {...dnd?.rowProps}
+      className={cx(
+        styles.task,
+        depth > 0 && styles.sub,
+        showAsDone && styles.done,
+        selected && styles.selected,
+        dnd?.isDragging && styles.dragging,
+        dnd?.indicator === 'before' && styles.dropBefore,
+        dnd?.indicator === 'after' && styles.dropAfter,
+        className,
+      )}
+      style={{ '--lvl': level }}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onFocusRow?.(task);
+      }}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('button, input, a')) return;
+        onOpen?.(task);
+      }}
+      onContextMenu={(event) => {
+        if (!onMenu || readOnly || mobile) return;
+        event.preventDefault();
+        onMenu(task, event.currentTarget);
+      }}
+    >
+      {dnd && !readOnly && !mobile ? (
+        <span className={styles.grip} aria-hidden="true" {...dnd.gripProps}>
+          <Icon name="grip" />
+        </span>
+      ) : null}
+      <span
+        className={styles.chev}
+        role="presentation"
+        onClick={(event) => {
+          if (!hasChildren) return;
+          event.stopPropagation();
+          onToggleExpanded?.(task);
+        }}
+      >
+        {hasChildren && !mobile ? <Icon name={expanded ? 'chev-d' : 'chev-r'} /> : null}
+      </span>
+      <Checkbox
+        checked={showAsDone}
+        title={task.title}
+        tabIndex={-1}
+        disabled={readOnly}
+        onChange={() => onToggleDone?.(task)}
+      />
+      <div className={styles.body}>
+        <div className={styles.title} id={titleId}>
+          {task.title}
+        </div>
+        <div id={metaId} className={styles.metaWrap}>
+          <TaskMeta task={task} progress={progress} mobile={mobile} today={today} />
+        </div>
+      </div>
+      {drill && mobile ? (
+        <IconButton
+          label={`Otevřít detail pod-úkolu: ${task.title}`}
+          icon="chev-r"
+          excludeFromTabOrder
+          className={styles.drill}
+          onPress={() => onOpen?.(task)}
+        />
+      ) : null}
+      {!mobile && (!readOnly || drill) ? (
+        <div className={styles.actions}>
+          {drill ? (
+            <IconButton
+              label={`Otevřít detail pod-úkolu: ${task.title}`}
+              icon="chev-r"
+              excludeFromTabOrder
+              onPress={() => onOpen?.(task)}
+            />
+          ) : onMove && !readOnly ? (
+            <IconButton
+              label="Přesunout do…"
+              shortcut="M"
+              icon="move"
+              excludeFromTabOrder
+              onPress={() => onMove(task)}
+            />
+          ) : null}
+          {onMenu && !readOnly ? (
+            <IconButton
+              label="Další akce"
+              icon="more"
+              excludeFromTabOrder
+              onPress={(event) => {
+                const row = event.target.closest?.(`[data-row-id]`);
+                if (row) onMenu(task, row);
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export const TaskRow = memo(TaskRowImpl);

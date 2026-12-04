@@ -1,0 +1,54 @@
+/**
+ * Mapování typů příkazů (klíče `COMMANDS` z `@onward/domain`) na HTTP požadavky podle
+ * kontraktu API. Vstup je očištěný vstup příkazu; `id` z cesty se do těla neposílá.
+ * @type {Record<string, (input: any) => [method: string, path: string, body?: unknown]>}
+ */
+export const HTTP = {
+  'project.create': (i) => [
+    'POST',
+    '/api/projects',
+    { id: i.id, sectionId: i.sectionId, name: i.name },
+  ],
+  'project.rename': (i) => ['PATCH', `/api/projects/${i.id}`, { name: i.name }],
+  'project.move': (i) => ['POST', `/api/projects/${i.id}/move`, afterBody(i)],
+  'project.archive': (i) => ['POST', `/api/projects/${i.id}/archive`],
+  'project.restore': (i) => ['POST', `/api/projects/${i.id}/restore`],
+  'project.delete': (i) => ['DELETE', `/api/projects/${i.id}`],
+  'section.create': (i) => [
+    'POST',
+    `/api/projects/${i.projectId}/sections`,
+    { id: i.id, name: i.name, ...afterBody(i) },
+  ],
+  'section.rename': (i) => ['PATCH', `/api/sections/${i.id}`, { name: i.name }],
+  'section.collapse': (i) => ['PATCH', `/api/sections/${i.id}`, { collapsed: i.collapsed }],
+  'section.move': (i) => ['POST', `/api/sections/${i.id}/move`, afterBody(i)],
+  'section.delete': (i) => ['DELETE', `/api/sections/${i.id}`],
+  'task.create': (i) => [
+    'POST',
+    '/api/tasks',
+    {
+      id: i.id,
+      sectionId: i.sectionId,
+      parentId: i.parentId,
+      ...afterBody(i),
+      title: i.title,
+      priority: i.priority,
+      due: i.due,
+      note: i.note,
+    },
+  ],
+  'task.update': ({ id, ...fields }) => ['PATCH', `/api/tasks/${id}`, fields],
+  'task.complete': (i) => ['POST', `/api/tasks/${i.id}/complete`],
+  'task.reopen': (i) => ['POST', `/api/tasks/${i.id}/reopen`],
+  'task.move': (i) => [
+    'POST',
+    `/api/tasks/${i.id}/move`,
+    { sectionId: i.sectionId, parentId: i.parentId, ...afterBody(i) },
+  ],
+  'task.delete': (i) => ['DELETE', `/api/tasks/${i.id}`],
+};
+
+/** `afterId`: chybí = na konec, `null` = na začátek, id = za sourozence. */
+function afterBody(input) {
+  return input.afterId === undefined ? {} : { afterId: input.afterId };
+}

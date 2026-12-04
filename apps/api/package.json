@@ -1,0 +1,25 @@
+{
+  "name": "@onward/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
+    "test": "vitest run",
+    "user:create": "node --env-file-if-exists=../../.env src/cli/create-user.js"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.2.0",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/secure-session": "^8.4.2",
+    "@node-rs/argon2": "^2.2.2",
+    "@onward/domain": "*",
+    "fastify": "^5.12.8",
+    "mongodb": "^7.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/mongodb": "^12.2.2"
+  }
+}

@@ -1,0 +1,187 @@
+import { randomUUID } from 'node:crypto';
+import { COLLECTIONS, COMMANDS, DomainError, executeCommand, parseInput } from '@onward/domain';
+import { fromDb, toDb } from './mapping.js';
+import { loadProjectState } from './project-state.js';
+
+/** Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu. */
+export const TX_OPTIONS = {
+  readConcern: { level: 'snapshot' },
+  writeConcern: { w: 'majority' },
+};
+
+/** Kolekce, ve které příkaz typu `x.create` zakládá dokument. */
+const CREATED_IN = {
+  'project.create': 'projects',
+  'section.create': 'sections',
+  'task.create': 'tasks',
+};
+
+/**
+ * Obecný běh příkazu (architektura 4.2). Vše proběhne v jedné transakci:
+ *
+ * 1. zjistí, které projekty příkaz potřebuje (`resolveScope`),
+ * 2. načte jejich stav (filtr `ownerId`, I8),
+ * 3. spustí čistou doménovou funkci → změny,
+ * 4. uloží před-obraz dotčených dokumentů (pro „Zpět“),
+ * 5. zapíše změny (`bulkWrite`), zvýší `rev` dotčených projektů,
+ * 6. zaznamená operaci s pořadovým číslem `seq`.
+ *
+ * Když jiná transakce mezitím změnila stejný projekt, MongoDB vyhlásí
+ * přechodnou chybu a `withTransaction` celý blok zopakuje nad čerstvými daty.
+ *
+ * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
+ * @param {{ type: keyof typeof COMMANDS, ownerId: string, input: unknown,
+ *   resolveScope: (input: any, session: import('mongodb').ClientSession) =>
+ *     Promise<import('./project-state.js').Scope> }} params
+ */
+export async function runCommand(mongo, { type, ownerId, input: rawInput, resolveScope }) {
+  const { client, db } = mongo;
+  // Validace ještě před transakcí: neplatný vstup nemá smysl posílat do DB.
+  const parsed = parseInput(type, rawInput);
+
+  return client.withSession((session) =>
+    session.withTransaction(async () => {
+      const scope = await resolveScope(parsed, session);
+      const state = await loadProjectState(db, ownerId, scope, session);
+
+      // Idempotence: opakovaný požadavek „vytvoř“ se stejným id vrátí existující dokument.
+      const createdIn = CREATED_IN[type];
+      if (createdIn && state[createdIn].has(parsed.id)) {
+        return {
+          opId: null,
+          rev: {},
+          changes: { [createdIn]: { upsert: [state[createdIn].get(parsed.id)], remove: [] } },
+        };
+      }
+
+      const now = new Date();
+      const { changes } = executeCommand(type, state, parsed, now);
+      const affected = affectedProjects(state, changes);
+      const before = beforeImage(state, changes, ownerId);
+
+      await writeChanges(db, ownerId, changes, session, state);
+      const projects = await bumpRevisions(db, ownerId, affected.live, session);
+      if (projects.length) {
+        const removed = changes.projects?.remove ?? [];
+        changes.projects = { upsert: projects, remove: removed };
+      }
+
+      let opId = null;
+      if (COMMANDS[type].recordsOp) {
+        opId = await recordOperation(db, session, {
+          ownerId,
+          type,
+          at: now,
+          projectIds: affected.all,
+          before,
+        });
+      }
+      return { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes };
+    }, TX_OPTIONS),
+  );
+}
+
+/**
+ * Projekty, kterých se změny týkají: přímo změněné projekty a projekty
+ * změněných oddílů a úkolů (u přesunu mezi projekty zdroj i cíl).
+ */
+export function affectedProjects(state, changes) {
+  const all = new Set();
+  for (const name of COLLECTIONS) {
+    const change = changes[name];
+    if (!change) continue;
+    for (const doc of change.upsert) {
+      all.add(name === 'projects' ? doc._id : doc.projectId);
+      const previous = state[name].get(doc._id);
+      if (previous && name !== 'projects') all.add(previous.projectId);
+    }
+    for (const id of change.remove) {
+      all.add(name === 'projects' ? id : state[name].get(id)?.projectId);
+    }
+  }
+  all.delete(undefined);
+  const removed = new Set(changes.projects?.remove ?? []);
+  return { all: [...all], live: [...all].filter((id) => !removed.has(id)) };
+}
+
+/**
+ * Před-obraz: každý dotčený dokument ve stavu PŘED změnou.
+ * `doc: null` znamená, že dokument příkaz vytvořil (undo ho smaže).
+ */
+export function beforeImage(state, changes, ownerId) {
+  const before = [];
+  for (const name of COLLECTIONS) {
+    const change = changes[name];
+    if (!change) continue;
+    for (const id of [...change.upsert.map((d) => d._id), ...change.remove]) {
+      const doc = state[name].get(id);
+      before.push({ c: name, _id: id, doc: doc ? toDb(doc, ownerId) : null });
+    }
+  }
+  return before;
+}
+
+/**
+ * Zapíše změny po kolekcích jedním `bulkWrite`. Nové dokumenty se vkládají
+ * (`insertOne`), takže id, které už existuje jinde, skončí chybou duplicitního
+ * klíče a nikdy nepřepíše cizí dokument.
+ */
+export async function writeChanges(db, ownerId, changes, session, state) {
+  for (const name of COLLECTIONS) {
+    const change = changes[name];
+    if (!change) continue;
+    const ops = [
+      ...change.remove.map((id) => ({ deleteOne: { filter: { _id: id, ownerId } } })),
+      ...change.upsert.map((doc) =>
+        state[name].has(doc._id)
+          ? { replaceOne: { filter: { _id: doc._id, ownerId }, replacement: toDb(doc, ownerId) } }
+          : { insertOne: { document: toDb(doc, ownerId) } },
+      ),
+    ];
+    await db.collection(name).bulkWrite(ops, { session, ordered: true });
+  }
+}
+
+/**
+ * Zvýší revizi projektů. Dvě souběžné transakce nad stejným projektem tak
+ * vždy zapisují do stejného dokumentu a jedna z nich se zopakuje (write skew).
+ * @returns {Promise<any[]>} projekty po změně (doménový tvar)
+ */
+export async function bumpRevisions(db, ownerId, projectIds, session) {
+  const out = [];
+  for (const _id of projectIds) {
+    const doc = await db
+      .collection('projects')
+      .findOneAndUpdate(
+        { _id, ownerId },
+        { $inc: { rev: 1 } },
+        { session, returnDocument: 'after' },
+      );
+    if (doc) out.push(fromDb(doc));
+  }
+  return out;
+}
+
+/**
+ * Uloží operaci pro „Zpět“. Pořadové číslo `seq` z čítače uživatele určuje,
+ * která operace je poslední (I9). Inkrement čítače zároveň serializuje
+ * zápisy jednoho vlastníka.
+ */
+async function recordOperation(db, session, { ownerId, type, at, projectIds, before }) {
+  const user = await db
+    .collection('users')
+    .findOneAndUpdate(
+      { _id: ownerId },
+      { $inc: { opSeq: 1 } },
+      { session, returnDocument: 'after' },
+    );
+  if (!user) throw new DomainError('UNAUTHORIZED', 'user vanished');
+  const opId = randomUUID();
+  await db
+    .collection('ops')
+    .insertOne(
+      { _id: opId, ownerId, seq: user.opSeq, type, at, projectIds, before, undoneAt: null },
+      { session },
+    );
+  return opId;
+}

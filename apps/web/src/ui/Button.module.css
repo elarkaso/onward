@@ -1,0 +1,96 @@
+.btn {
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  transition: background var(--duration-fast) var(--easing-standard);
+}
+
+.primary {
+  background: var(--color-primary);
+  color: var(--color-text-on-primary);
+}
+.primary[data-hovered] {
+  background: var(--color-primary-hover);
+}
+.primary[data-pressed] {
+  background: var(--color-primary-pressed);
+}
+
+.secondary {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+.secondary[data-hovered] {
+  background: var(--color-bg-hover);
+}
+
+.ghost {
+  color: var(--color-text-secondary);
+}
+.ghost[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.danger {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+}
+.danger[data-hovered] {
+  background: var(--color-danger-subtle);
+}
+
+.dangerSolid {
+  background: var(--color-danger);
+  color: var(--color-bg-surface);
+}
+.dangerSolid[data-hovered] {
+  background: var(--color-primary-pressed);
+}
+
+.btn[data-disabled] {
+  color: var(--color-text-disabled);
+  background: var(--color-bg-hover);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
+.btn[data-focus-visible],
+.icon[data-focus-visible] {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: var(--hit-target);
+  height: var(--hit-target);
+  flex: none;
+  border-radius: var(--radius-md);
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+.icon[data-hovered] {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+.icon[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+.sm {
+  width: 28px;
+  height: 28px;
+}
+.toneDanger {
+  color: var(--color-danger);
+}

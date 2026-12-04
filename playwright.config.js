@@ -1,0 +1,49 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * E2E testy toků z kap. 4.2 vize. Spouští vlastní API (port 3100) nad
+ * oddělenou databází `onward_e2e` a Vite (port 5174), vývojová data nechá být.
+ * Předpoklad: běží MongoDB z `npm run db:up`.
+ */
+const E2E_MONGO = 'mongodb://localhost:27017/onward_e2e?directConnection=true';
+
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [['list']],
+  globalSetup: './e2e/global-setup.js',
+  use: {
+    baseURL: 'http://localhost:5174',
+    locale: 'cs-CZ',
+    timezoneId: 'Europe/Prague',
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    {
+      name: 'desktop',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      grepInvert: /@mobile/,
+    },
+    {
+      name: 'mobile',
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+      grep: /@mobile/,
+    },
+  ],
+  webServer: [
+    {
+      command: 'node apps/api/src/server.js',
+      env: { MONGO_URL: E2E_MONGO, PORT: '3100', LOG_LEVEL: 'warn' },
+      url: 'http://localhost:3100/api/health',
+      reuseExistingServer: false,
+    },
+    {
+      command: 'npm run dev -w apps/web -- --port 5174 --strictPort --bypass-lock',
+      env: { API_URL: 'http://localhost:3100' },
+      url: 'http://localhost:5174',
+      reuseExistingServer: false,
+    },
+  ],
+});

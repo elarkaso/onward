@@ -1,0 +1,112 @@
+import { compareRank } from './rank.js';
+import { childrenOf, sectionsOf, siblingsOf } from './tree.js';
+
+/**
+ * Pomocné funkce, které z „uživatelské“ akce (Alt+↑, Ctrl+], „Přesunout do…“)
+ * spočítají vstup příkazu `task.move` `{id, sectionId, parentId, afterId}`.
+ * Vrací `null`, když akce nemá kam vést (např. první úkol nejde zanořit).
+ */
+
+/**
+ * Sourozenci, mezi kterými se úkol viditelně pohybuje. U úkolů nejvyšší úrovně
+ * jsou otevřené a hotové ve dvou skupinách, proto se berou jen úkoly se stejným stavem.
+ */
+function visibleSiblings(state, task) {
+  const siblings = siblingsOf(state, task.sectionId, task.parentId);
+  return task.parentId === null ? siblings.filter((t) => t.done === task.done) : siblings;
+}
+
+/** Id posledního prvku seznamu, nebo `undefined` (= konec) pro prázdný seznam. */
+const lastId = (list) => list.at(-1)?._id;
+
+/** Ctrl+] — zanořit jako poslední dítě předchozího sourozence. */
+export function indentTarget(state, taskId) {
+  const task = state.tasks.get(taskId);
+  if (!task) return null;
+  const siblings = visibleSiblings(state, task);
+  const index = siblings.findIndex((t) => t._id === taskId);
+  if (index <= 0) return null;
+  const newParent = siblings[index - 1];
+  return { id: taskId, sectionId: task.sectionId, parentId: newParent._id, afterId: undefined };
+}
+
+/** Ctrl+[ — vynořit jako sourozenec hned za bývalým rodičem. */
+export function outdentTarget(state, taskId) {
+  const task = state.tasks.get(taskId);
+  if (!task?.parentId) return null;
+  const parent = state.tasks.get(task.parentId);
+  return { id: taskId, sectionId: task.sectionId, parentId: parent.parentId, afterId: parent._id };
+}
+
+/**
+ * Alt+↑ / Alt+↓ — posun o jedno místo mezi sourozenci. Úkol nejvyšší úrovně
+ * na hranici oddílu přeskočí do sousedního oddílu (na konec / začátek).
+ * @param {'up' | 'down'} direction
+ */
+export function stepTarget(state, taskId, direction) {
+  const task = state.tasks.get(taskId);
+  if (!task) return null;
+  const siblings = visibleSiblings(state, task);
+  const index = siblings.findIndex((t) => t._id === taskId);
+  const base = { id: taskId, sectionId: task.sectionId, parentId: task.parentId };
+
+  if (direction === 'up' && index > 0) {
+    return { ...base, afterId: index >= 2 ? siblings[index - 2]._id : null };
+  }
+  if (direction === 'down' && index < siblings.length - 1) {
+    return { ...base, afterId: siblings[index + 1]._id };
+  }
+  if (task.parentId !== null) return null;
+
+  const sections = sectionsOf(state, task.projectId);
+  const sectionIndex = sections.findIndex((s) => s._id === task.sectionId);
+  const neighbour = sections[sectionIndex + (direction === 'up' ? -1 : 1)];
+  if (!neighbour) return null;
+  if (direction === 'up') {
+    const open = siblingsOf(state, neighbour._id, null).filter((t) => !t.done);
+    return { id: taskId, sectionId: neighbour._id, parentId: null, afterId: lastId(open) };
+  }
+  return { id: taskId, sectionId: neighbour._id, parentId: null, afterId: null };
+}
+
+/** „Přesunout do…“ (D3): konec cílového oddílu, úkol nejvyšší úrovně. */
+export function moveToSectionTarget(taskId, sectionId) {
+  return { id: taskId, sectionId, parentId: null, afterId: undefined };
+}
+
+/**
+ * Tažení: úkol se umístí na pozici cílového řádku jako jeho sourozenec.
+ * @param {'before' | 'after'} side
+ */
+export function dropTarget(state, taskId, overTaskId, side) {
+  const over = state.tasks.get(overTaskId);
+  if (!over || overTaskId === taskId) return null;
+  const siblings = siblingsOf(state, over.sectionId, over.parentId).filter((t) => t._id !== taskId);
+  const index = siblings.findIndex((t) => t._id === overTaskId);
+  const afterId = side === 'after' ? overTaskId : index > 0 ? siblings[index - 1]._id : null;
+  return { id: taskId, sectionId: over.sectionId, parentId: over.parentId, afterId };
+}
+
+/** Pozice pro nový řádek: konec dětí rodiče (nebo oddílu). */
+export function appendPosition(state, sectionId, parentId) {
+  const siblings = parentId ? childrenOf(state, parentId) : siblingsOf(state, sectionId, null);
+  return lastId(siblings);
+}
+
+/**
+ * Posun oddílu nebo projektu o jedno místo (Alt+↑/↓ na hlavičce, „Posunout nahoru / dolů“).
+ * @param {Array<{_id: string, rank: string}>} items všechny položky úrovně
+ * @param {'up' | 'down'} direction
+ * @returns {{ id: string, afterId: string | null } | null}
+ */
+export function stepListTarget(items, id, direction) {
+  const sorted = [...items].sort(compareRank);
+  const index = sorted.findIndex((item) => item._id === id);
+  if (index === -1) return null;
+  if (direction === 'up') {
+    if (index === 0) return null;
+    return { id, afterId: index >= 2 ? sorted[index - 2]._id : null };
+  }
+  if (index === sorted.length - 1) return null;
+  return { id, afterId: sorted[index + 1]._id };
+}

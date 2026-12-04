@@ -1,0 +1,16 @@
+{
+  "name": "@onward/domain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fractional-indexing": "^4.0.0",
+    "zod": "^4.6.7"
+  }
+}

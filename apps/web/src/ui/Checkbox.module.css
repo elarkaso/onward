@@ -1,0 +1,51 @@
+.cb {
+  width: var(--hit-target);
+  height: var(--hit-target);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--radius-full);
+  position: relative;
+}
+.cb::before {
+  content: '';
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-border-strong);
+  box-sizing: border-box;
+  background: var(--color-bg-surface);
+}
+.cb:hover:not(:disabled)::before {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+.cb[aria-checked='true']::before {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.cb[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  width: calc(var(--checkbox-size) * 0.7);
+  height: calc(var(--checkbox-size) * 0.7);
+  background: var(--color-text-on-primary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+.cb:disabled {
+  cursor: default;
+}
+.cb:disabled::before {
+  border-color: var(--color-border);
+}
+.cb:disabled[aria-checked='true']::before {
+  background: var(--color-text-disabled);
+  border-color: var(--color-text-disabled);
+}
+.cb:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
