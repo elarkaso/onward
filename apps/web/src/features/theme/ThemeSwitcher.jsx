@@ -1,4 +1,5 @@
 import { Label, Radio, RadioGroup } from 'react-aria-components';
+import { useT } from '../../i18n/index.js';
 import { THEME_OPTIONS, useThemeStore } from './theme.js';
 import styles from './ThemeSwitcher.module.css';
 
@@ -7,6 +8,7 @@ import styles from './ThemeSwitcher.module.css';
  * přepínačů (`radiogroup`): šipky mění volbu, Tab skočí na další prvek.
  */
 export function ThemeSwitcher() {
+  const t = useT();
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
   return (
@@ -16,11 +18,11 @@ export function ThemeSwitcher() {
       orientation="horizontal"
       className={styles.group}
     >
-      <Label className={styles.label}>Vzhled</Label>
+      <Label className={styles.label}>{t('theme.label')}</Label>
       <div className={styles.segments}>
         {THEME_OPTIONS.map((option) => (
           <Radio key={option.id} value={option.id} className={styles.segment}>
-            {option.label}
+            {t(option.labelKey)}
           </Radio>
         ))}
       </div>

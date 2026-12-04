@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { t } from '../../i18n/index.js';
 
 let nextToastId = 1;
 
@@ -24,7 +25,7 @@ export const useUndoStore = create((set) => ({
         message,
         tone,
         opId,
-        actionLabel: action?.label ?? (opId ? 'Zpět' : undefined),
+        actionLabel: action?.label ?? (opId ? t('undo.action') : undefined),
         onAction: action?.run,
       },
     }),

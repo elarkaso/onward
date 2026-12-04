@@ -3,14 +3,24 @@ import { ChangeSet } from '../state.js';
 import { projectsByStatus } from '../tree.js';
 import { assertActive, getProject, stamps } from './guards.js';
 
-/** Název oddílu, se kterým vzniká každý projekt (I1). */
-export const DEFAULT_SECTION_NAME = 'Úkoly';
+/**
+ * Názvy, které vytváří aplikace sama (data, ne rozhraní): oddíl nového projektu (I1),
+ * položky bez názvu a projekt z importu. Klient posílá jazyk uživatele (N8);
+ * data pak zůstávají v jazyce, ve kterém vznikla.
+ */
+export const DEFAULT_NAMES = {
+  cs: { section: 'Úkoly', untitled: 'Bez názvu', importedProject: 'Import' },
+  en: { section: 'Tasks', untitled: 'Untitled', importedProject: 'Import' },
+};
+
+/** Název oddílu, se kterým vzniká každý projekt, když klient neurčí jiný (I1). */
+export const DEFAULT_SECTION_NAME = DEFAULT_NAMES.cs.section;
 
 /**
  * UC-01: nový projekt na konci aktivních projektů a s oddílem „Úkoly“ (I1).
  * Stav musí obsahovat všechny projekty vlastníka (kvůli pořadí).
  */
-export function createProject(state, { id, sectionId, name }, now) {
+export function createProject(state, { id, sectionId, name, sectionName }, now) {
   const iso = now.toISOString();
   const active = projectsByStatus(state.projects.values(), 'active');
   return new ChangeSet()
@@ -26,7 +36,7 @@ export function createProject(state, { id, sectionId, name }, now) {
     .upsert('sections', {
       _id: sectionId,
       projectId: id,
-      name: DEFAULT_SECTION_NAME,
+      name: sectionName ?? DEFAULT_SECTION_NAME,
       rank: rankAfter([], undefined),
       collapsed: false,
       ...stamps(iso),

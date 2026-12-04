@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_NAMES } from '../commands/projects.js';
 import { compareRank } from '../rank.js';
 import { LIMITS, PRIORITIES } from '../schemas.js';
 import { cleanLine, cleanNote, importError } from './plan.js';
@@ -80,9 +81,10 @@ const byRank = (list) =>
  * Záloha (JSON) → ImportPlan. Ověří tvar i vazby: oddíl patří existujícímu
  * projektu, úkol existujícímu oddílu, rodič leží ve stejném oddílu a strom nemá cykly.
  * @param {unknown} data
+ * @param {{ names?: typeof DEFAULT_NAMES.cs }} [options] výchozí názvy v jazyce uživatele
  * @returns {{ plan: import('./plan.js').ImportPlan, warnings: import('./plan.js').ImportWarning[] }}
  */
-export function planFromJson(data) {
+export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
   const parsed = exportSchema.safeParse(data);
   if (!parsed.success) {
     const formatIssue = parsed.error.issues.some((i) => i.path[0] === 'format');
@@ -127,7 +129,7 @@ export function planFromJson(data) {
       if (!title) {
         // Bez názvu úkol neprojde (I6), ale zahodit ho by smazalo i jeho pod-úkoly.
         warnings.push({ code: 'TITLE_EMPTY_RENAMED' });
-        title = 'Bez názvu';
+        title = names.untitled;
       }
       return {
         title,
@@ -143,12 +145,12 @@ export function planFromJson(data) {
 
   const plan = {
     projects: byRank(projects).map((project) => ({
-      name: cleanLine(project.name, LIMITS.name, warn(project.name)) ?? 'Bez názvu',
+      name: cleanLine(project.name, LIMITS.name, warn(project.name)) ?? names.untitled,
       status: project.status,
       archivedAt: project.archivedAt ?? null,
       createdAt: project.createdAt ?? undefined,
       sections: byRank(sections.filter((s) => s.projectId === project._id)).map((section) => ({
-        name: cleanLine(section.name, LIMITS.name, warn(section.name)) ?? 'Bez názvu',
+        name: cleanLine(section.name, LIMITS.name, warn(section.name)) ?? names.untitled,
         collapsed: section.collapsed,
         tasks: toPlanTasks(`section:${section._id}`),
       })),

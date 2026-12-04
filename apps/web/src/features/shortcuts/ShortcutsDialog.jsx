@@ -1,32 +1,38 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
 import { Switch } from 'react-aria-components';
 import { useUiStore } from '../../app/uiStore.js';
+import { useT } from '../../i18n/index.js';
 import { AppDialog, DialogButtons } from '../../ui/Dialog.jsx';
 import { Button } from '../../ui/Button.jsx';
+import { LanguageSwitcher } from '../language/LanguageSwitcher.jsx';
 import { ThemeSwitcher } from '../theme/ThemeSwitcher.jsx';
 import { useShortcutSettings } from './settings.js';
 import styles from './ShortcutsDialog.module.css';
 
+/** Klávesa s názvem v katalogu (ostatní se zobrazí tak, jak jsou). */
+const SPACE = { t: 'shortcuts.key.space' };
+
 export const SHORTCUT_ROWS = [
-  [['N'], 'Nový úkol (do oddílu řádku s fokusem)'],
-  [['P'], 'Nový projekt'],
-  [['/'], 'Hledat v úkolech'],
-  [['↑', '↓'], 'Pohyb po řádcích (také J / K)'],
-  [['→', '←'], 'Rozbalit / sbalit úkol'],
-  [['Mezerník'], 'Dokončit / znovu otevřít (také X)'],
-  [['Enter'], 'Otevřít detail úkolu'],
-  [['Esc'], 'Zavřít / zrušit'],
-  [['Alt', '↑ / ↓'], 'Posunout úkol, oddíl nebo projekt'],
-  [['Ctrl', ']'], 'Zanořit pod předchozí úkol'],
-  [['Ctrl', '['], 'Vynořit o úroveň'],
-  [['M'], 'Přesunout do…'],
-  [['Del'], 'Smazat'],
-  [['Ctrl', 'Z'], 'Zpět (poslední akce)'],
-  [['?'], 'Tato nápověda'],
+  [['N'], 'shortcuts.row.newTask'],
+  [['P'], 'shortcuts.row.newProject'],
+  [['/'], 'shortcuts.row.search'],
+  [['↑', '↓'], 'shortcuts.row.move'],
+  [['→', '←'], 'shortcuts.row.expand'],
+  [[SPACE], 'shortcuts.row.complete'],
+  [['Enter'], 'shortcuts.row.open'],
+  [['Esc'], 'shortcuts.row.close'],
+  [['Alt', '↑ / ↓'], 'shortcuts.row.reorder'],
+  [['Ctrl', ']'], 'shortcuts.row.indent'],
+  [['Ctrl', '['], 'shortcuts.row.outdent'],
+  [['M'], 'shortcuts.row.moveTo'],
+  [['Del'], 'shortcuts.row.delete'],
+  [['Ctrl', 'Z'], 'shortcuts.row.undo'],
+  [['?'], 'shortcuts.row.help'],
 ];
 
-/** D4: vzhled (N1), přehled kláves a vypínač jednoklávesových zkratek. */
+/** D4: vzhled (N1), jazyk (N8), přehled kláves a vypínač jednoklávesových zkratek. */
 export function ShortcutsDialog() {
+  const t = useT();
   const open = useUiStore((s) => s.shortcutsOpen);
   const close = useUiStore((s) => s.closeShortcuts);
   const singleKeys = useShortcutSettings((s) => s.singleKeys);
@@ -36,25 +42,26 @@ export function ShortcutsDialog() {
     <AppDialog
       isOpen={open}
       onOpenChange={(next) => !next && close()}
-      title="Vzhled a klávesové zkratky"
+      title={t('shortcuts.title')}
       icon="keyboard"
       width={520}
     >
       <ThemeSwitcher />
+      <LanguageSwitcher />
       <table className={styles.table}>
-        <caption className="sr-only">Přehled klávesových zkratek</caption>
+        <caption className="sr-only">{t('shortcuts.caption')}</caption>
         <tbody>
           {SHORTCUT_ROWS.map(([keys, label]) => (
             <tr key={label}>
               <th scope="row">
                 {keys.map((key, index) => (
-                  <span key={key}>
+                  <span key={typeof key === 'string' ? key : key.t}>
                     {index > 0 ? ' + ' : ''}
-                    <kbd>{key}</kbd>
+                    <kbd>{typeof key === 'string' ? key : t(key.t)}</kbd>
                   </span>
                 ))}
               </th>
-              <td>{label}</td>
+              <td>{t(label)}</td>
             </tr>
           ))}
         </tbody>
@@ -63,16 +70,12 @@ export function ShortcutsDialog() {
         <span className={styles.track} aria-hidden="true">
           <span className={styles.thumb} />
         </span>
-        <span>Jednoklávesové zkratky: {singleKeys ? 'zapnuto' : 'vypnuto'}</span>
+        <span>{t(singleKeys ? 'shortcuts.singleKeysOn' : 'shortcuts.singleKeysOff')}</span>
       </Switch>
-      <p>
-        Vypnutí se týká kláves N, P, M, X, J, K, / a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují
-        dál. Tento dialog otevřete i z nabídky projektu nebo tlačítkem „Vzhled a zkratky“ v
-        navigaci.
-      </p>
+      <p>{t('shortcuts.note', { button: t('sidebar.appearance') })}</p>
       <DialogButtons>
         <Button variant="secondary" onPress={close} autoFocus>
-          Zavřít
+          {t('ui.close')}
         </Button>
       </DialogButtons>
     </AppDialog>

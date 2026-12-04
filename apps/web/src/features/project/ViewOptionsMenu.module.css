@@ -1,0 +1,48 @@
+.label {
+  white-space: nowrap;
+}
+
+/* Změněné zobrazení je poznat i textem tlačítka; barva jen pomáhá. */
+.active {
+  color: var(--color-text-accent);
+}
+
+.heading {
+  padding: var(--space-1) var(--space-2) 2px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.check {
+  display: inline-flex;
+  width: 16px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-text-accent);
+}
+
+/* Tečka = změněné zobrazení na telefonu, kde text tlačítka není vidět (tvar, ne jen barva). */
+.dot {
+  display: none;
+}
+
+/* Na telefonu jen ikona; stav nese přístupné jméno tlačítka a tečka. */
+@media (max-width: 767px) {
+  .label {
+    display: none;
+  }
+  .dot {
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin-left: -4px;
+    align-self: flex-start;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}

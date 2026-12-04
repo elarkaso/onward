@@ -62,6 +62,11 @@
 .task:focus-within .grip {
   visibility: visible;
 }
+/* Řádek nejde táhnout (dokončený, řazení podle termínu / priority): úchyt se neukazuje. */
+.grip.gripOff,
+.task:is(:hover, :focus-visible, :focus-within) .grip.gripOff {
+  visibility: hidden;
+}
 .chev {
   cursor: pointer;
 }

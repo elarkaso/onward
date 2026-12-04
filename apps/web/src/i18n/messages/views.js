@@ -1,0 +1,95 @@
+/** Pohledy Dnes a Nadcházející (N4), hledání (N5) a řádek úkolu v pohledech. */
+export default {
+  cs: {
+    // ---------- společné ----------
+    'views.loading': 'Načítání úkolů…',
+    'views.loadFailed': 'Úkoly se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.',
+    'views.retry': 'Zkusit znovu',
+    'views.truncated': 'Zobrazeno prvních 500 úkolů. Ostatní najdete v projektech.',
+
+    // ---------- Dnes ----------
+    'views.today.title': 'Dnes',
+    'views.today.overdue': '{tasks} po termínu',
+    'views.today.dueToday': '{tasks} na dnes',
+    'views.today.emptyTitle': 'Na dnešek nic nečeká',
+    'views.today.emptyText': 'Žádný otevřený úkol nemá termín dnes ani po termínu.',
+    'views.today.groupOverdue': 'Po termínu',
+    'views.today.groupToday': 'Dnes',
+
+    // ---------- Nadcházející ----------
+    'views.upcoming.title': 'Nadcházející',
+    'views.upcoming.subtitle': '{tasks} v příštích {days} dnech',
+    'views.upcoming.emptyTitle': 'Nic naplánovaného',
+    'views.upcoming.emptyText': 'V příštích {days} dnech nemá žádný otevřený úkol termín.',
+
+    // ---------- Hledání ----------
+    'views.search.title': 'Hledat',
+    'views.search.label': 'Hledat v úkolech',
+    'views.search.placeholder': 'Název nebo text poznámky…',
+    'views.search.hint':
+      'Hledá se v názvech a poznámkách všech projektů včetně archivu. Na diakritice nezáleží.',
+    'views.search.offline': 'Hledání funguje jen online. Po připojení se výsledky načtou.',
+    'views.search.failed': 'Hledání se nepodařilo. Zkuste to znovu.',
+    'views.search.found': {
+      one: 'Nalezen {count} úkol',
+      few: 'Nalezeny {count} úkoly',
+      other: 'Nalezeno {count} úkolů',
+    },
+    'views.search.capped': 'Zobrazeno {shown} nejlepších z {total} úkolů',
+    'views.search.results': 'Úkoly',
+    'views.search.emptyTitle': 'Nic nenalezeno',
+    'views.search.emptyText':
+      'Zkuste jiné nebo kratší slovo, třeba jen začátek („dlaž“ najde i „dlažbu“).',
+
+    // ---------- řádek úkolu ----------
+    'views.row.location': 'Umístění:',
+    'views.row.archived': 'v archivu',
+    'views.row.fromNote': 'Z poznámky:',
+  },
+
+  en: {
+    // ---------- shared ----------
+    'views.loading': 'Loading tasks…',
+    'views.loadFailed': 'Couldn’t load tasks. Check your connection and try again.',
+    'views.retry': 'Try again',
+    'views.truncated': 'Showing the first 500 tasks. Find the rest in your projects.',
+
+    // ---------- Today ----------
+    'views.today.title': 'Today',
+    'views.today.overdue': '{tasks} overdue',
+    'views.today.dueToday': '{tasks} due today',
+    'views.today.emptyTitle': 'Nothing due today',
+    'views.today.emptyText': 'No open task is due today or overdue.',
+    'views.today.groupOverdue': 'Overdue',
+    'views.today.groupToday': 'Today',
+
+    // ---------- Upcoming ----------
+    'views.upcoming.title': 'Upcoming',
+    'views.upcoming.subtitle': '{tasks} in the next {days} days',
+    'views.upcoming.emptyTitle': 'Nothing scheduled',
+    'views.upcoming.emptyText': 'No open task is due in the next {days} days.',
+
+    // ---------- Search ----------
+    'views.search.title': 'Search',
+    'views.search.label': 'Search tasks',
+    'views.search.placeholder': 'Title or note text…',
+    'views.search.hint':
+      'Searches titles and notes in all projects, including the archive. Accents are ignored.',
+    'views.search.offline': 'Search works only online. Results load once you reconnect.',
+    'views.search.failed': 'Search failed. Try again.',
+    'views.search.found': {
+      one: 'Found {count} task',
+      other: 'Found {count} tasks',
+    },
+    'views.search.capped': 'Showing the top {shown} of {total} tasks',
+    'views.search.results': 'Tasks',
+    'views.search.emptyTitle': 'Nothing found',
+    'views.search.emptyText':
+      'Try a different or shorter word, or just the beginning of one (“pave” also finds “pavement”).',
+
+    // ---------- task row ----------
+    'views.row.location': 'Location:',
+    'views.row.archived': 'archived',
+    'views.row.fromNote': 'From the note:',
+  },
+};

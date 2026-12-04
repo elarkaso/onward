@@ -48,8 +48,9 @@ test.describe('N1 tmavé téma', () => {
 test.describe('N2 export a import', () => {
   test('JSON backup downloads and imports back as copies; undo removes them', async ({ page }) => {
     await login(page);
+    // `count()` nečeká: nejdřív musí být seznam projektů v navigaci načtený.
+    await expect(projectLinks(page).first()).toBeVisible();
     const before = await projectLinks(page).count();
-    expect(before).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Import a export' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import a export' });

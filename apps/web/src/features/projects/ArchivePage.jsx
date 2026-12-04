@@ -4,7 +4,8 @@ import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useProjects } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
-import { otevrenych, oddilu, plural } from '../../format.js';
+import { useT } from '../../i18n/index.js';
+import { count } from '../../format.js';
 import { Button } from '../../ui/Button.jsx';
 import { DeleteDialog } from '../../ui/DeleteDialog.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
@@ -12,6 +13,7 @@ import styles from './ArchivePage.module.css';
 
 /** S4: archivované projekty (jen pro čtení), akce Obnovit a Smazat (do koše, N6). */
 export function ArchivePage() {
+  const t = useT();
   const query = useProjects('archived');
   const { data: projects, isPending } = query;
   const run = useCommand();
@@ -20,19 +22,15 @@ export function ArchivePage() {
   return (
     <>
       <PageHeader
-        title="Archiv"
-        subtitle={
-          projects
-            ? `${projects.length} ${plural(projects.length, 'archivovaný projekt', 'archivované projekty', 'archivovaných projektů')}`
-            : undefined
-        }
+        title={t('projects.archive.title')}
+        subtitle={projects ? t('projects.archive.count', { count: projects.length }) : undefined}
       />
       <main className={styles.body}>
         {isPending ? (
-          <LoadingMessage query={query} label="Načítání archivu…" />
+          <LoadingMessage query={query} label={t('projects.archive.loading')} />
         ) : projects.length === 0 ? (
-          <EmptyState icon="archive" title="Archiv je prázdný">
-            Archivované projekty se objeví tady. Zůstanou jen pro čtení a můžete je kdykoli obnovit.
+          <EmptyState icon="archive" title={t('projects.archive.emptyTitle')}>
+            {t('projects.archive.emptyText')}
           </EmptyState>
         ) : (
           <ul className={styles.list}>
@@ -41,26 +39,31 @@ export function ArchivePage() {
                 <Link to={`/p/${project._id}`} className={styles.info}>
                   <b className={styles.name}>{project.name}</b>
                   <small>
-                    {otevrenych(project.stats.open)} · {oddilu(project.stats.sections)}
+                    {count('open', project.stats.open)} ·{' '}
+                    {count('sections', project.stats.sections)}
                   </small>
                 </Link>
                 <div className={styles.actions}>
                   <Button
                     icon="restore"
-                    aria-label={`Obnovit projekt ${project.name}`}
+                    aria-label={t('projects.archive.restoreLabel', { name: project.name })}
                     onPress={() =>
-                      run('project.restore', { id: project._id }, { message: 'Projekt obnoven' })
+                      run(
+                        'project.restore',
+                        { id: project._id },
+                        { message: t('projects.archive.restored') },
+                      )
                     }
                   >
-                    Obnovit
+                    {t('projects.archive.restore')}
                   </Button>
                   <Button
                     variant="danger"
                     icon="trash"
-                    aria-label={`Smazat projekt ${project.name}`}
+                    aria-label={t('projects.archive.deleteLabel', { name: project.name })}
                     onPress={() => setDeleting(project)}
                   >
-                    Smazat
+                    {t('projects.archive.delete')}
                   </Button>
                 </div>
               </li>
@@ -80,7 +83,7 @@ export function ArchivePage() {
           }}
           onClose={() => setDeleting(null)}
           onConfirm={() =>
-            run('project.delete', { id: deleting._id }, { message: 'Projekt smazán' })
+            run('project.delete', { id: deleting._id }, { message: t('projects.archive.deleted') })
           }
         />
       ) : null}

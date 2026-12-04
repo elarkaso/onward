@@ -10,6 +10,7 @@ import { useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../api/client.js';
 import { useProject } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
+import { useT } from '../../i18n/index.js';
 import { NotFound } from '../../app/NotFound.jsx';
 import { PageHeader, ProjectsCrumb } from '../../app/PageHeader.jsx';
 import { useUiStore } from '../../app/uiStore.js';
@@ -35,6 +36,8 @@ import { useLingering } from './useLingering.js';
 import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
 import { useTaskActions } from './useTaskActions.js';
 import { useViewStore } from './viewStore.js';
+import { ViewOptionsMenu } from './ViewOptionsMenu.jsx';
+import { useViewPrefs } from './viewPrefs.js';
 import { downloadFile } from '../transfer/prepare.js';
 import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 
@@ -42,13 +45,14 @@ import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 export function ProjectPage() {
   const { projectId } = useParams();
   const projectQuery = useProject(projectId);
+  const t = useT();
   const { data: state, isPending, error } = projectQuery;
 
   if (isPending) {
     return (
       <LoadingMessage
         query={projectQuery}
-        label="Načítání projektu…"
+        label={t('project.loading')}
         style={{ padding: 'var(--space-8)' }}
       />
     );
@@ -57,7 +61,7 @@ export function ProjectPage() {
   if (error && !state) {
     return (
       <p role="alert" style={{ padding: 'var(--space-8)' }}>
-        Projekt se nepodařilo načíst. Zkontrolujte připojení a obnovte stránku.
+        {t('project.loadError')}
       </p>
     );
   }
@@ -69,6 +73,7 @@ function ProjectView({ projectId, state }) {
   const navigate = useNavigate();
   const location = useLocation();
   const run = useCommand();
+  const t = useT();
   const actions = useTaskActions(projectId);
   const mobile = useIsMobile();
   const desktop = useIsDesktop();
@@ -84,6 +89,7 @@ function ProjectView({ projectId, state }) {
   const addingSection = useViewStore((s) => s.addingSection);
   const lastSectionId = useViewStore((s) => s.lastSectionId);
   const lingering = useLingering(state.tasks);
+  const { sort, hideDone } = useViewPrefs(projectId);
 
   const sections = useMemo(() => sectionsOf(state, projectId), [state, projectId]);
   const sectionIds = useMemo(() => sections.map((s) => s._id), [sections]);
@@ -93,11 +99,17 @@ function ProjectView({ projectId, state }) {
     for (const section of sections) {
       map.set(
         section._id,
-        sectionRows(state, section._id, { expanded, lingering, topLevelOnly: mobile }),
+        sectionRows(state, section._id, {
+          expanded,
+          lingering,
+          topLevelOnly: mobile,
+          sort,
+          hideDone,
+        }),
       );
     }
     return map;
-  }, [state, sections, expanded, lingering, mobile]);
+  }, [state, sections, expanded, lingering, mobile, sort, hideDone]);
 
   // Roving tabindex: jedna zastávka Tab pro celý seznam.
   const flatIds = useMemo(() => {
@@ -193,7 +205,11 @@ function ProjectView({ projectId, state }) {
       remove(section) {
         const counts = deleteCounts(actions.state(), { sectionId: section._id });
         if (counts.tasks + counts.subtasks === 0) {
-          run('section.delete', { id: section._id }, { message: 'Oddíl smazán' });
+          run(
+            'section.delete',
+            { id: section._id },
+            { message: t('project.toast.sectionDeleted') },
+          );
         } else {
           setDeleteSectionTarget(section);
         }
@@ -207,7 +223,7 @@ function ProjectView({ projectId, state }) {
         run('section.collapse', { id: section._id, collapsed: !section.collapsed });
       },
     }),
-    [actions, run, projectId],
+    [actions, run, projectId, t],
   );
 
   const projectCounts = useMemo(() => deleteCounts(state, { projectId }), [state, projectId]);
@@ -220,6 +236,8 @@ function ProjectView({ projectId, state }) {
       projectEmpty,
       mobile,
       today,
+      sort,
+      hideDone,
       selectedId: taskId,
       tabbableId,
       actions,
@@ -239,6 +257,8 @@ function ProjectView({ projectId, state }) {
       projectEmpty,
       mobile,
       today,
+      sort,
+      hideDone,
       taskId,
       tabbableId,
       actions,
@@ -293,22 +313,27 @@ function ProjectView({ projectId, state }) {
     ? [
         {
           id: 'indent',
-          label: 'Zanořit',
+          label: t('project.menu.indent'),
           icon: 'indent',
           disabled: !actions.canIndent(menuTask._id),
           onAction: () => actions.indent(menuTask._id),
         },
         {
           id: 'outdent',
-          label: 'Vynořit',
+          label: t('project.menu.outdent'),
           icon: 'outdent',
           disabled: !actions.canOutdent(menuTask._id),
           onAction: () => actions.outdent(menuTask._id),
         },
-        { id: 'move', label: 'Přesunout do…', icon: 'move', onAction: () => setMoveTask(menuTask) },
+        {
+          id: 'move',
+          label: t('project.menu.move'),
+          icon: 'move',
+          onAction: () => setMoveTask(menuTask),
+        },
         {
           id: 'delete',
-          label: 'Smazat',
+          label: t('project.menu.delete'),
           icon: 'trash',
           danger: true,
           separatorBefore: true,
@@ -329,7 +354,7 @@ function ProjectView({ projectId, state }) {
   // ----- menu projektu -----
   const exportItem = {
     id: 'export-csv',
-    label: 'Exportovat do CSV',
+    label: t('project.menu.exportCsv'),
     icon: 'download',
     separatorBefore: true,
     onAction: () => downloadFile(`/api/projects/${projectId}/export.csv`),
@@ -338,13 +363,14 @@ function ProjectView({ projectId, state }) {
     ? [
         {
           id: 'restore',
-          label: 'Obnovit z archivu',
+          label: t('project.menu.restore'),
           icon: 'restore',
-          onAction: () => run('project.restore', { id: projectId }, { message: 'Projekt obnoven' }),
+          onAction: () =>
+            run('project.restore', { id: projectId }, { message: t('project.toast.restored') }),
         },
         {
           id: 'delete',
-          label: 'Smazat…',
+          label: t('project.menu.deleteEllipsis'),
           icon: 'trash',
           danger: true,
           onAction: () => setDeleteProject(true),
@@ -352,7 +378,7 @@ function ProjectView({ projectId, state }) {
         exportItem,
         {
           id: 'keys',
-          label: 'Vzhled a klávesové zkratky',
+          label: t('project.menu.keys'),
           icon: 'keyboard',
           onAction: openShortcuts,
         },
@@ -360,28 +386,28 @@ function ProjectView({ projectId, state }) {
     : [
         {
           id: 'rename',
-          label: 'Přejmenovat',
+          label: t('project.menu.rename'),
           icon: 'edit',
           onAction: () => setRenameProject(true),
         },
         {
           id: 'section',
-          label: 'Přidat oddíl',
+          label: t('project.addSection'),
           icon: 'plus',
           onAction: () => useViewStore.getState().setAddingSection(true),
         },
         {
           id: 'archive',
-          label: 'Archivovat',
+          label: t('project.menu.archive'),
           icon: 'archive',
           onAction: () => {
-            run('project.archive', { id: projectId }, { message: 'Projekt archivován' });
+            run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
             navigate('/');
           },
         },
         {
           id: 'delete',
-          label: 'Smazat…',
+          label: t('project.menu.deleteEllipsis'),
           icon: 'trash',
           danger: true,
           onAction: () => setDeleteProject(true),
@@ -389,7 +415,7 @@ function ProjectView({ projectId, state }) {
         exportItem,
         {
           id: 'keys',
-          label: 'Vzhled a klávesové zkratky',
+          label: t('project.menu.keys'),
           icon: 'keyboard',
           onAction: openShortcuts,
         },
@@ -404,27 +430,32 @@ function ProjectView({ projectId, state }) {
           <PageHeader
             title={project.name}
             crumb={<ProjectsCrumb />}
-            titleExtra={readOnly ? <Badge tone="muted">Archivováno · jen pro čtení</Badge> : null}
+            titleExtra={readOnly ? <Badge tone="muted">{t('project.archivedBadge')}</Badge> : null}
             actions={
               <>
                 {readOnly ? (
                   <Button
                     icon="restore"
                     onPress={() =>
-                      run('project.restore', { id: projectId }, { message: 'Projekt obnoven' })
+                      run(
+                        'project.restore',
+                        { id: projectId },
+                        { message: t('project.toast.restored') },
+                      )
                     }
                   >
-                    Obnovit
+                    {t('project.restoreButton')}
                   </Button>
                 ) : mobile ? null : (
                   <Button
                     icon="plus"
                     onPress={() => useViewStore.getState().setAddingSection(true)}
                   >
-                    Oddíl
+                    {t('project.sectionButton')}
                   </Button>
                 )}
-                <ActionMenu label="Akce projektu" items={projectItems} />
+                <ViewOptionsMenu projectId={projectId} />
+                <ActionMenu label={t('project.actions')} items={projectItems} />
               </>
             }
           />
@@ -432,8 +463,12 @@ function ProjectView({ projectId, state }) {
             <div className={styles.narrow} data-tree-root="list">
               {projectEmpty && !readOnly ? (
                 <div className={styles.e2}>
-                  <EmptyState icon="list" title="Projekt je zatím prázdný" hint="nebo stiskněte N">
-                    Přidejte první úkol do oddílu a pak ho rozdělte na pod-úkoly.
+                  <EmptyState
+                    icon="list"
+                    title={t('project.empty.title')}
+                    hint={t('project.empty.hint')}
+                  >
+                    {t('project.empty.body')}
                   </EmptyState>
                 </div>
               ) : null}
@@ -452,8 +487,8 @@ function ProjectView({ projectId, state }) {
               {!readOnly ? (
                 <div className={styles.addSection}>
                   <AddRow
-                    label="Přidat oddíl"
-                    ariaLabel="Název nového oddílu"
+                    label={t('project.addSection')}
+                    ariaLabel={t('project.newSectionName')}
                     open={addingSection}
                     onOpen={() => useViewStore.getState().setAddingSection(true)}
                     onClose={() => useViewStore.getState().setAddingSection(false)}
@@ -485,7 +520,7 @@ function ProjectView({ projectId, state }) {
       </div>
 
       {!readOnly && mobile && !taskId ? (
-        <Fab label="Přidat úkol" onPress={() => setQuickAdd(true)} />
+        <Fab label={t('project.addTask')} onPress={() => setQuickAdd(true)} />
       ) : null}
 
       <AnchoredMenu
@@ -493,7 +528,11 @@ function ProjectView({ projectId, state }) {
         open={Boolean(menuTask)}
         onClose={() => setMenu(null)}
         items={rowMenuItems}
-        label={menuTask ? `Akce úkolu ${menuTask.title}` : 'Akce úkolu'}
+        label={
+          menuTask
+            ? t('project.rowActions', { title: menuTask.title })
+            : t('project.rowActionsGeneric')
+        }
       />
 
       <MoveDialog
@@ -515,11 +554,11 @@ function ProjectView({ projectId, state }) {
       {renameSection ? (
         <NameDialog
           isOpen
-          title="Přejmenovat oddíl"
+          title={t('project.renameSection')}
           icon="edit"
-          label="Název oddílu"
+          label={t('project.sectionName')}
           initial={renameSection.name}
-          submitLabel="Uložit"
+          submitLabel={t('project.save')}
           onClose={() => setRenameSection(null)}
           onSubmit={(name) => run('section.rename', { id: renameSection._id, name })}
         />
@@ -527,11 +566,11 @@ function ProjectView({ projectId, state }) {
 
       <NameDialog
         isOpen={renameProject}
-        title="Přejmenovat projekt"
+        title={t('project.renameProject')}
         icon="edit"
-        label="Název projektu"
+        label={t('project.projectName')}
         initial={project.name}
-        submitLabel="Uložit"
+        submitLabel={t('project.save')}
         onClose={() => setRenameProject(false)}
         onSubmit={(name) => run('project.rename', { id: projectId, name })}
       />
@@ -544,7 +583,11 @@ function ProjectView({ projectId, state }) {
           counts={deleteCounts(state, { sectionId: deleteSectionTarget._id })}
           onClose={() => setDeleteSectionTarget(null)}
           onConfirm={() =>
-            run('section.delete', { id: deleteSectionTarget._id }, { message: 'Oddíl smazán' })
+            run(
+              'section.delete',
+              { id: deleteSectionTarget._id },
+              { message: t('project.toast.sectionDeleted') },
+            )
           }
         />
       ) : null}
@@ -559,12 +602,12 @@ function ProjectView({ projectId, state }) {
           readOnly
             ? undefined
             : () => {
-                run('project.archive', { id: projectId }, { message: 'Projekt archivován' });
+                run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
                 navigate('/');
               }
         }
         onConfirm={() => {
-          run('project.delete', { id: projectId }, { message: 'Projekt smazán' });
+          run('project.delete', { id: projectId }, { message: t('project.toast.deleted') });
           navigate('/');
         }}
       />

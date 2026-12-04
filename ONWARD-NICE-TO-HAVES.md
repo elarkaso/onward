@@ -1,13 +1,11 @@
 # Nice-to-haves (po MVP)
 
-Verze 1.4 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
+Verze 1.5 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Seřazeno podle poměru přínos / náklad. Každá položka staví na hotovém MVP bez změny architektury.
 
 | # | Položka | Náklad | Poznámka k realizaci |
 |---|---|---|---|
-| N8 | i18n (angličtina) | M | texty podle `code` jsou už oddělené od API |
-| N9 | Řazení podle termínu / priority, „Skrýt dokončené“ | S | čistě klientské, nad stromem z domény |
 | N10 | Rychlé zadání („zítra !!“) | S | parser v doméně, sdílený |
 | N11 | Více uživatelů a registrace | M | `ownerId` je všude od začátku |
 | N12 | CI (GitHub Actions): lint, testy, e2e, build images | S | |
@@ -28,3 +26,6 @@ položky N4 (pohledy „Dnes“ a „Nadcházející“) a N5 (vyhledávání) h
 
 Úpravy v rámci verze 1.4:
 položky N6 (koš) a N7 (offline / PWA) hotové a odstraněny ze seznamu, viz `ONWARD-REPORT-N6-N7.md`. Koš pokrývá smazané úkoly, oddíly a projekty (30 dní); obnovení jiných starších akcí do rozsahu nepatří.
+
+Úpravy v rámci verze 1.5:
+položky N8 (angličtina) a N9 (řazení podle termínu / priority, „Skrýt dokončené“) hotové a odstraněny ze seznamu, viz `ONWARD-REPORT-N8-N9.md`. Překlady jsou bez knihovny (`Intl.PluralRules`, `Intl.DateTimeFormat`); řazení a skrytí si pamatuje zařízení pro každý projekt zvlášť.

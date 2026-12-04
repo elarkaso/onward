@@ -1,4 +1,5 @@
 import {
+  DEFAULT_NAMES,
   DomainError,
   IMPORT_LIMITS,
   planFromCsv,
@@ -9,7 +10,8 @@ import {
 const invalid = (reason) => new DomainError('IMPORT_INVALID', reason, [{ reason }]);
 
 /** Název souboru bez přípony → výchozí název importovaného projektu (CSV). */
-export const baseName = (fileName) => fileName.replace(/\.[^.]+$/, '').trim() || 'Import';
+export const baseName = (fileName, locale = 'cs') =>
+  fileName.replace(/\.[^.]+$/, '').trim() || DEFAULT_NAMES[locale].importedProject;
 
 /**
  * Přečte vybraný soubor a připraví import: tělo požadavku pro `POST /api/import`
@@ -17,12 +19,14 @@ export const baseName = (fileName) => fileName.replace(/\.[^.]+$/, '').trim() ||
  * takže uživatel vidí výsledek dřív, než cokoli uloží.
  *
  * @param {File} file
+ * @param {'cs' | 'en'} [locale] jazyk výchozích názvů (oddíl, „Bez názvu“); posílá se i serveru
  * @returns {Promise<{ format: 'json' | 'csv', body: any,
  *   counts: { projects: number, sections: number, tasks: number },
  *   warnings: Array<{ code: string, line?: number, value?: string }> }>}
  * @throws {DomainError} `IMPORT_INVALID` s důvodem v `issues[0].reason`
  */
-export async function prepareImport(file) {
+export async function prepareImport(file, locale = 'cs') {
+  const names = DEFAULT_NAMES[locale];
   if (file.size > IMPORT_LIMITS.bytes) throw invalid('TOO_LARGE_FILE');
   let text;
   try {
@@ -40,10 +44,10 @@ export async function prepareImport(file) {
     } catch {
       throw invalid('INVALID_JSON');
     }
-    const { plan, warnings } = planFromJson(data);
+    const { plan, warnings } = planFromJson(data, { names });
     return {
       format: 'json',
-      body: { format: 'json', data },
+      body: { format: 'json', data, locale },
       counts: summarizePlan(plan),
       warnings,
     };
@@ -51,11 +55,11 @@ export async function prepareImport(file) {
   if (!name.endsWith('.csv') && !name.endsWith('.txt') && !name.endsWith('.tsv')) {
     throw invalid('UNSUPPORTED');
   }
-  const projectName = baseName(file.name);
-  const { plan, warnings } = planFromCsv(text, { projectName });
+  const projectName = baseName(file.name, locale);
+  const { plan, warnings } = planFromCsv(text, { projectName, names });
   return {
     format: 'csv',
-    body: { format: 'csv', name: projectName, content: text },
+    body: { format: 'csv', name: projectName, content: text, locale },
     counts: summarizePlan(plan),
     warnings,
   };

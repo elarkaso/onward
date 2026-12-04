@@ -11,6 +11,12 @@ describe('projects (UC-01, UC-11, UC-12)', () => {
     expect(names(projectsByStatus(w.state.projects.values(), 'active'))).toEqual(['A', 'B']);
   });
 
+  it('the default section is named in the language the client sends (N8)', () => {
+    const w = new World();
+    w.run('project.create', { id: id('E'), sectionId: id('E/s'), name: 'E', sectionName: 'Tasks' });
+    expect(names(sectionsOf(w.state, id('E')))).toEqual(['Tasks']);
+  });
+
   it('move puts the project right after `afterId`, null puts it first', () => {
     const w = new World().project('A').project('B').project('C');
     w.run('project.move', { id: id('C'), afterId: null });

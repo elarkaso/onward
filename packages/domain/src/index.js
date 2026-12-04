@@ -15,8 +15,10 @@ export { compareRank, rankAfter } from './rank.js';
 export { COLLECTIONS, ChangeSet, applyChanges, createState, isEmptyChanges } from './state.js';
 export {
   ancestorIds,
+  SORT_MODES,
   childProgress,
   childrenOf,
+  compareTasksBy,
   deleteCounts,
   depthOf,
   descendantIds,
@@ -25,12 +27,13 @@ export {
   sectionOpenCount,
   sectionsOf,
   siblingsOf,
+  sortTasks,
   splitTopLevel,
   topLevelOf,
   visibleRows,
 } from './tree.js';
 export { COMMANDS, executeCommand, parseInput } from './commands/index.js';
-export { DEFAULT_SECTION_NAME } from './commands/projects.js';
+export { DEFAULT_NAMES, DEFAULT_SECTION_NAME } from './commands/projects.js';
 export {
   appendPosition,
   dropTarget,
@@ -40,7 +43,7 @@ export {
   stepListTarget,
   stepTarget,
 } from './moves.js';
-export { addDays, dueLabel, localDateString, longDate, shortDate } from './dates.js';
+export { addDays, dueKind, localDateString } from './dates.js';
 export { parseCsv, toCsv } from './transfer/csv.js';
 export {
   IMPORT_LIMITS,

@@ -2,7 +2,7 @@ import { createState } from '@onward/domain';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ERROR_MESSAGES } from '../errors.js';
+import { errorMessage } from '../errors.js';
 import { useUndoStore } from '../features/undo/store.js';
 import { keys } from './keys.js';
 import { registerCommandDefaults, useCommand } from './useCommand.js';
@@ -141,7 +141,7 @@ describe('useCommand', () => {
     expect(task()).toBe(original.tasks.get(TASK));
     const toast = useUndoStore.getState().toast;
     expect(toast.tone).toBe('error');
-    expect(toast.message).toBe(ERROR_MESSAGES.NOT_FOUND);
+    expect(toast.message).toBe(errorMessage({ code: 'NOT_FOUND' }));
     expect(toast.message).toMatch(/Obnovte stránku/);
     expect(useUndoStore.getState().lastOpId).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('useCommand', () => {
     expect(result.ok).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(task()).toBe(original.tasks.get(TASK));
-    expect(useUndoStore.getState().toast.message).toBe(ERROR_MESSAGES.VALIDATION);
+    expect(useUndoStore.getState().toast.message).toBe(errorMessage({ code: 'VALIDATION' }));
   });
 
   it('shows the action toast with "Zpět" bound to the operation only after the server confirmed', async () => {

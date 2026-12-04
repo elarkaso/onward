@@ -102,6 +102,35 @@ describe('import (N2)', () => {
     expect(project.tasks[0]).toMatchObject({ title: 'Letenky', priority: 'high', due: null });
   });
 
+  it('names what the import fills in by itself in the requested language (N8)', async () => {
+    const client = await ctx.signUp();
+    const res = await client.post('/api/import', {
+      format: 'csv',
+      name: '',
+      content: 'CONTENT\nA',
+      locale: 'en',
+    });
+    const project = await client.project(res.data.projectIds[0]);
+    expect(project.project.name).toBe('Import');
+    expect(project.sections.map((s) => s.name)).toEqual(['Tasks']);
+
+    const json = await client.post('/api/import', {
+      format: 'json',
+      data: {
+        format: 'onward-export',
+        version: 1,
+        projects: [{ _id: 'p', name: '' }],
+        sections: [],
+        tasks: [],
+      },
+      locale: 'en',
+    });
+    expect(json.statusCode).toBe(200);
+    const fromJson = await client.project(json.data.projectIds[0]);
+    expect(fromJson.project.name).toBe('Untitled');
+    expect(fromJson.sections.map((s) => s.name)).toEqual(['Tasks']);
+  });
+
   it('puts imported projects after the existing ones', async () => {
     const client = await ctx.signUp();
     await client.createProject('První');

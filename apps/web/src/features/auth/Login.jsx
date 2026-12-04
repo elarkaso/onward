@@ -6,7 +6,8 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, ApiError } from '../../api/client.js';
 import { keys } from '../../api/keys.js';
 import { useMe } from '../../api/queries.js';
-import { ERROR_MESSAGES } from '../../errors.js';
+import { errorMessage } from '../../errors.js';
+import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { TextField } from '../../ui/TextField.jsx';
@@ -16,9 +17,8 @@ import styles from './Login.module.css';
 /** Id posledního přihlášeného uživatele v tomto zařízení (komu patří uložená cache). */
 const LAST_USER_KEY = 'onward.lastUser';
 
-const BAD_CREDENTIALS = 'Nesprávný e-mail nebo heslo. Zkontrolujte údaje a zkuste to znovu.';
-
 export function Login() {
+  const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,7 +36,7 @@ export function Login() {
       password: form.get('password'),
     });
     if (!parsed.success) {
-      setError('Zadejte e-mail ve tvaru jmeno@domena.cz a heslo.');
+      setError(t('auth.invalid'));
       return;
     }
     setPending(true);
@@ -52,9 +52,7 @@ export function Login() {
       navigate(location.state?.from ?? '/', { replace: true });
     } catch (e) {
       setError(
-        e instanceof ApiError && e.status === 401
-          ? BAD_CREDENTIALS
-          : (ERROR_MESSAGES[e?.code] ?? ERROR_MESSAGES.INTERNAL),
+        e instanceof ApiError && e.status === 401 ? t('auth.badCredentials') : errorMessage(e),
       );
     } finally {
       setPending(false);
@@ -70,9 +68,20 @@ export function Login() {
           </span>
           Onward
         </div>
-        <h1 className={styles.title}>Přihlášení</h1>
-        <TextField label="E-mail" name="email" type="email" autoComplete="username" autoFocus />
-        <TextField label="Heslo" name="password" type="password" autoComplete="current-password" />
+        <h1 className={styles.title}>{t('auth.title')}</h1>
+        <TextField
+          label={t('auth.email')}
+          name="email"
+          type="email"
+          autoComplete="username"
+          autoFocus
+        />
+        <TextField
+          label={t('auth.password')}
+          name="password"
+          type="password"
+          autoComplete="current-password"
+        />
         {error ? (
           <div className={styles.error} role="alert">
             <Icon name="alert" />
@@ -80,7 +89,7 @@ export function Login() {
           </div>
         ) : null}
         <Button variant="primary" type="submit" isDisabled={pending}>
-          Přihlásit se
+          {t('auth.submit')}
         </Button>
       </form>
     </main>

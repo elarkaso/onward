@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { useLocaleStore } from '../../i18n/index.js';
 import { TaskRow } from './TaskRow.jsx';
 
 const task = (patch = {}) => ({
@@ -119,5 +120,21 @@ describe('TaskRow', () => {
     expect(screen.getByRole('checkbox')).toBeDisabled();
     const row = screen.getByRole('treeitem');
     expect(within(row).queryByRole('button', { name: 'Další akce' })).not.toBeInTheDocument();
+  });
+});
+
+describe('TaskRow (English)', () => {
+  it('shows English complete label, due label and priority when the language is English', () => {
+    useLocaleStore.setState({ preference: 'en' });
+    try {
+      renderRow({ task: task({ due: '2026-12-04', priority: 'high' }) });
+      expect(
+        screen.getByRole('checkbox', { name: 'Complete: Objednat dlažbu' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Today')).toBeInTheDocument();
+      expect(screen.getByText('High')).toBeInTheDocument();
+    } finally {
+      useLocaleStore.setState({ preference: 'cs' });
+    }
   });
 });

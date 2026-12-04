@@ -1,5 +1,7 @@
-import { dueLabel, localDateString } from '@onward/domain';
+import { localDateString } from '@onward/domain';
 import { memo, useId } from 'react';
+import { dueLabel } from '../../i18n/dates.js';
+import { useLocale, useT } from '../../i18n/index.js';
 import { Badge } from '../../ui/Badge.jsx';
 import { IconButton } from '../../ui/Button.jsx';
 import { Checkbox } from '../../ui/Checkbox.jsx';
@@ -8,15 +10,18 @@ import { cx } from '../../ui/cx.js';
 import styles from './TaskRow.module.css';
 
 const PRIORITY = {
-  high: { bangs: '!!!', word: 'Vysoká', tone: 'high' },
-  medium: { bangs: '!!', word: 'Střední', tone: 'medium' },
-  low: { bangs: '!', word: 'Nízká', tone: 'low' },
+  high: { bangs: '!!!', tone: 'high' },
+  medium: { bangs: '!!', tone: 'medium' },
+  low: { bangs: '!', tone: 'low' },
 };
 
 /** Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka. */
 export function TaskMeta({ task, progress, mobile = false, today = localDateString() }) {
+  const t = useT();
+  const locale = useLocale();
   const priority = PRIORITY[task.priority];
-  const due = task.due ? dueLabel(task.due, today) : null;
+  const priorityWord = priority ? t(`priority.${task.priority}`) : null;
+  const due = task.due ? dueLabel(task.due, today, locale) : null;
   const overdue = due?.kind === 'overdue' && !task.done;
   const complete = progress && progress.total > 0 && progress.done === progress.total;
   if (!priority && !due && !progress && !task.note) return null;
@@ -32,7 +37,9 @@ export function TaskMeta({ task, progress, mobile = false, today = localDateStri
             {priority.bangs}
           </span>
           <span className={mobile ? 'sr-only' : undefined}>
-            {mobile ? `Priorita ${priority.word.toLowerCase()}` : priority.word}
+            {mobile
+              ? t('project.row.priority', { priority: priorityWord.toLocaleLowerCase(locale) })
+              : priorityWord}
           </span>
         </Badge>
       ) : null}{' '}
@@ -47,14 +54,14 @@ export function TaskMeta({ task, progress, mobile = false, today = localDateStri
           <Icon name={complete ? 'check-c' : 'sub'} />
           {progress.done}/{progress.total}{' '}
           <span className="sr-only">
-            {complete ? 'pod-úkolů hotovo, všechny' : 'pod-úkolů hotovo'}
+            {complete ? t('project.row.subtasksAllDone') : t('project.row.subtasksDone')}
           </span>
         </Badge>
       ) : null}{' '}
       {task.note ? (
         <Badge>
           <Icon name="note" />
-          <span className="sr-only">má poznámku</span>
+          <span className="sr-only">{t('project.row.hasNote')}</span>
         </Badge>
       ) : null}
     </div>
@@ -100,6 +107,7 @@ function TaskRowImpl({
 }) {
   const level = Math.min(depth, 3);
   const titleId = useId();
+  const t = useT();
   // Jméno řádku = název + štítky: viditelný text řádku musí být obsažen v přístupném jménu (WCAG 2.5.3).
   const metaId = useId();
   const showAsDone = task.done || lingering;
@@ -141,7 +149,11 @@ function TaskRowImpl({
       }}
     >
       {dnd && !readOnly && !mobile ? (
-        <span className={styles.grip} aria-hidden="true" {...dnd.gripProps}>
+        <span
+          className={cx(styles.grip, !dnd.draggable && styles.gripOff)}
+          aria-hidden="true"
+          {...dnd.gripProps}
+        >
           <Icon name="grip" />
         </span>
       ) : null}
@@ -173,7 +185,7 @@ function TaskRowImpl({
       </div>
       {drill && mobile ? (
         <IconButton
-          label={`Otevřít detail pod-úkolu: ${task.title}`}
+          label={t('project.row.openSubtask', { title: task.title })}
           icon="chev-r"
           excludeFromTabOrder
           className={styles.drill}
@@ -184,14 +196,14 @@ function TaskRowImpl({
         <div className={styles.actions}>
           {drill ? (
             <IconButton
-              label={`Otevřít detail pod-úkolu: ${task.title}`}
+              label={t('project.row.openSubtask', { title: task.title })}
               icon="chev-r"
               excludeFromTabOrder
               onPress={() => onOpen?.(task)}
             />
           ) : onMove && !readOnly ? (
             <IconButton
-              label="Přesunout do…"
+              label={t('project.menu.move')}
               shortcut="M"
               icon="move"
               excludeFromTabOrder
@@ -200,7 +212,7 @@ function TaskRowImpl({
           ) : null}
           {onMenu && !readOnly ? (
             <IconButton
-              label="Další akce"
+              label={t('project.moreActions')}
               icon="more"
               excludeFromTabOrder
               onPress={(event) => {

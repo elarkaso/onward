@@ -3,6 +3,7 @@ import { moveToSectionTarget } from '@onward/domain';
 import { useId, useMemo, useState } from 'react';
 import { useProjects } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
+import { useT } from '../../i18n/index.js';
 import { AppDialog } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { cx } from '../../ui/cx.js';
@@ -31,6 +32,7 @@ export function buildOptions(projects, query) {
 function MoveBody({ task, onClose, onMoved }) {
   const { data: projects = [] } = useProjects('active');
   const run = useCommand();
+  const t = useT();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -50,7 +52,7 @@ function MoveBody({ task, onClose, onMoved }) {
     onClose();
     run('task.move', moveToSectionTarget(task._id, section._id), {
       targetProjectId: project._id === task.projectId ? undefined : project._id,
-      message: `Přesunuto do ${section.name}`,
+      message: t('move.toast', { name: section.name }),
     });
     onMoved?.(task, project);
   }
@@ -77,7 +79,7 @@ function MoveBody({ task, onClose, onMoved }) {
     <>
       <label className={styles.search}>
         <Icon name="search" />
-        <span className="sr-only">Hledat oddíl nebo projekt</span>
+        <span className="sr-only">{t('move.search')}</span>
         <input
           type="text"
           role="combobox"
@@ -87,7 +89,7 @@ function MoveBody({ task, onClose, onMoved }) {
           aria-autocomplete="list"
           autoFocus
           autoComplete="off"
-          placeholder="Hledat oddíl nebo projekt…"
+          placeholder={t('move.searchPlaceholder')}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -96,10 +98,8 @@ function MoveBody({ task, onClose, onMoved }) {
           onKeyDown={onKeyDown}
         />
       </label>
-      <div className={styles.picker} role="listbox" id={listId} aria-label="Oddíly">
-        {groups.length === 0 ? (
-          <p className={styles.none}>Nic nenalezeno. Zkuste jiné slovo.</p>
-        ) : null}
+      <div className={styles.picker} role="listbox" id={listId} aria-label={t('move.sections')}>
+        {groups.length === 0 ? <p className={styles.none}>{t('move.none')}</p> : null}
         {indexed.map(({ project, sections, start }) => (
           <div key={project._id} role="group" aria-labelledby={`${listId}-g-${project._id}`}>
             <div className={styles.group} id={`${listId}-g-${project._id}`}>
@@ -124,7 +124,7 @@ function MoveBody({ task, onClose, onMoved }) {
                   {current ? (
                     <>
                       <Icon name="check" />
-                      <span className="sr-only">(aktuální oddíl)</span>
+                      <span className="sr-only">{t('move.current')}</span>
                     </>
                   ) : null}
                 </div>
@@ -134,8 +134,7 @@ function MoveBody({ task, onClose, onMoved }) {
         ))}
       </div>
       <p>
-        Přesune se úkol „{task.title}“ včetně všech pod-úkolů na konec oddílu. Šipky +{' '}
-        <kbd>Enter</kbd>.
+        {t('move.hint', { title: task.title })} <kbd>Enter</kbd>.
       </p>
     </>
   );
@@ -143,11 +142,12 @@ function MoveBody({ task, onClose, onMoved }) {
 
 /** D3: „Přesunout do…“ — hledání + oddíly aktivních projektů, šipky a Enter. */
 export function MoveDialog({ task, onClose, onMoved }) {
+  const t = useT();
   return (
     <AppDialog
       isOpen={Boolean(task)}
       onOpenChange={(next) => !next && onClose()}
-      title="Přesunout do…"
+      title={t('move.title')}
       icon="move"
       sheet
       width={380}

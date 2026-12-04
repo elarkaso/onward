@@ -16,9 +16,9 @@ export const THEMES = { light: 'onward-red-light', dark: 'onward-red-dark' };
 
 /** @typedef {'system' | 'light' | 'dark'} ThemePreference */
 export const THEME_OPTIONS = /** @type {const} */ ([
-  { id: 'system', label: 'Systém' },
-  { id: 'light', label: 'Světlé' },
-  { id: 'dark', label: 'Tmavé' },
+  { id: 'system', labelKey: 'theme.system' },
+  { id: 'light', labelKey: 'theme.light' },
+  { id: 'dark', labelKey: 'theme.dark' },
 ]);
 
 export const useThemeStore = create(

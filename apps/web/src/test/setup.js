@@ -24,3 +24,8 @@ if (!window.ResizeObserver) {
   };
 }
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+
+// Testy píší očekávané texty česky; jsdom hlásí jazyk en-US, proto čeština napevno (N8).
+import { useLocaleStore } from '../i18n/index.js';
+useLocaleStore.setState({ preference: 'cs' });
+afterEach(() => useLocaleStore.setState({ preference: 'cs' }));

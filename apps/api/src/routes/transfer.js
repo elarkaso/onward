@@ -1,12 +1,20 @@
-import { IMPORT_LIMITS, planFromCsv, planFromJson, projectToCsv } from '@onward/domain';
+import {
+  DEFAULT_NAMES,
+  IMPORT_LIMITS,
+  planFromCsv,
+  planFromJson,
+  projectToCsv,
+} from '@onward/domain';
 import { z } from 'zod';
 import { loadProjectState } from '../db/project-state.js';
 import { exportAll, importPlan } from '../db/transfer.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 
+// `locale` (N8): v jakém jazyce pojmenovat to, co import doplní sám („Úkoly“ / „Tasks“).
+const locale = z.enum(['cs', 'en']).default('cs');
 const importBody = z.discriminatedUnion('format', [
-  z.object({ format: z.literal('json'), data: z.unknown() }),
-  z.object({ format: z.literal('csv'), name: z.string().max(500), content: z.string() }),
+  z.object({ format: z.literal('json'), data: z.unknown(), locale }),
+  z.object({ format: z.literal('csv'), name: z.string().max(500), content: z.string(), locale }),
 ]);
 
 /**
@@ -56,11 +64,12 @@ export default async function transferRoutes(app) {
     async (request) => {
       const body = parseInputWith(importBody, request.body);
       // Rozbor souboru je čistá doménová funkce: chyby (400 IMPORT_INVALID) vzniknou ještě před DB.
+      const names = DEFAULT_NAMES[body.locale];
       const { plan, warnings } =
         body.format === 'json'
-          ? planFromJson(body.data)
-          : planFromCsv(body.content, { projectName: body.name });
-      const result = await importPlan(app.mongo, { ownerId: request.userId, plan });
+          ? planFromJson(body.data, { names })
+          : planFromCsv(body.content, { projectName: body.name, names });
+      const result = await importPlan(app.mongo, { ownerId: request.userId, plan, names });
       return { ...result, warnings: [...warnings, ...result.warnings] };
     },
   );

@@ -1,7 +1,8 @@
 import { onlineManager, useMutationState } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { COMMAND_KEY } from '../api/useCommand.js';
-import { plural } from '../format.js';
+import { count } from '../format.js';
+import { useT } from '../i18n/index.js';
 import { Icon } from '../ui/Icon.jsx';
 import styles from './ConnectionStatus.module.css';
 
@@ -22,14 +23,12 @@ export function useWaitingChanges() {
   return waiting.filter(Boolean).length;
 }
 
-const zmen = (n) => `${n} ${plural(n, 'změna', 'změny', 'změn')}`;
-const odesle = (n) => plural(n, 'odešle', 'odešlou', 'odešle');
-
 /**
  * N7: lišta stavu připojení. Offline se ukáže hned; čekající změny při připojení
  * až po chvíli, aby neproblikla při každém běžném uložení (to trvá desítky ms).
  */
 export function ConnectionStatus() {
+  const t = useT();
   const online = useOnline();
   const waiting = useWaitingChanges();
   const [showWaiting, setShowWaiting] = useState(false);
@@ -47,10 +46,10 @@ export function ConnectionStatus() {
   let message = null;
   if (!online) {
     message = waiting
-      ? `Jste offline. ${zmen(waiting)} ${plural(waiting, 'čeká', 'čekají', 'čeká')} v tomto zařízení a ${odesle(waiting)} se po připojení.`
-      : 'Jste offline. Můžete dál pracovat, změny se odešlou po připojení.';
+      ? t('offline.waiting', { count: waiting, changes: count('changes', waiting) })
+      : t('offline.idle');
   } else if (pending && showWaiting) {
-    message = `Server je nedostupný. ${zmen(waiting)} se ${odesle(waiting)}, jakmile bude.`;
+    message = t('offline.server', { count: waiting, changes: count('changes', waiting) });
   }
 
   return (

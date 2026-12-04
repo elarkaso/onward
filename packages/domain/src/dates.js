@@ -1,9 +1,8 @@
 /**
  * Termíny jsou data bez času (`YYYY-MM-DD`). Pro výpočty je převádíme na
  * počet dní od epochy v UTC, takže na časovém pásmu ani letním čase nezáleží.
+ * Formátování pro uživatele (názvy dnů, měsíců) je na frontendu (`apps/web/src/i18n/dates.js`).
  */
-
-const WEEKDAYS = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
 
 /** Dnešní datum v MÍSTNÍM čase jako `YYYY-MM-DD`. */
 export function localDateString(date = new Date()) {
@@ -23,34 +22,18 @@ export function addDays(iso, days) {
   return new Date((toDays(iso) + days) * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** „12. 11.“, v jiném roce „12. 11. 2027“. */
-export function shortDate(iso, today) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const base = `${d}. ${m}.`;
-  return today && today.slice(0, 4) !== iso.slice(0, 4) ? `${base} ${y}` : base;
-}
-
-/** „po 16. 11. 2026“ — den v týdnu a celé datum (detail úkolu). */
-export function longDate(iso) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()].toLowerCase();
-  return `${weekday} ${d}. ${m}. ${y}`;
-}
-
 /**
- * Popisek termínu pro štítek (vize 5.1, předpoklad 6).
+ * Druh termínu vůči dnešku. Text („Dnes“, „Po termínu · 12. 11.“, „Today“…) skládá
+ * frontend podle jazyka (N8); doména zůstává bez textů.
  * @param {string} due `YYYY-MM-DD`
  * @param {string} today `YYYY-MM-DD` (místní)
- * @returns {{ kind: 'overdue' | 'today' | 'tomorrow' | 'week' | 'later', text: string }}
+ * @returns {'overdue' | 'today' | 'tomorrow' | 'week' | 'later'}
  */
-export function dueLabel(due, today) {
+export function dueKind(due, today) {
   const diff = toDays(due) - toDays(today);
-  if (diff < 0) return { kind: 'overdue', text: `Po termínu · ${shortDate(due, today)}` };
-  if (diff === 0) return { kind: 'today', text: 'Dnes' };
-  if (diff === 1) return { kind: 'tomorrow', text: 'Zítra' };
-  if (diff < 7) {
-    const weekday = WEEKDAYS[new Date(toDays(due) * 86_400_000).getUTCDay()];
-    return { kind: 'week', text: `${weekday} ${shortDate(due, today)}` };
-  }
-  return { kind: 'later', text: shortDate(due, today) };
+  if (diff < 0) return 'overdue';
+  if (diff === 0) return 'today';
+  if (diff === 1) return 'tomorrow';
+  if (diff < 7) return 'week';
+  return 'later';
 }

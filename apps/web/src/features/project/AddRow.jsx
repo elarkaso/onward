@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { TITLE_REQUIRED, nameError } from '../../errors.js';
+import { nameError } from '../../errors.js';
+import { useT } from '../../i18n/index.js';
 import { Icon } from '../../ui/Icon.jsx';
 import { cx } from '../../ui/cx.js';
 import styles from './AddRow.module.css';
@@ -19,15 +20,16 @@ function AddField({
   const [error, setError] = useState(null);
   const inputRef = useRef(null);
   const errorId = useId();
+  const t = useT();
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   function submit() {
-    const problem = nameError(value, { max: 500 });
+    const problem = nameError(value, { max: 500, escHint: true });
     if (problem) {
-      setError(value.trim() ? problem : TITLE_REQUIRED);
+      setError(problem);
       return;
     }
     onSubmit(value.trim());
@@ -83,7 +85,7 @@ function AddField({
         ) : null}
       </div>
       <span className={styles.hint}>
-        <kbd>Enter</kbd> uložit · <kbd>Esc</kbd> zavřít
+        <kbd>Enter</kbd> {t('project.addRow.save')} · <kbd>Esc</kbd> {t('project.addRow.close')}
       </span>
     </div>
   );

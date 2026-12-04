@@ -9,7 +9,8 @@ export function ProjectRow({ row }) {
   const { task, depth, hasChildren, progress } = row;
   const expanded = useViewStore((s) => s.expanded.has(task._id));
   const setExpanded = useViewStore((s) => s.setExpanded);
-  const dnd = useRowDnd(task, depth, ctx.readOnly);
+  // N9: při řazení podle termínu / priority nemá ruční pořadí smysl, tažení úkolů je vypnuté.
+  const dnd = useRowDnd(task, depth, ctx.readOnly || ctx.sort !== 'manual');
 
   return (
     <TaskRow

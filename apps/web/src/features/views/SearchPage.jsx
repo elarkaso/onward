@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { SEARCH_MIN_LENGTH, useSearch } from '../../api/queries.js';
 import { useOnline } from '../../app/ConnectionStatus.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
-import { plural } from '../../format.js';
+import { t as translate, useT } from '../../i18n/index.js';
 import { EmptyState } from '../../ui/EmptyState.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { TaskGroup } from './ViewTaskRow.jsx';
@@ -13,10 +13,10 @@ import styles from './ViewPages.module.css';
 
 const DEBOUNCE_MS = 200;
 
-/** „Nalezeno 3 úkoly“ / „Zobrazeno 50 z 120 úkolů“. */
+/** „Nalezeno 3 úkoly“ / „Zobrazeno 50 nejlepších z 120 úkolů“ (v jazyce uživatele). */
 export function resultSummary(shown, total) {
-  if (total > shown) return `Zobrazeno ${shown} nejlepších z ${total} úkolů`;
-  return `${plural(total, 'Nalezen', 'Nalezeny', 'Nalezeno')} ${total} ${plural(total, 'úkol', 'úkoly', 'úkolů')}`;
+  if (total > shown) return translate('views.search.capped', { shown, total });
+  return translate('views.search.found', { count: total });
 }
 
 /**
@@ -24,6 +24,7 @@ export function resultSummary(shown, total) {
  * Dotaz je v URL (`/hledat?q=…`), takže tlačítko Zpět z detailu vrátí stejné výsledky.
  */
 export function SearchPage() {
+  const t = useT();
   const inputId = useId();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -54,18 +55,18 @@ export function SearchPage() {
 
   let status = '';
   // Hledání prochází data na serveru (i projekty, které zařízení nemá uložené).
-  if (!online && !tooShort) status = 'Hledání funguje jen online. Po připojení se výsledky načtou.';
+  if (!online && !tooShort) status = t('views.search.offline');
   else if (data) status = resultSummary(data.tasks.length, data.total);
-  else if (query.isError && !tooShort) status = 'Hledání se nepodařilo. Zkuste to znovu.';
+  else if (query.isError && !tooShort) status = t('views.search.failed');
 
   return (
     <>
-      <PageHeader title="Hledat" />
+      <PageHeader title={t('views.search.title')} />
       <main className={styles.body}>
         <div className={styles.narrow}>
           <div className={styles.searchField}>
             <label htmlFor={inputId} className="sr-only">
-              Hledat v úkolech
+              {t('views.search.label')}
             </label>
             <div className={styles.searchWrap}>
               <Icon name="search" className={styles.searchIcon} />
@@ -73,7 +74,7 @@ export function SearchPage() {
                 id={inputId}
                 type="search"
                 className={styles.searchInput}
-                placeholder="Název nebo text poznámky…"
+                placeholder={t('views.search.placeholder')}
                 value={input}
                 autoFocus
                 autoComplete="off"
@@ -83,17 +84,21 @@ export function SearchPage() {
               />
             </div>
             <p className={styles.hint} role="status">
-              {status ||
-                'Hledá se v názvech a poznámkách všech projektů včetně archivu. Na diakritice nezáleží.'}
+              {status || t('views.search.hint')}
             </p>
           </div>
 
           {data && data.tasks.length > 0 ? (
-            <TaskGroup id="results" title="Úkoly" tasks={data.tasks} terms={terms} />
+            <TaskGroup
+              id="results"
+              title={t('views.search.results')}
+              tasks={data.tasks}
+              terms={terms}
+            />
           ) : null}
           {data && data.tasks.length === 0 ? (
-            <EmptyState icon="search" title="Nic nenalezeno">
-              Zkuste jiné nebo kratší slovo, třeba jen začátek („dlaž“ najde i „dlažbu“).
+            <EmptyState icon="search" title={t('views.search.emptyTitle')}>
+              {t('views.search.emptyText')}
             </EmptyState>
           ) : null}
         </div>

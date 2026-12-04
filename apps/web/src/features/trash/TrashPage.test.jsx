@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useLocaleStore } from '../../i18n/index.js';
 import { useUndoStore } from '../undo/store.js';
 import { TrashPage, deletedWhen, expiresIn } from './TrashPage.jsx';
 
@@ -48,7 +49,10 @@ function renderPage() {
 }
 
 beforeEach(() => useUndoStore.setState({ toast: null, lastOpId: null }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  useLocaleStore.setState({ preference: 'cs' });
+});
 
 describe('time texts', () => {
   it('deletedWhen: dnes / včera / date', () => {
@@ -134,5 +138,35 @@ describe('TrashPage', () => {
     await waitFor(() =>
       expect(useUndoStore.getState().toast?.message).toMatch(/Obnovte z koše nejdřív projekt/),
     );
+  });
+});
+
+describe('TrashPage in English', () => {
+  beforeEach(() => useLocaleStore.setState({ preference: 'en' }));
+
+  it('describes items and deletion times in English', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ items }));
+    renderPage();
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Task · Byt › Backlog · 2 subtasks');
+    expect(rows[1]).toHaveTextContent('Section · project is deleted · 2 tasks and 4 subtasks');
+    expect(screen.getByRole('heading', { name: 'Trash' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Restore: Dlažba' })).toBeVisible();
+  });
+
+  it('time texts use English words and plurals', () => {
+    expect(deletedWhen(new Date(2026, 11, 3, 8, 5).toISOString(), now, 'en')).toMatch(
+      /^yesterday 8:05/,
+    );
+    expect(expiresIn(new Date(2026, 11, 7, 12).toISOString(), now)).toBe('gone for good in 3 days');
+    expect(expiresIn(new Date(2026, 11, 4, 20).toISOString(), now)).toBe(
+      'gone for good by tomorrow',
+    );
+  });
+
+  it('shows the English empty state', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ items: [] }));
+    renderPage();
+    expect(await screen.findByText('The trash is empty')).toBeVisible();
   });
 });

@@ -1,5 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
 import { showToast } from '../features/undo/store.js';
+import { t } from '../i18n/index.js';
 
 /**
  * N7: registrace service workeru (jen v produkčním buildu; ve vývoji by Vite
@@ -13,12 +14,12 @@ export function setupPwa() {
   const updateServiceWorker = registerSW({
     onNeedRefresh() {
       showToast({
-        message: 'Je připravená nová verze Onwardu.',
-        action: { label: 'Načíst', run: () => updateServiceWorker(true) },
+        message: t('pwa.updateReady'),
+        action: { label: t('pwa.reload'), run: () => updateServiceWorker(true) },
       });
     },
     onOfflineReady() {
-      showToast({ message: 'Onward teď funguje i bez připojení.' });
+      showToast({ message: t('pwa.offlineReady') });
     },
   });
 }

@@ -30,9 +30,9 @@ export async function exportAll(db, ownerId) {
  * takže ho „Zpět“ celý odstraní (před-obraz = samé `doc: null`).
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
- * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan }} params
+ * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan, names?: any }} params
  */
-export async function importPlan({ client, db }, { ownerId, plan }) {
+export async function importPlan({ client, db }, { ownerId, plan, names }) {
   return client.withSession((session) =>
     session.withTransaction(async () => {
       const now = new Date();
@@ -44,6 +44,7 @@ export async function importPlan({ client, db }, { ownerId, plan }) {
         existingProjects,
         newId: randomUUID,
         now,
+        names,
       });
 
       // Prázdný výchozí stav: všechny dokumenty jsou nové (insertOne, před-obraz null).

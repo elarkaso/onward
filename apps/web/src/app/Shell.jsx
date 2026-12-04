@@ -1,4 +1,5 @@
 import { Outlet, useNavigate } from 'react-router';
+import { useT } from '../i18n/index.js';
 import { NewProjectDialog } from '../features/projects/NewProjectDialog.jsx';
 import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog.jsx';
 import { TransferDialog } from '../features/transfer/TransferDialog.jsx';
@@ -12,6 +13,7 @@ import { useUiStore } from './uiStore.js';
 
 /** Rozvržení aplikace: postranní panel + obsah, toasty a globální dialogy a zkratky. */
 export function Shell() {
+  const t = useT();
   const undo = useUndo();
   const navigate = useNavigate();
   useShortcuts({
@@ -29,7 +31,7 @@ export function Shell() {
   return (
     <div className={styles.shell}>
       <a href="#main" className={styles.skip}>
-        Přeskočit na obsah
+        {t('app.skipToContent')}
       </a>
       <Sidebar />
       <div className={styles.content} id="main" tabIndex={-1}>

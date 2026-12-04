@@ -5,6 +5,7 @@ import { createContext, useContext } from 'react';
  * aniž by se předávaly přes každou úroveň.
  * @typedef {{
  *   projectId: string, readOnly: boolean, projectEmpty: boolean, mobile: boolean, today: string,
+ *   sort: 'manual' | 'due' | 'priority', hideDone: boolean,
  *   selectedId: string | null, tabbableId: string | null,
  *   actions: ReturnType<typeof import('./useTaskActions.js').useTaskActions>,
  *   lingering: Set<string>,

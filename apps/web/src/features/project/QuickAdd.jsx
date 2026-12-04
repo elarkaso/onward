@@ -1,7 +1,8 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
 import { useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
-import { TITLE_REQUIRED, nameError } from '../../errors.js';
+import { nameError } from '../../errors.js';
+import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { AppDialog, DialogButtons } from '../../ui/Dialog.jsx';
 import { TextField } from '../../ui/TextField.jsx';
@@ -9,15 +10,16 @@ import styles from './QuickAdd.module.css';
 
 function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
   const run = useCommand();
+  const t = useT();
   const [title, setTitle] = useState('');
   const [error, setError] = useState(null);
   const [sectionId, setSectionId] = useState(initialSectionId);
 
   function submit(event) {
     event.preventDefault();
-    const problem = nameError(title, { max: 500 });
+    const problem = nameError(title, { max: 500, escHint: true });
     if (problem) {
-      setError(title.trim() ? problem : TITLE_REQUIRED);
+      setError(problem);
       return;
     }
     run('task.create', { id: crypto.randomUUID(), sectionId, parentId: null, title: title.trim() });
@@ -29,7 +31,7 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
   return (
     <form onSubmit={submit} noValidate className={styles.form}>
       <TextField
-        label="Název úkolu"
+        label={t('project.taskTitle')}
         value={title}
         autoFocus
         error={error}
@@ -40,7 +42,7 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
         }}
       />
       <label className={styles.select}>
-        <span>Oddíl</span>
+        <span>{t('project.section')}</span>
         <select value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
           {sections.map((section) => (
             <option key={section._id} value={section._id}>
@@ -50,9 +52,9 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
         </select>
       </label>
       <DialogButtons>
-        <Button onPress={onClose}>Hotovo</Button>
+        <Button onPress={onClose}>{t('project.done')}</Button>
         <Button variant="primary" type="submit">
-          Přidat úkol
+          {t('project.addTask')}
         </Button>
       </DialogButtons>
     </form>
@@ -61,6 +63,7 @@ function QuickAddForm({ sections, initialSectionId, onClose, onSection }) {
 
 /** Mobilní „Přidat úkol“ (FAB): sheet s názvem a volbou oddílu, Enter přidá a nechá sheet otevřený. */
 export function QuickAdd({ open, onClose, sections, defaultSectionId, onSection }) {
+  const t = useT();
   const fallback = sections.some((s) => s._id === defaultSectionId)
     ? defaultSectionId
     : sections[0]?._id;
@@ -68,7 +71,7 @@ export function QuickAdd({ open, onClose, sections, defaultSectionId, onSection 
     <AppDialog
       isOpen={open}
       onOpenChange={(next) => !next && onClose()}
-      title="Přidat úkol"
+      title={t('project.addTask')}
       icon="plus"
       sheet
     >

@@ -13,6 +13,17 @@
         var pref = (saved.state && saved.state.preference) || 'system';
         var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'onward-red-dark' : 'onward-red-light';
+        // N8: jazyk dokumentu podle volby; stejná logika jako resolveLocale() v src/i18n/index.js.
+        var locale = JSON.parse(localStorage.getItem('onward.locale') || '{}');
+        var lang = (locale.state && locale.state.preference) || 'system';
+        if (lang !== 'cs' && lang !== 'en') {
+          lang = Array.prototype.some.call(navigator.languages || [], function (l) {
+            return l.toLowerCase().indexOf('cs') === 0;
+          })
+            ? 'cs'
+            : 'en';
+        }
+        document.documentElement.lang = lang;
       } catch (e) {}
     </script>
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />

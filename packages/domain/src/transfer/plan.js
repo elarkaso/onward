@@ -1,5 +1,5 @@
 import { generateNKeysBetween } from 'fractional-indexing';
-import { DEFAULT_SECTION_NAME } from '../commands/projects.js';
+import { DEFAULT_NAMES } from '../commands/projects.js';
 import { DomainError } from '../errors.js';
 import { compareRank } from '../rank.js';
 import { LIMITS } from '../schemas.js';
@@ -94,10 +94,11 @@ const ranks = (n, after = null) => (n === 0 ? [] : generateNKeysBetween(after, n
  * dokončí i své otevřené potomky (I4, stejně jako `completeTask`).
  *
  * @param {ImportPlan} plan
- * @param {{ existingProjects: Iterable<{rank: string, _id: string}>, newId: () => string, now: Date }} ctx
+ * @param {{ existingProjects: Iterable<{rank: string, _id: string}>, newId: () => string, now: Date,
+ *   names?: typeof DEFAULT_NAMES.cs }} ctx `names` = výchozí názvy v jazyce uživatele
  * @returns {{ changes: import('../state.js').Changes, projectIds: string[], warnings: ImportWarning[] }}
  */
-export function materializePlan(plan, { existingProjects, newId, now }) {
+export function materializePlan(plan, { existingProjects, newId, now, names = DEFAULT_NAMES.cs }) {
   assertWithinLimits(plan);
   const iso = now.toISOString();
   const warnings = [];
@@ -123,7 +124,7 @@ export function materializePlan(plan, { existingProjects, newId, now }) {
 
     const planSections = planProject.sections.length
       ? planProject.sections
-      : [{ name: DEFAULT_SECTION_NAME, collapsed: false, tasks: [] }];
+      : [{ name: names.section, collapsed: false, tasks: [] }];
     const sectionRanks = ranks(planSections.length);
 
     planSections.forEach((planSection, s) => {

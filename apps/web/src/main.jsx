@@ -9,12 +9,14 @@ import { setupPwa } from './app/pwa.js';
 import { queryClient } from './app/queryClient.js';
 import { router } from './app/router.jsx';
 import { useThemeSync } from './features/theme/theme.js';
+import { useLocaleSync } from './i18n/index.js';
 import './styles/tokens.css';
 import './styles/global.css';
 
-/** Téma platí pro všechny obrazovky včetně přihlášení. */
+/** Téma a jazyk (`<html lang>`) platí pro všechny obrazovky včetně přihlášení. */
 function ThemeSync() {
   useThemeSync();
+  useLocaleSync();
   return null;
 }
 

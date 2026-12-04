@@ -1,4 +1,4 @@
-import { DEFAULT_SECTION_NAME } from '../commands/projects.js';
+import { DEFAULT_NAMES } from '../commands/projects.js';
 import { LIMITS } from '../schemas.js';
 import { childrenOf, sectionsOf, topLevelOf } from '../tree.js';
 import { parseCsv, toCsv } from './csv.js';
@@ -137,9 +137,10 @@ export function parseDue(value) {
  * INDENT (1 = nejvyšší úroveň). Řádek `TYPE=note` se připojí k poznámce předchozího úkolu.
  *
  * @param {string} text
- * @param {{ projectName: string }} options
+ * @param {{ projectName: string, names?: typeof DEFAULT_NAMES.cs }} options
+ *   `names` = výchozí názvy v jazyce uživatele (oddíl pro úkoly bez oddílu)
  */
-export function planFromCsv(text, { projectName }) {
+export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
   const rows = parseCsv(text);
   if (rows.length < 2) throw importError('EMPTY');
   const columns = mapColumns(rows[0]);
@@ -196,7 +197,7 @@ export function planFromCsv(text, { projectName }) {
 
     const sectionName = cleanLine(cell('section'), LIMITS.name, (c) => warn(c));
     if (sectionName) openSection(sectionName);
-    else if (!current) openSection(DEFAULT_SECTION_NAME);
+    else if (!current) openSection(names.section);
 
     let priority = parsePriority(cell('priority'));
     if (priority === null) {
@@ -228,6 +229,6 @@ export function planFromCsv(text, { projectName }) {
   });
 
   if (sections.length === 0) throw importError('EMPTY');
-  const name = cleanLine(projectName, LIMITS.name, () => {}) ?? 'Import';
+  const name = cleanLine(projectName, LIMITS.name, () => {}) ?? names.importedProject;
   return { plan: { projects: [{ name, status: 'active', sections }] }, warnings };
 }

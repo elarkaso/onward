@@ -4,6 +4,9 @@ import { useMemo } from 'react';
 import { keys } from '../../api/keys.js';
 import { useCommand } from '../../api/useCommand.js';
 import { completedMessage } from '../../format.js';
+import { t } from '../../i18n/index.js';
+import { showToast } from '../undo/store.js';
+import { useViewPrefsStore } from './viewPrefs.js';
 import { useViewStore } from './viewStore.js';
 
 /**
@@ -17,18 +20,23 @@ export function useTaskActions(projectId) {
 
   return useMemo(() => {
     const state = () => queryClient.getQueryData(keys.project(projectId));
+    // N9: zanoření a Alt+↑/↓ pracují s ručním pořadím, které při řazení podle termínu
+    // nebo priority není vidět. Výsledek by působil náhodně, proto jsou vypnuté.
+    const manualOrder = () =>
+      (useViewPrefsStore.getState().byProject[projectId]?.sort ?? 'manual') === 'manual';
+    const explainManualOnly = () => showToast({ message: t('projectView.manualOnly') });
 
     const actions = {
       state,
 
       complete(task) {
         if (task.done)
-          return run('task.reopen', { id: task._id }, { message: 'Úkol znovu otevřen' });
+          return run('task.reopen', { id: task._id }, { message: t('toast.reopened') });
         return run('task.complete', { id: task._id }, { message: completedMessage });
       },
 
       remove(task) {
-        return run('task.delete', { id: task._id }, { message: 'Úkol smazán' });
+        return run('task.delete', { id: task._id }, { message: t('project.toast.taskDeleted') });
       },
 
       update(id, fields) {
@@ -37,6 +45,10 @@ export function useTaskActions(projectId) {
 
       /** Zanořit pod předchozí sourozence; rodič se rozbalí, aby řádek zůstal vidět. */
       indent(taskId) {
+        if (!manualOrder()) {
+          explainManualOnly();
+          return false;
+        }
         const current = state();
         const target = current && indentTarget(current, taskId);
         if (!target) return false;
@@ -55,6 +67,10 @@ export function useTaskActions(projectId) {
 
       /** Alt+↑/↓. */
       step(taskId, direction) {
+        if (!manualOrder()) {
+          explainManualOnly();
+          return false;
+        }
         const current = state();
         const target = current && stepTarget(current, taskId, direction);
         if (!target) return false;
@@ -64,7 +80,7 @@ export function useTaskActions(projectId) {
 
       canIndent(taskId) {
         const current = state();
-        return Boolean(current && indentTarget(current, taskId));
+        return manualOrder() && Boolean(current && indentTarget(current, taskId));
       },
 
       canOutdent(taskId) {

@@ -18,6 +18,17 @@ describe('projects and sections over HTTP', () => {
     expect(project.project.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it('names the default section in the language the client sends (N8)', async () => {
+    const client = await ctx.signUp();
+    const res = await client.post('/api/projects', {
+      id: uuid(),
+      sectionId: uuid(),
+      name: 'Trip',
+      sectionName: 'Tasks',
+    });
+    expect(res.data.changes.sections.upsert[0]).toMatchObject({ name: 'Tasks' });
+  });
+
   it('is idempotent: repeating a create with the same id returns the existing document without an operation', async () => {
     const client = await ctx.signUp();
     const { sectionId } = await client.createProject();

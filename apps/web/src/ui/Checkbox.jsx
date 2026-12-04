@@ -1,3 +1,4 @@
+import { useT } from '../i18n/index.js';
 import styles from './Checkbox.module.css';
 import { cx } from './cx.js';
 
@@ -6,12 +7,13 @@ import { cx } from './cx.js';
  * @param {{ checked: boolean, title: string, onChange: (next: boolean) => void, disabled?: boolean, tabIndex?: number }} props
  */
 export function Checkbox({ checked, title, onChange, disabled = false, tabIndex, className }) {
+  const t = useT();
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={`${checked ? 'Znovu otevřít' : 'Dokončit'}: ${title}`}
+      aria-label={t(checked ? 'ui.checkbox.reopen' : 'ui.checkbox.complete', { title })}
       aria-disabled={disabled || undefined}
       disabled={disabled}
       tabIndex={tabIndex}

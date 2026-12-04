@@ -7,7 +7,7 @@ export const HTTP = {
   'project.create': (i) => [
     'POST',
     '/api/projects',
-    { id: i.id, sectionId: i.sectionId, name: i.name },
+    { id: i.id, sectionId: i.sectionId, name: i.name, sectionName: i.sectionName },
   ],
   'project.rename': (i) => ['PATCH', `/api/projects/${i.id}`, { name: i.name }],
   'project.move': (i) => ['POST', `/api/projects/${i.id}/move`, afterBody(i)],

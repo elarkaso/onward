@@ -1,7 +1,8 @@
 import { childrenOf, depthOf, topLevelOf } from '@onward/domain';
 import { useId } from 'react';
 import { useCommand } from '../../api/useCommand.js';
-import { otevrenychUkolu } from '../../format.js';
+import { count } from '../../format.js';
+import { useT } from '../../i18n/index.js';
 import { Button, IconButton } from '../../ui/Button.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
 import { Icon } from '../../ui/Icon.jsx';
@@ -18,12 +19,14 @@ import { useViewStore } from './viewStore.js';
  * Karta oddílu: hlavička (sbalení, název `<h2>`, počet otevřených, +, ⋯), strom úkolů,
  * řádek přidání a skupina „Dokončené (n)“.
  *
- * @param {{ section: any, rows: { open: any[], done: any[], doneCount: number }, openCount: number,
+ * @param {{ section: any, rows: { open: any[], done: any[], doneCount: number,
+ *   hiddenDoneCount: number }, openCount: number,
  *   index: number, total: number }} props
  */
 export function SectionCard({ section, rows, openCount, index, total }) {
   const ctx = useProjectContext();
   const run = useCommand();
+  const t = useT();
   const headingId = useId();
   const dnd = useSectionDnd(section._id, ctx.readOnly);
   const adding = useViewStore((s) => (s.adding?.sectionId === section._id ? s.adding : null));
@@ -69,8 +72,9 @@ export function SectionCard({ section, rows, openCount, index, total }) {
     setAddParent(current.tasks.get(parentId)?.parentId ?? null);
   }
 
+  // N9: při řazení podle termínu / priority „předchozí sourozenec“ není ten nad řádkem.
   const canIndentNew = (() => {
-    if (!adding) return false;
+    if (!adding || ctx.sort !== 'manual') return false;
     const current = ctx.actions.state();
     if (!current) return false;
     const siblings = adding.parentId
@@ -84,32 +88,32 @@ export function SectionCard({ section, rows, openCount, index, total }) {
     : [
         {
           id: 'rename',
-          label: 'Přejmenovat',
+          label: t('project.menu.rename'),
           icon: 'edit',
           onAction: () => ctx.sectionActions.rename(section),
         },
         {
           id: 'up',
-          label: 'Posunout nahoru',
+          label: t('project.menu.moveUp'),
           icon: 'up',
           disabled: index === 0,
           onAction: () => ctx.sectionActions.move(section, 'up'),
         },
         {
           id: 'down',
-          label: 'Posunout dolů',
+          label: t('project.menu.moveDown'),
           icon: 'down',
           disabled: index === total - 1,
           onAction: () => ctx.sectionActions.move(section, 'down'),
         },
         {
           id: 'delete',
-          label: 'Smazat oddíl',
+          label: t('project.menu.deleteSection'),
           icon: 'trash',
           danger: true,
           separatorBefore: true,
           disabled: total <= 1,
-          description: total <= 1 ? 'Projekt musí mít aspoň jeden oddíl.' : undefined,
+          description: total <= 1 ? t('project.menu.lastSection') : undefined,
           onAction: () => ctx.sectionActions.remove(section),
         },
       ];
@@ -136,7 +140,9 @@ export function SectionCard({ section, rows, openCount, index, total }) {
           </span>
         ) : null}
         <IconButton
-          label={`${collapsed ? 'Rozbalit' : 'Sbalit'} oddíl ${section.name}`}
+          label={t(collapsed ? 'project.section.expand' : 'project.section.collapse', {
+            name: section.name,
+          })}
           icon={collapsed ? 'chev-r' : 'chev-d'}
           size="sm"
           aria-expanded={!collapsed}
@@ -145,19 +151,23 @@ export function SectionCard({ section, rows, openCount, index, total }) {
         <h2 id={headingId} className={styles.name}>
           {section.name}
         </h2>
-        <span className={styles.count} aria-label={otevrenychUkolu(openCount)}>
+        <span className={styles.count} aria-label={count('openTasks', openCount)}>
           {openCount}
         </span>
         <span className={styles.spacer} />
         {!readOnly ? (
           <>
             <IconButton
-              label={`Nový úkol v oddílu ${section.name}`}
+              label={t('project.section.newTask', { name: section.name })}
               icon="plus"
               size="sm"
               onPress={beginAdding}
             />
-            <ActionMenu label={`Akce oddílu ${section.name}`} items={menuItems} size="sm" />
+            <ActionMenu
+              label={t('project.section.actions', { name: section.name })}
+              items={menuItems}
+              size="sm"
+            />
           </>
         ) : null}
       </div>
@@ -178,18 +188,20 @@ export function SectionCard({ section, rows, openCount, index, total }) {
           ) : null}
 
           {treeEmpty ? (
-            <EmptyState compact title="Oddíl je zatím prázdný">
-              {readOnly ? null : 'Přidejte úkol nebo sem přetáhněte jiný.'}
+            <EmptyState compact title={t('project.section.empty')}>
+              {readOnly ? null : t('project.section.emptyHint')}
             </EmptyState>
           ) : allDone ? (
-            <EmptyState compact title="Všechny úkoly v oddílu jsou hotové." />
+            <EmptyState compact title={t('project.section.allDone')} />
           ) : null}
 
           {!readOnly ? (
             <AddRow
-              label="Přidat úkol"
-              ariaLabel={`Název nového úkolu v oddílu ${section.name}`}
-              context={addParent ? `Pod-úkol v: ${addParent.title}` : undefined}
+              label={t('project.addTask')}
+              ariaLabel={t('project.section.newTaskName', { name: section.name })}
+              context={
+                addParent ? t('project.section.subtaskOf', { title: addParent.title }) : undefined
+              }
               open={Boolean(adding)}
               depth={addDepth}
               onOpen={beginAdding}
@@ -201,7 +213,12 @@ export function SectionCard({ section, rows, openCount, index, total }) {
             />
           ) : null}
 
-          {rows.doneCount > 0 ? (
+          {rows.hiddenDoneCount > 0 ? (
+            <p className={styles.hiddenDone}>
+              {t('projectView.hiddenDone', { count: rows.hiddenDoneCount })}
+            </p>
+          ) : null}
+          {rows.doneCount > 0 && !ctx.hideDone ? (
             <>
               <button
                 type="button"
@@ -210,12 +227,12 @@ export function SectionCard({ section, rows, openCount, index, total }) {
                 onClick={() => setDoneOpen(section._id)}
               >
                 <Icon name={doneOpen ? 'chev-d' : 'chev-r'} />
-                Dokončené ({rows.doneCount})
+                {t('project.section.doneToggle', { count: rows.doneCount })}
               </button>
               {doneOpen ? (
                 <div
                   role="tree"
-                  aria-label={`Dokončené úkoly v oddílu ${section.name}`}
+                  aria-label={t('project.section.doneTasks', { name: section.name })}
                   className={styles.tree}
                 >
                   {rows.done.map((row) => (

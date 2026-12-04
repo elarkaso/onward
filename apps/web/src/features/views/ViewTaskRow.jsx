@@ -6,6 +6,7 @@ import { projectQueryOptions } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
 import { errorMessage } from '../../errors.js';
 import { completedMessage } from '../../format.js';
+import { t as translate, useT } from '../../i18n/index.js';
 import { Checkbox } from '../../ui/Checkbox.jsx';
 import { cx } from '../../ui/cx.js';
 import { TaskMeta } from '../project/TaskRow.jsx';
@@ -36,7 +37,7 @@ function useToggleDone() {
       return false;
     }
     const result = task.done
-      ? await run('task.reopen', { id: task._id }, { message: 'Úkol znovu otevřen' })
+      ? await run('task.reopen', { id: task._id }, { message: translate('toast.reopened') })
       : await run('task.complete', { id: task._id }, { message: completedMessage });
     return result.ok;
   };
@@ -50,6 +51,7 @@ function useToggleDone() {
  * @param {{ task: any, today?: string, terms?: string[] }} props
  */
 export function ViewTaskRow({ task, today = localDateString(), terms }) {
+  const t = useT();
   const toggle = useToggleDone();
   // Okamžitá odezva: řádek se přeškrtne hned, pohled se po uložení načte znovu.
   const [doneOverride, setDoneOverride] = useState(null);
@@ -77,13 +79,13 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
           today={today}
         />
         <p className={styles.path}>
-          <span className="sr-only">Umístění: </span>
+          <span className="sr-only">{t('views.row.location')} </span>
           {path.join(' › ')}
-          {archived ? <span className={styles.archived}> · v archivu</span> : null}
+          {archived ? <span className={styles.archived}> · {t('views.row.archived')}</span> : null}
         </p>
         {task.noteSnippet ? (
           <p className={styles.snippet}>
-            <span className="sr-only">Z poznámky: </span>
+            <span className="sr-only">{t('views.row.fromNote')} </span>
             <Highlighted text={task.noteSnippet} terms={terms} />
           </p>
         ) : null}

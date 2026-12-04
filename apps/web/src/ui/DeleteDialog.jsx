@@ -1,6 +1,7 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
 import { TRASH_RETENTION_DAYS } from '@onward/domain';
-import { describeDeletion } from '../format.js';
+import { count, describeDeletion } from '../format.js';
+import { useT } from '../i18n/index.js';
 import { Button } from './Button.jsx';
 import { AppDialog, DialogButtons } from './Dialog.jsx';
 
@@ -13,29 +14,26 @@ import { AppDialog, DialogButtons } from './Dialog.jsx';
  *   onConfirm: () => void, onArchive?: () => void }} props
  */
 export function DeleteDialog({ isOpen, onClose, kind, name, counts, onConfirm, onArchive }) {
+  const t = useT();
   const isProject = kind === 'project';
   return (
     <AppDialog
       isOpen={isOpen}
       onOpenChange={(next) => !next && onClose()}
-      title={`Smazat ${isProject ? 'projekt' : 'oddíl'} „${name}“?`}
+      title={t(isProject ? 'ui.delete.titleProject' : 'ui.delete.titleSection', { name })}
       icon="alert"
       iconTone="danger"
       alert
     >
       <p>
-        {isProject ? 'Smažou se ' : 'Smažou se i '}
-        <b>{describeDeletion(counts, kind)}</b>. Smazané položky najdete {TRASH_RETENTION_DAYS} dní
-        v koši.{' '}
-        {isProject
-          ? onArchive
-            ? 'Pokud projekt jen chcete schovat, archivujte ho.'
-            : ''
-          : 'Pokud je chcete jen schovat, archivujte celý projekt.'}
+        {t(isProject ? 'ui.delete.leadProject' : 'ui.delete.leadSection')}{' '}
+        <b>{describeDeletion(counts, kind)}</b>.{' '}
+        {t('ui.delete.trash', { days: count('days', TRASH_RETENTION_DAYS) })}{' '}
+        {isProject ? (onArchive ? t('ui.delete.hintProject') : '') : t('ui.delete.hintSection')}
       </p>
       <DialogButtons>
         <Button variant="secondary" onPress={onClose} autoFocus>
-          Zrušit
+          {t('ui.cancel')}
         </Button>
         {isProject && onArchive ? (
           <Button
@@ -46,7 +44,7 @@ export function DeleteDialog({ isOpen, onClose, kind, name, counts, onConfirm, o
               onArchive();
             }}
           >
-            Archivovat
+            {t('ui.archive')}
           </Button>
         ) : null}
         <Button
@@ -57,7 +55,7 @@ export function DeleteDialog({ isOpen, onClose, kind, name, counts, onConfirm, o
             onConfirm();
           }}
         >
-          {isProject ? 'Smazat projekt' : 'Smazat oddíl'}
+          {t(isProject ? 'ui.delete.project' : 'ui.delete.section')}
         </Button>
       </DialogButtons>
     </AppDialog>

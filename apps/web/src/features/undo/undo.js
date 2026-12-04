@@ -5,6 +5,7 @@ import { patchListStats, projectStateOf, pruneToProject } from '../../api/cache.
 import { api } from '../../api/client.js';
 import { invalidateDerived, keys } from '../../api/keys.js';
 import { errorMessage } from '../../errors.js';
+import { t } from '../../i18n/index.js';
 import { showToast, useUndoStore } from './store.js';
 
 /** Počká, až doběhnou všechny rozdělané mutace (Zpět se nesmí předběhnout se zápisem). */
@@ -33,13 +34,13 @@ export function whenMutationsIdle(queryClient, timeoutMs = 10_000) {
  */
 export async function undoOperation(queryClient, opId) {
   if (!opId) {
-    showToast({ message: 'Není co vrátit. Zpět jde jen poslední akce.' });
+    showToast({ message: t('undo.nothing') });
     return false;
   }
   // „Zpět“ potřebuje server (I9: jen poslední operace a jen pokud se data nezměnila).
   if (!onlineManager.isOnline()) {
     showToast({
-      message: 'Zpět funguje jen online. Připojte se a zkuste to znovu.',
+      message: t('undo.offline'),
       tone: 'error',
     });
     return false;
@@ -63,7 +64,7 @@ export async function undoOperation(queryClient, opId) {
     }
     invalidateDerived(queryClient);
     if (useUndoStore.getState().lastOpId === opId) useUndoStore.getState().setLastOpId(null);
-    showToast({ message: 'Akce vrácena' });
+    showToast({ message: t('undo.done') });
     return true;
   } catch (error) {
     showToast({ message: errorMessage(error), tone: 'error' });

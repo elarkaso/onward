@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n/index.js';
 import { Icon } from './Icon.jsx';
 import styles from './Toast.module.css';
 import { cx } from './cx.js';
@@ -12,11 +13,12 @@ const DURATION_MS = 8000;
  *   onAction: () => void, onClose: () => void }} props
  */
 export function ToastRegion({ toast, onAction, onClose }) {
+  const t = useT();
   return (
     <div
       className={styles.region}
       role="status"
-      aria-label="Oznámení"
+      aria-label={t('ui.notifications')}
       aria-live="polite"
       aria-atomic="true"
     >
@@ -28,6 +30,7 @@ export function ToastRegion({ toast, onAction, onClose }) {
 }
 
 function ToastItem({ toast, onAction, onClose }) {
+  const t = useT();
   const [paused, setPaused] = useState(false);
   const remaining = useRef(DURATION_MS);
   const onCloseRef = useRef(onClose);
@@ -60,7 +63,12 @@ function ToastItem({ toast, onAction, onClose }) {
           {toast.actionLabel}
         </button>
       ) : null}
-      <button type="button" className={styles.close} aria-label="Zavřít oznámení" onClick={onClose}>
+      <button
+        type="button"
+        className={styles.close}
+        aria-label={t('ui.closeNotification')}
+        onClick={onClose}
+      >
         <Icon name="x" />
       </button>
     </div>

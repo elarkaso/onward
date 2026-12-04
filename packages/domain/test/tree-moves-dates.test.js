@@ -4,7 +4,8 @@ import {
   createState,
   deleteCounts,
   dropTarget,
-  dueLabel,
+  dueKind,
+  sortTasks,
   indentTarget,
   outdentTarget,
   projectProgress,
@@ -158,22 +159,50 @@ describe('move targets', () => {
   });
 });
 
-describe('dueLabel', () => {
+describe('dueKind', () => {
   const today = '2026-12-04'; // pátek
   it.each([
-    ['2026-12-03', 'overdue', 'Po termínu · 3. 12.'],
-    ['2026-12-04', 'today', 'Dnes'],
-    ['2026-12-05', 'tomorrow', 'Zítra'],
-    ['2026-12-07', 'week', 'Po 7. 12.'],
-    ['2026-12-11', 'later', '11. 12.'],
-    ['2027-01-15', 'later', '15. 1. 2027'],
-    ['2025-12-31', 'overdue', 'Po termínu · 31. 12. 2025'],
-  ])('%s → %s', (due, kind, text) => {
-    expect(dueLabel(due, today)).toEqual({ kind, text });
+    ['2026-12-03', 'overdue'],
+    ['2025-12-31', 'overdue'],
+    ['2026-12-04', 'today'],
+    ['2026-12-05', 'tomorrow'],
+    ['2026-12-10', 'week'],
+    ['2026-12-11', 'later'],
+  ])('%s → %s', (due, kind) => {
+    expect(dueKind(due, today)).toBe(kind);
   });
 
   it('is stable across a DST change (dates are calendar days, not timestamps)', () => {
-    expect(dueLabel('2027-03-29', '2027-03-28').kind).toBe('tomorrow');
+    expect(dueKind('2027-03-29', '2027-03-28')).toBe('tomorrow');
+  });
+});
+
+describe('sortTasks (N9)', () => {
+  const task = (title, rank, priority, due) => ({ _id: title, title, rank, priority, due });
+  const list = [
+    task('A', 'a0', 'none', null),
+    task('B', 'a1', 'high', '2026-12-20'),
+    task('C', 'a2', 'low', '2026-12-05'),
+    task('D', 'a3', 'high', null),
+    task('E', 'a4', 'none', '2026-12-05'),
+  ];
+  const titles = (sort) => sortTasks(list, sort).map((t) => t.title);
+
+  it('manual keeps the rank order and returns the same list', () => {
+    expect(sortTasks(list, 'manual')).toBe(list);
+  });
+
+  it('due: earliest first, without due date last, ties by priority then rank', () => {
+    expect(titles('due')).toEqual(['C', 'E', 'B', 'D', 'A']);
+  });
+
+  it('priority: high first, ties by due date (none last) then rank', () => {
+    expect(titles('priority')).toEqual(['B', 'D', 'C', 'E', 'A']);
+  });
+
+  it('does not mutate the input', () => {
+    sortTasks(list, 'due');
+    expect(list.map((t) => t.title)).toEqual(['A', 'B', 'C', 'D', 'E']);
   });
 });
 

@@ -4,7 +4,8 @@ import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useIsMobile } from '../../app/useMediaQuery.js';
 import { useProjects } from '../../api/queries.js';
-import { aktivnich, otevrenychUkolu, plural, initial, otevrenych } from '../../format.js';
+import { count, initial } from '../../format.js';
+import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
 import { Fab } from '../../ui/Fab.jsx';
@@ -13,15 +14,16 @@ import { ProjectCard } from './ProjectCard.jsx';
 import styles from './ProjectsPage.module.css';
 
 /** Krátký popis pro mobilní seznam: „9 otevřených · 1 po termínu“. */
-function mobileSubtitle(stats) {
-  const parts = [otevrenych(stats.open)];
-  if (stats.overdue > 0) parts.push(`${stats.overdue} po termínu`);
-  else if (stats.dueToday > 0) parts.push(`${stats.dueToday} dnes`);
+function mobileSubtitle(stats, t) {
+  const parts = [count('open', stats.open)];
+  if (stats.overdue > 0) parts.push(t('projects.mobile.overdue', { count: stats.overdue }));
+  else if (stats.dueToday > 0) parts.push(t('projects.mobile.dueToday', { count: stats.dueToday }));
   return parts.join(' · ');
 }
 
 /** S1: všechny aktivní projekty. */
 export function ProjectsPage() {
+  const t = useT();
   const query = useProjects('active');
   const { data: projects, isPending, isError, refetch } = query;
   const openNewProject = useUiStore((s) => s.openNewProject);
@@ -31,27 +33,29 @@ export function ProjectsPage() {
 
   let body;
   if (isPending) {
-    body = <LoadingMessage query={query} label="Načítání projektů…" className={styles.state} />;
+    body = (
+      <LoadingMessage query={query} label={t('projects.page.loading')} className={styles.state} />
+    );
   } else if (isError) {
     body = (
       <div className={styles.state} role="alert">
-        <p>Projekty se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.</p>
-        <Button onPress={() => refetch()}>Zkusit znovu</Button>
+        <p>{t('projects.page.loadFailed')}</p>
+        <Button onPress={() => refetch()}>{t('projects.page.retry')}</Button>
       </div>
     );
   } else if (projects.length === 0) {
     body = (
       <EmptyState
         icon="folder"
-        title="Zatím žádný projekt"
-        hint="nebo stiskněte P"
+        title={t('projects.page.emptyTitle')}
+        hint={t('projects.page.emptyHint')}
         action={
           <Button variant="primary" icon="plus" onPress={openNewProject}>
-            Vytvořit první projekt
+            {t('projects.page.emptyAction')}
           </Button>
         }
       >
-        Projekt sdruží související úkoly. Začněte třeba „Osobní“ nebo „Práce“.
+        {t('projects.page.emptyText')}
       </EmptyState>
     );
   } else if (mobile) {
@@ -65,7 +69,7 @@ export function ProjectsPage() {
               </span>
               <span className={styles.tx}>
                 <b>{project.name}</b>
-                <small>{mobileSubtitle(project.stats)}</small>
+                <small>{mobileSubtitle(project.stats, t)}</small>
               </span>
               <Icon name="chev-r" className={styles.chev} />
             </Link>
@@ -85,7 +89,7 @@ export function ProjectsPage() {
           <button type="button" className={styles.newCard} onClick={openNewProject}>
             <span>
               <Icon name="plus" />
-              Nový projekt
+              {t('projects.new')}
             </span>
           </button>
         </li>
@@ -96,22 +100,25 @@ export function ProjectsPage() {
   return (
     <>
       <PageHeader
-        title="Projekty"
+        title={t('projects.page.title')}
         subtitle={
           projects
-            ? `${aktivnich(projects.length)} ${plural(projects.length, 'projekt', 'projekty', 'projektů')} · ${otevrenychUkolu(openTasks)}`
+            ? t('projects.page.subtitle', {
+                projects: count('activeProjects', projects.length),
+                tasks: count('openTasks', openTasks),
+              })
             : undefined
         }
         actions={
           mobile ? null : (
             <Button variant="primary" icon="plus" onPress={openNewProject}>
-              Nový projekt
+              {t('projects.new')}
             </Button>
           )
         }
       />
       <main className={styles.body}>{body}</main>
-      {projects?.length ? <Fab label="Nový projekt" onPress={openNewProject} /> : null}
+      {projects?.length ? <Fab label={t('projects.new')} onPress={openNewProject} /> : null}
     </>
   );
 }

@@ -33,7 +33,13 @@ export const dueSchema = z.iso.date().nullable();
 const afterIdSchema = idSchema.nullable().optional();
 
 export const inputSchemas = {
-  'project.create': z.object({ id: idSchema, sectionId: idSchema, name: nameSchema }),
+  'project.create': z.object({
+    id: idSchema,
+    sectionId: idSchema,
+    name: nameSchema,
+    // Název výchozího oddílu v jazyce uživatele (N8); bez něj „Úkoly“.
+    sectionName: nameSchema.optional(),
+  }),
   'project.rename': z.object({ id: idSchema, name: nameSchema }),
   'project.move': z.object({ id: idSchema, afterId: afterIdSchema }),
   'project.archive': z.object({ id: idSchema }),

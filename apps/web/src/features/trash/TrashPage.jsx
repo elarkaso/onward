@@ -8,44 +8,48 @@ import { api } from '../../api/client.js';
 import { invalidateDerived, keys } from '../../api/keys.js';
 import { useTrash } from '../../api/queries.js';
 import { errorMessage } from '../../errors.js';
-import { describeDeletion, plural, podukolu } from '../../format.js';
+import { count, describeDeletion } from '../../format.js';
+import { formatDate, formatTime } from '../../i18n/dates.js';
+import { getLocale, t as translate, useLocale, useT } from '../../i18n/index.js';
 import { AppDialog, Button, DialogButtons } from '../../ui/Dialog.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { showToast, useUndoStore } from '../undo/store.js';
 import styles from './TrashPage.module.css';
 
-const KIND_LABEL = { task: 'Úkol', section: 'Oddíl', project: 'Projekt' };
 const KIND_ICON = { task: 'check-c', section: 'list', project: 'folder' };
 
-/** „dnes 10:14“, „včera 18:02“, jinak „2. 12. 2026“. */
-export function deletedWhen(iso, now = new Date()) {
-  const date = new Date(iso);
-  const day = localDateString(date);
-  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
-  if (day === localDateString(now)) return `dnes ${time}`;
-  if (day === localDateString(new Date(now.getTime() - 86_400_000))) return `včera ${time}`;
-  return `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
+/** „dnes 10:14“, „včera 18:02“, jinak „2. 12. 2026“ (v jazyce uživatele). */
+export function deletedWhen(iso, now = new Date(), locale = getLocale()) {
+  const day = localDateString(new Date(iso));
+  if (day === localDateString(now)) {
+    return translate('trash.deletedToday', { time: formatTime(iso, locale) });
+  }
+  if (day === localDateString(new Date(now.getTime() - 86_400_000))) {
+    return translate('trash.deletedYesterday', { time: formatTime(iso, locale) });
+  }
+  return formatDate(iso, locale);
 }
 
-/** „smaže se za 27 dní“ / „smaže se zítra“. */
+/** „trvale se smaže za 27 dní“ / „trvale se smaže do zítřka“ (v jazyce uživatele). */
 export function expiresIn(iso, now = new Date()) {
   const days = Math.max(0, Math.ceil((Date.parse(iso) - now.getTime()) / 86_400_000));
-  if (days <= 1) return 'trvale se smaže do zítřka';
-  return `trvale se smaže za ${days} ${plural(days, 'den', 'dny', 'dní')}`;
+  if (days <= 1) return translate('trash.expiresSoon');
+  return translate('trash.expiresIn', { count: days });
 }
 
 /** Popis položky: „Úkol · Byt › Backlog · 2 pod-úkoly“. */
-function describeItem(item) {
-  const parts = [KIND_LABEL[item.kind]];
+function describeItem(item, t) {
+  const parts = [t(`trash.kind.${item.kind}`)];
   if (item.kind !== 'project') {
     parts.push(
       item.projectName
         ? [item.projectName, item.sectionName].filter(Boolean).join(' › ')
-        : 'projekt je smazaný',
+        : t('trash.projectDeleted'),
     );
   }
-  if (item.kind === 'task' && item.counts.subtasks) parts.push(podukolu(item.counts.subtasks));
+  if (item.kind === 'task' && item.counts.subtasks)
+    parts.push(count('subtasks', item.counts.subtasks));
   if (item.kind !== 'task') parts.push(describeDeletion(item.counts, item.kind));
   return parts.join(' · ');
 }
@@ -55,6 +59,8 @@ function describeItem(item) {
  * Obnovení je běžná operace (jde vrátit „Zpět“), trvalé smazání se potvrzuje.
  */
 export function TrashPage() {
+  const t = useT();
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const query = useTrash();
   const { data, isPending, isError, refetch } = query;
@@ -71,7 +77,7 @@ export function TrashPage() {
       }
       invalidateDerived(queryClient);
       useUndoStore.getState().setLastOpId(result.opId);
-      showToast({ message: `Obnoveno: ${item.title}`, opId: result.opId });
+      showToast({ message: t('trash.toast.restored', { title: item.title }), opId: result.opId });
     } catch (error) {
       showToast({ message: errorMessage(error), tone: 'error' });
       refetch();
@@ -84,7 +90,7 @@ export function TrashPage() {
     try {
       if (target === 'all') await api.delete('/api/trash');
       else await api.delete(`/api/trash/${target.opId}`);
-      showToast({ message: target === 'all' ? 'Koš je prázdný' : 'Trvale smazáno' });
+      showToast({ message: t(target === 'all' ? 'trash.toast.emptied' : 'trash.toast.purged') });
     } catch (error) {
       showToast({ message: errorMessage(error), tone: 'error' });
     }
@@ -94,32 +100,34 @@ export function TrashPage() {
   return (
     <>
       <PageHeader
-        title="Koš"
+        title={t('trash.title')}
         subtitle={
           data
-            ? `${items.length} ${plural(items.length, 'položka', 'položky', 'položek')} · smazané zůstávají ${TRASH_RETENTION_DAYS} dní`
+            ? t('trash.subtitle', {
+                items: count('items', items.length),
+                days: TRASH_RETENTION_DAYS,
+              })
             : undefined
         }
         actions={
           items.length ? (
             <Button variant="danger" icon="trash" onPress={() => setConfirm('all')}>
-              Vysypat koš
+              {t('trash.emptyAll')}
             </Button>
           ) : null
         }
       />
       <main className={styles.body}>
         {isPending ? (
-          <LoadingMessage query={query} label="Načítání koše…" className={styles.state} />
+          <LoadingMessage query={query} label={t('trash.loading')} className={styles.state} />
         ) : isError ? (
           <div className={styles.state} role="alert">
-            <p>Koš se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.</p>
-            <Button onPress={() => refetch()}>Zkusit znovu</Button>
+            <p>{t('trash.loadFailed')}</p>
+            <Button onPress={() => refetch()}>{t('trash.retry')}</Button>
           </div>
         ) : items.length === 0 ? (
-          <EmptyState icon="trash" title="Koš je prázdný">
-            Smazané úkoly, oddíly a projekty tu zůstanou {TRASH_RETENTION_DAYS} dní a půjde je
-            obnovit.
+          <EmptyState icon="trash" title={t('trash.emptyTitle')}>
+            {t('trash.emptyText', { days: TRASH_RETENTION_DAYS })}
           </EmptyState>
         ) : (
           <ul className={styles.list}>
@@ -130,27 +138,30 @@ export function TrashPage() {
                 </span>
                 <div className={styles.info}>
                   <b className={styles.name}>{item.title}</b>
-                  <small>{describeItem(item)}</small>
+                  <small>{describeItem(item, t)}</small>
                   <small className={styles.when}>
-                    Smazáno {deletedWhen(item.deletedAt)} · {expiresIn(item.expiresAt)}
+                    {t('trash.when', {
+                      when: deletedWhen(item.deletedAt, new Date(), locale),
+                      expires: expiresIn(item.expiresAt),
+                    })}
                   </small>
                 </div>
                 <div className={styles.actions}>
                   <Button
                     icon="restore"
-                    aria-label={`Obnovit: ${item.title}`}
+                    aria-label={t('trash.restoreLabel', { title: item.title })}
                     isDisabled={busy === item.opId}
                     onPress={() => restore(item)}
                   >
-                    Obnovit
+                    {t('trash.restore')}
                   </Button>
                   <Button
                     variant="danger"
                     icon="trash"
-                    aria-label={`Smazat trvale: ${item.title}`}
+                    aria-label={t('trash.purgeLabel', { title: item.title })}
                     onPress={() => setConfirm(item)}
                   >
-                    Smazat trvale
+                    {t('trash.purge')}
                   </Button>
                 </div>
               </li>
@@ -162,20 +173,24 @@ export function TrashPage() {
       <AppDialog
         isOpen={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title={confirm === 'all' ? 'Vysypat koš?' : `Smazat trvale „${confirm?.title ?? ''}“?`}
+        title={
+          confirm === 'all'
+            ? t('trash.confirm.titleAll')
+            : t('trash.confirm.titleOne', { title: confirm?.title ?? '' })
+        }
         icon="alert"
         iconTone="danger"
         alert
       >
         <p>
           {confirm === 'all'
-            ? `Trvale se smaže ${items.length} ${plural(items.length, 'položka', 'položky', 'položek')}.`
-            : 'Položka se trvale smaže.'}{' '}
-          Tuto akci už nejde vrátit.
+            ? t('trash.confirm.bodyAll', { count: items.length })
+            : t('trash.confirm.bodyOne')}{' '}
+          {t('trash.confirm.irreversible')}
         </p>
         <DialogButtons>
           <Button variant="secondary" onPress={() => setConfirm(null)} autoFocus>
-            Zrušit
+            {t('trash.confirm.cancel')}
           </Button>
           <Button
             variant="dangerSolid"
@@ -186,7 +201,7 @@ export function TrashPage() {
               purge(target);
             }}
           >
-            {confirm === 'all' ? 'Vysypat koš' : 'Smazat trvale'}
+            {confirm === 'all' ? t('trash.emptyAll') : t('trash.purge')}
           </Button>
         </DialogButtons>
       </AppDialog>

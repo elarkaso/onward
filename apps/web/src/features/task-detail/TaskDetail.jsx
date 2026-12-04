@@ -1,8 +1,10 @@
-import { childProgress, childrenOf, dueLabel, longDate } from '@onward/domain';
+import { childProgress, childrenOf } from '@onward/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
-import { NAME_REQUIRED, nameError } from '../../errors.js';
-import { formatCreated, podukolu } from '../../format.js';
+import { nameError } from '../../errors.js';
+import { count } from '../../format.js';
+import { dueLabel, formatDate, longDate } from '../../i18n/dates.js';
+import { useLocale, useT } from '../../i18n/index.js';
 import { Button, IconButton } from '../../ui/Button.jsx';
 import { Checkbox } from '../../ui/Checkbox.jsx';
 import { Alert } from '../../ui/Dialog.jsx';
@@ -17,20 +19,21 @@ import { useViewStore } from '../project/viewStore.js';
 import styles from './TaskDetail.module.css';
 
 const PRIORITIES = [
-  { value: 'none', label: 'Žádná' },
-  { value: 'low', bangs: '!', label: 'Nízká' },
-  { value: 'medium', bangs: '!!', label: 'Střední' },
-  { value: 'high', bangs: '!!!', label: 'Vysoká' },
+  { value: 'none' },
+  { value: 'low', bangs: '!' },
+  { value: 'medium', bangs: '!!' },
+  { value: 'high', bangs: '!!!' },
 ];
 
 /** Drobečky detailu: Projekt › Oddíl › … › rodič (zkrácené, celá cesta po klepnutí na „…“). */
 function Breadcrumb({ project, section, ancestors, onOpenTask }) {
   const [full, setFull] = useState(false);
+  const t = useT();
   const shortened = ancestors.length > 1 && !full;
   const shown = shortened ? ancestors.slice(-1) : ancestors;
   const path = [project.name, section.name, ...ancestors.map((a) => a.title)].join(' › ');
   return (
-    <nav aria-label="Cesta k úkolu" className={styles.crumb} title={path}>
+    <nav aria-label={t('taskDetail.path')} className={styles.crumb} title={path}>
       <span className={styles.crumbItem}>{project.name}</span>
       <Icon name="chev-r" size="xs" />
       <span className={styles.crumbItem}>{section.name}</span>
@@ -40,7 +43,7 @@ function Breadcrumb({ project, section, ancestors, onOpenTask }) {
           <button
             type="button"
             className={styles.crumbMore}
-            aria-label={`Zobrazit celou cestu: ${path}`}
+            aria-label={t('taskDetail.showPath', { path })}
             onClick={() => setFull(true)}
           >
             …
@@ -66,6 +69,7 @@ function Subtree({ state, task, readOnly, mobile, today, actions, onOpenTask, on
   const [roving, setRoving] = useState(null);
   const [adding, setAdding] = useState(false);
   const run = useCommand();
+  const t = useT();
 
   const rows = useMemo(() => {
     const out = [];
@@ -91,17 +95,21 @@ function Subtree({ state, task, readOnly, mobile, today, actions, onOpenTask, on
   return (
     <div>
       <div className={styles.blockHead}>
-        <h3>Pod-úkoly</h3>
+        <h3>{t('taskDetail.subtasks')}</h3>
         {progress.total > 0 ? (
           <span className={styles.count}>
-            <span className="sr-only">Hotovo </span>
+            <span className="sr-only">{t('taskDetail.subtasksDone')} </span>
             {progress.done}/{progress.total}
           </span>
         ) : null}
       </div>
       <div className={styles.subtree}>
         {rows.length > 0 ? (
-          <div role="tree" aria-label={`Pod-úkoly: ${task.title}`} data-tree-root="detail">
+          <div
+            role="tree"
+            aria-label={t('taskDetail.subtasksOf', { title: task.title })}
+            data-tree-root="detail"
+          >
             {rows.map((row) => (
               <TaskRow
                 key={row.task._id}
@@ -123,8 +131,8 @@ function Subtree({ state, task, readOnly, mobile, today, actions, onOpenTask, on
         ) : null}
         {!readOnly ? (
           <AddRow
-            label="Přidat pod-úkol"
-            ariaLabel={`Název nového pod-úkolu v úkolu ${task.title}`}
+            label={t('taskDetail.addSubtask')}
+            ariaLabel={t('taskDetail.newSubtaskName', { title: task.title })}
             open={adding}
             onOpen={() => setAdding(true)}
             onClose={() => setAdding(false)}
@@ -195,6 +203,8 @@ function DetailBody({
   onDelete,
 }) {
   const projectId = task.projectId;
+  const t = useT();
+  const locale = useLocale();
   const project = state.projects.get(projectId);
   const section = state.sections.get(task.sectionId);
   const ancestors = ancestorChain(state, task._id);
@@ -218,7 +228,7 @@ function DetailBody({
     titleFocused.current = false;
     const problem = nameError(title, { max: 500 });
     if (problem) {
-      setTitleError(title.trim() ? problem : NAME_REQUIRED);
+      setTitleError(problem);
       return;
     }
     setTitleError(null);
@@ -231,7 +241,7 @@ function DetailBody({
     if (note !== task.note) actions.update(task._id, { note });
   }
 
-  const due = task.due ? dueLabel(task.due, today) : null;
+  const due = task.due ? dueLabel(task.due, today, locale) : null;
   const direct = childrenOf(state, task._id);
 
   const menuItems = readOnly
@@ -239,22 +249,27 @@ function DetailBody({
     : [
         {
           id: 'indent',
-          label: 'Zanořit',
+          label: t('project.menu.indent'),
           icon: 'indent',
           disabled: !actions.canIndent(task._id),
           onAction: () => actions.indent(task._id),
         },
         {
           id: 'outdent',
-          label: 'Vynořit',
+          label: t('project.menu.outdent'),
           icon: 'outdent',
           disabled: !actions.canOutdent(task._id),
           onAction: () => actions.outdent(task._id),
         },
-        { id: 'move', label: 'Přesunout do…', icon: 'move', onAction: () => onMove(task) },
+        {
+          id: 'move',
+          label: t('project.menu.move'),
+          icon: 'move',
+          onAction: () => onMove(task),
+        },
         {
           id: 'delete',
-          label: 'Smazat',
+          label: t('project.menu.delete'),
           icon: 'trash',
           danger: true,
           separatorBefore: true,
@@ -263,12 +278,17 @@ function DetailBody({
       ];
 
   return (
-    <aside className={styles.panel} aria-label="Detail úkolu" ref={panelRef} data-detail-panel>
+    <aside
+      className={styles.panel}
+      aria-label={t('taskDetail.label')}
+      ref={panelRef}
+      data-detail-panel
+    >
       <div className={styles.head}>
         {mobile ? (
           <button type="button" className={styles.back} onClick={onClose}>
             <Icon name="chev-l" size="lg" />
-            {section?.name ?? 'Zpět'}
+            {section?.name ?? t('taskDetail.back')}
           </button>
         ) : (
           <Breadcrumb
@@ -279,11 +299,16 @@ function DetailBody({
           />
         )}
         {!mobile && !readOnly ? (
-          <IconButton label="Přesunout do…" shortcut="M" icon="move" onPress={() => onMove(task)} />
+          <IconButton
+            label={t('project.menu.move')}
+            shortcut="M"
+            icon="move"
+            onPress={() => onMove(task)}
+          />
         ) : null}
-        {!readOnly ? <ActionMenu label="Další akce" items={menuItems} /> : null}
+        {!readOnly ? <ActionMenu label={t('project.moreActions')} items={menuItems} /> : null}
         {!mobile ? (
-          <IconButton label="Zavřít detail" shortcut="Esc" icon="x" onPress={onClose} />
+          <IconButton label={t('taskDetail.close')} shortcut="Esc" icon="x" onPress={onClose} />
         ) : null}
       </div>
 
@@ -306,7 +331,7 @@ function DetailBody({
           <div className={styles.titleField}>
             <input
               className={cx(styles.titleInput, task.done && styles.titleDone)}
-              aria-label="Název úkolu"
+              aria-label={t('taskDetail.title')}
               aria-invalid={titleError ? true : undefined}
               value={title}
               maxLength={500}
@@ -338,7 +363,7 @@ function DetailBody({
         </div>
 
         <div className={styles.fields}>
-          <span id="detail-priority">Priorita</span>
+          <span id="detail-priority">{t('taskDetail.priority')}</span>
           <div className={styles.seg} role="group" aria-labelledby="detail-priority">
             {PRIORITIES.map((p) => (
               <button
@@ -351,11 +376,11 @@ function DetailBody({
                 }
               >
                 {p.bangs ? <span className={styles.bang}>{p.bangs}</span> : null}
-                {p.label}
+                {t(`priority.${p.value}`)}
               </button>
             ))}
           </div>
-          <label htmlFor="detail-due">Termín</label>
+          <label htmlFor="detail-due">{t('taskDetail.due')}</label>
           <div className={styles.dueRow}>
             <span className={styles.dateInput}>
               <Icon name="cal" />
@@ -371,13 +396,13 @@ function DetailBody({
               <>
                 <span className={styles.dueText}>
                   {['overdue', 'today', 'tomorrow'].includes(due.kind)
-                    ? `${due.kind === 'overdue' ? 'Po termínu' : due.text} · `
+                    ? `${due.kind === 'overdue' ? t('taskDetail.overdue') : due.text} · `
                     : ''}
-                  {longDate(task.due)}
+                  {longDate(task.due, locale)}
                 </span>
                 {!readOnly ? (
                   <IconButton
-                    label="Odstranit termín"
+                    label={t('taskDetail.removeDue')}
                     icon="x"
                     size="sm"
                     onPress={() => actions.update(task._id, { due: null })}
@@ -391,7 +416,7 @@ function DetailBody({
         <div>
           <div className={styles.blockHead}>
             <h3>
-              <label htmlFor="detail-note">Poznámka</label>
+              <label htmlFor="detail-note">{t('taskDetail.note')}</label>
             </h3>
           </div>
           <textarea
@@ -401,7 +426,7 @@ function DetailBody({
             maxLength={20000}
             value={note}
             readOnly={readOnly}
-            placeholder={readOnly ? '' : 'Přidejte poznámku…'}
+            placeholder={readOnly ? '' : t('taskDetail.notePlaceholder')}
             onFocus={() => {
               noteFocused.current = true;
             }}
@@ -423,8 +448,10 @@ function DetailBody({
       </div>
 
       <div className={styles.footer}>
-        <span>Vytvořeno {formatCreated(task.createdAt)}</span>
-        {direct.length > 0 ? <span className="sr-only">{podukolu(direct.length)}</span> : null}
+        <span>{t('taskDetail.created', { date: formatDate(task.createdAt, locale) })}</span>
+        {direct.length > 0 ? (
+          <span className="sr-only">{count('subtasks', direct.length)}</span>
+        ) : null}
         {!readOnly ? (
           <Button
             variant="ghost"
@@ -432,7 +459,7 @@ function DetailBody({
             className={styles.delete}
             onPress={() => onDelete(task)}
           >
-            Smazat
+            {t('project.menu.delete')}
           </Button>
         ) : null}
       </div>
@@ -441,11 +468,11 @@ function DetailBody({
         <div className={styles.bottomBar}>
           <button type="button" onClick={() => onMove(task)}>
             <Icon name="move" size="lg" />
-            Přesunout do…
+            {t('project.menu.move')}
           </button>
           <button type="button" className={styles.danger} onClick={() => onDelete(task)}>
             <Icon name="trash" size="lg" />
-            Smazat
+            {t('project.menu.delete')}
           </button>
         </div>
       ) : null}

@@ -1,11 +1,13 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
 import { useState } from 'react';
 import { nameError } from '../errors.js';
+import { useT } from '../i18n/index.js';
 import { Button } from './Button.jsx';
 import { AppDialog, DialogButtons } from './Dialog.jsx';
 import { TextField } from './TextField.jsx';
 
 function NameForm({ label, initial, submitLabel, onSubmit, onClose }) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState(null);
 
@@ -36,7 +38,7 @@ function NameForm({ label, initial, submitLabel, onSubmit, onClose }) {
       />
       <DialogButtons>
         <Button variant="secondary" onPress={onClose}>
-          Zrušit
+          {t('ui.cancel')}
         </Button>
         <Button variant="primary" type="submit">
           {submitLabel}

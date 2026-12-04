@@ -20,6 +20,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { descendantIds, dropTarget, siblingsOf } from '@onward/domain';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
+import { useT } from '../../i18n/index.js';
 import { TaskRow } from './TaskRow.jsx';
 import styles from './dnd.module.css';
 
@@ -106,6 +107,7 @@ export function moveFromDrop(state, taskId, over, side) {
  */
 export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
   const run = useCommand();
+  const t = useT();
   const [drag, setDrag] = useState(IDLE);
   const [overlayTask, setOverlayTask] = useState(null);
 
@@ -166,6 +168,23 @@ export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
     if (target) run('task.move', target);
   };
 
+  // Hlášení pro čtečky obrazovky: název úkolu / oddílu místo výchozích anglických hlášek dnd-kit.
+  const nameOf = (item) => {
+    const data = item?.data.current;
+    if (data?.type === 'task') return state.tasks.get(data.taskId)?.title;
+    if (data?.type === 'section' || data?.type === 'zone') {
+      return state.sections.get(data.sectionId)?.name;
+    }
+    return undefined;
+  };
+  const announcements = {
+    onDragStart: ({ active }) => t('project.dnd.start', { name: nameOf(active) }),
+    onDragOver: ({ active, over }) =>
+      over ? t('project.dnd.over', { name: nameOf(active), over: nameOf(over) }) : undefined,
+    onDragEnd: ({ active }) => t('project.dnd.end', { name: nameOf(active) }),
+    onDragCancel: ({ active }) => t('project.dnd.cancel', { name: nameOf(active) }),
+  };
+
   return (
     <DndContext
       sensors={sensors}
@@ -175,9 +194,8 @@ export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
       onDragEnd={onDragEnd}
       onDragCancel={reset}
       accessibility={{
-        screenReaderInstructions: {
-          draggable: 'Úkol přesunete tažením nebo klávesou Alt a šipkami.',
-        },
+        screenReaderInstructions: { draggable: t('project.dnd.instructions') },
+        announcements,
       }}
     >
       <DragStateContext.Provider value={drag}>
@@ -200,9 +218,11 @@ export function ProjectDnd({ state, sectionIds, onLongPress, children }) {
 }
 
 /** Props pro `TaskRow`: tažení + cíl pro upuštění. */
-export function useRowDnd(task, depth, readOnly) {
+/** @param {boolean} locked jen pro čtení nebo řazení podle termínu / priority (N9) */
+export function useRowDnd(task, depth, locked) {
   const drag = useContext(DragStateContext);
-  const draggable = !readOnly && !(task.done && depth === 0);
+  const t = useT();
+  const draggable = !locked && !(task.done && depth === 0);
   const {
     attributes,
     listeners,
@@ -213,6 +233,7 @@ export function useRowDnd(task, depth, readOnly) {
     id: taskDndId(task._id),
     data: { type: 'task', taskId: task._id },
     disabled: !draggable,
+    attributes: { roleDescription: t('project.dnd.roleDescription') },
   });
   const { setNodeRef: setDropRef } = useDroppable({
     id: taskDndId(task._id),
@@ -238,6 +259,7 @@ export function useRowDnd(task, depth, readOnly) {
       },
       isDragging,
       indicator,
+      draggable,
     };
   }, [attributes, listeners, setRowRef, setActivatorNodeRef, isDragging, indicator, draggable]);
 }
@@ -245,10 +267,12 @@ export function useRowDnd(task, depth, readOnly) {
 /** Oddíl: řazení hlaviček + cíl pro upuštění úkolu (= konec oddílu). */
 export function useSectionDnd(sectionId, readOnly) {
   const drag = useContext(DragStateContext);
+  const t = useT();
   const sortable = useSortable({
     id: sectionSortId(sectionId),
     data: { type: 'section', sectionId },
     disabled: readOnly,
+    attributes: { roleDescription: t('project.dnd.roleDescription') },
   });
   const { setNodeRef: setZoneRef } = useDroppable({
     id: zoneDndId(sectionId),

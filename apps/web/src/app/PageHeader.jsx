@@ -1,15 +1,17 @@
 import { Link } from 'react-router';
+import { useT } from '../i18n/index.js';
 import { Icon } from '../ui/Icon.jsx';
 import styles from './PageHeader.module.css';
 import { SidebarToggle } from './SidebarToggle.jsx';
 
 /** Drobeček „Projekty ›“; na mobilu se z něj stane tlačítko zpět „‹ Projekty“. */
 export function ProjectsCrumb() {
+  const t = useT();
   return (
-    <nav aria-label="Drobečková navigace" className={styles.crumb}>
+    <nav aria-label={t('app.breadcrumb')} className={styles.crumb}>
       <Link to="/" className={styles.crumbLink}>
         <Icon name="chev-l" size="lg" className={styles.onlyMobile} />
-        Projekty
+        {t('app.projects')}
         <Icon name="chev-r" size="xs" className={styles.onlyDesktop} />
       </Link>
     </nav>

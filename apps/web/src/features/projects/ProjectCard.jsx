@@ -1,17 +1,21 @@
-import { dueLabel, localDateString } from '@onward/domain';
+import { localDateString } from '@onward/domain';
 import { Link } from 'react-router';
-import { otevrenych, oddilu } from '../../format.js';
+import { count } from '../../format.js';
+import { dueLabel } from '../../i18n/dates.js';
+import { useLocale, useT } from '../../i18n/index.js';
 import { Badge } from '../../ui/Badge.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import styles from './ProjectCard.module.css';
 
 /** Štítek v patičce karty: po termínu (⚠ warning + hodiny) > Dnes N (akcent + kalendář) > nejbližší termín. */
 export function DueBadge({ stats, today = localDateString() }) {
+  const t = useT();
+  const locale = useLocale();
   if (stats.overdue > 0) {
     return (
       <Badge tone="overdue">
         <Icon name="clock" />
-        {stats.overdue} po termínu
+        {t('projects.card.overdue', { count: stats.overdue })}
       </Badge>
     );
   }
@@ -19,12 +23,12 @@ export function DueBadge({ stats, today = localDateString() }) {
     return (
       <Badge tone="today">
         <Icon name="cal" />
-        Dnes {stats.dueToday}
+        {t('projects.card.dueToday', { count: stats.dueToday })}
       </Badge>
     );
   }
   if (stats.nearestDue) {
-    const label = dueLabel(stats.nearestDue, today);
+    const label = dueLabel(stats.nearestDue, today, locale);
     return (
       <Badge tone="muted">
         <Icon name="cal" />
@@ -37,19 +41,20 @@ export function DueBadge({ stats, today = localDateString() }) {
 
 /** Karta projektu na S1: název, počty, průběh (progressbar s textovou hodnotou), hotovo, termín. */
 export function ProjectCard({ project }) {
+  const t = useT();
   const { stats } = project;
   const percent = stats.total ? Math.round((stats.done / stats.total) * 100) : 0;
-  const doneText = `${stats.done} z ${stats.total} hotovo`;
+  const doneText = t('projects.card.done', { done: stats.done, total: stats.total });
   return (
     <Link to={`/p/${project._id}`} className={styles.card}>
       <h2 className={styles.name}>{project.name}</h2>
       <div className={styles.stats}>
-        {otevrenych(stats.open)} · {oddilu(stats.sections)}
+        {count('open', stats.open)} · {count('sections', stats.sections)}
       </div>
       <div
         className={styles.bar}
         role="progressbar"
-        aria-label={`Průběh projektu ${project.name}`}
+        aria-label={t('projects.card.progress', { name: project.name })}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}

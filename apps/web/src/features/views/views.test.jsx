@@ -3,10 +3,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dayHeading } from '../../i18n/dates.js';
+import { useLocaleStore } from '../../i18n/index.js';
 import { useUndoStore } from '../undo/store.js';
 import { registerCommandDefaults } from '../../api/useCommand.js';
 import { SearchPage, resultSummary } from './SearchPage.jsx';
-import { dayHeading, groupByDue } from './ViewPages.jsx';
+import { TodayPage, groupByDue } from './ViewPages.jsx';
 import { TaskGroup } from './ViewTaskRow.jsx';
 
 const PROJECT = crypto.randomUUID();
@@ -85,13 +87,16 @@ function renderWith(element, path = '/') {
 }
 
 beforeEach(() => useUndoStore.setState({ toast: null, lastOpId: null }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  useLocaleStore.setState({ preference: 'cs' });
+});
 
 describe('helpers', () => {
   it('dayHeading: „Zítra · so 5. 12.“, other days capitalised, year only when different', () => {
-    expect(dayHeading('2026-12-05', '2026-12-04')).toBe('Zítra · so 5. 12.');
-    expect(dayHeading('2026-12-07', '2026-12-04')).toBe('Po 7. 12.');
-    expect(dayHeading('2027-01-04', '2026-12-30')).toBe('Po 4. 1. 2027');
+    expect(dayHeading('2026-12-05', '2026-12-04', 'cs')).toBe('Zítra · so 5. 12.');
+    expect(dayHeading('2026-12-07', '2026-12-04', 'cs')).toBe('Po 7. 12.');
+    expect(dayHeading('2027-01-04', '2026-12-30', 'cs')).toBe('Po 4. 1. 2027');
   });
 
   it('groupByDue keeps the server order and groups by date', () => {
@@ -204,5 +209,33 @@ describe('SearchPage', () => {
     await screen.findByText('Nalezen 1 úkol');
     await userEvent.type(input, '{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${PROJECT}/u/${TASK}`));
+  });
+});
+
+describe('English', () => {
+  beforeEach(() => useLocaleStore.setState({ preference: 'en' }));
+
+  it('Today renders the English heading, subtitle and empty state', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({ today: '2026-12-04', tasks: [], truncated: false }),
+    );
+    renderWith(<TodayPage />);
+    expect(await screen.findByText('Nothing due today')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
+    expect(screen.getByText('0 tasks due today')).toBeVisible();
+    expect(screen.getByText('No open task is due today or overdue.')).toBeVisible();
+  });
+
+  it('formats the search summary with English plurals and due labels in the row', () => {
+    expect(resultSummary(1, 1)).toBe('Found 1 task');
+    expect(resultSummary(3, 3)).toBe('Found 3 tasks');
+    expect(resultSummary(50, 120)).toBe('Showing the top 50 of 120 tasks');
+    renderWith(<TaskGroup id="overdue" title="Overdue" tasks={[task]} today="2026-12-04" />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Overdue · Dec 1');
+  });
+
+  it('dayHeading follows the locale', () => {
+    expect(dayHeading('2026-12-05', '2026-12-04', 'en')).toBe('Tomorrow · Sat Dec 5');
+    expect(dayHeading('2026-12-07', '2026-12-04', 'en')).toBe('Mon Dec 7');
   });
 });

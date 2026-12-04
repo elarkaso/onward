@@ -22,7 +22,8 @@ import { useCommand } from '../api/useCommand.js';
 import { api } from '../api/client.js';
 import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
 import { keys } from '../api/keys.js';
-import { initial, otevrenychUkolu, ukolu } from '../format.js';
+import { count, initial } from '../format.js';
+import { useT } from '../i18n/index.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
@@ -31,6 +32,7 @@ import styles from './Sidebar.module.css';
 import { useUiStore } from './uiStore.js';
 
 function ProjectNavItem({ project, onKeyDown }) {
+  const t = useT();
   const {
     attributes,
     listeners,
@@ -58,7 +60,7 @@ function ProjectNavItem({ project, onKeyDown }) {
           {initial(project.name)}
         </span>
         <span className={styles.name}>{project.name}</span>
-        <span className={styles.count} aria-label={otevrenychUkolu(project.stats?.open ?? 0)}>
+        <span className={styles.count} aria-label={count('openTasks', project.stats?.open ?? 0)}>
           {project.stats?.open ?? 0}
         </span>
       </NavLink>
@@ -66,7 +68,7 @@ function ProjectNavItem({ project, onKeyDown }) {
         type="button"
         ref={setActivatorNodeRef}
         className={styles.grip}
-        aria-label={`Přesunout projekt ${project.name} (tažení nebo mezerník a šipky)`}
+        aria-label={t('sidebar.moveProject', { name: project.name })}
         {...attributes}
         {...listeners}
         tabIndex={-1}
@@ -78,6 +80,7 @@ function ProjectNavItem({ project, onKeyDown }) {
 }
 
 export function Sidebar() {
+  const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -144,7 +147,10 @@ export function Sidebar() {
       {open ? (
         <div className={styles.scrim} onClick={() => setOpen(false)} aria-hidden="true" />
       ) : null}
-      <aside className={cx(styles.sidebar, open && styles.open)} aria-label="Navigace">
+      <aside
+        className={cx(styles.sidebar, open && styles.open)}
+        aria-label={t('sidebar.navigation')}
+      >
         <div className={styles.logoRow}>
           <div className={styles.logo}>
             <span className={styles.mark}>
@@ -153,31 +159,31 @@ export function Sidebar() {
             Onward
           </div>
           <IconButton
-            label="Zavřít navigaci"
+            label={t('sidebar.close')}
             icon="x"
             className={styles.close}
             onPress={() => setOpen(false)}
           />
         </div>
-        <nav className={styles.nav} aria-label="Projekty">
+        <nav className={styles.nav} aria-label={t('sidebar.projectsNav')}>
           <NavLink
             to="/"
             end
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="folder" />
-            <span className={styles.name}>Všechny projekty</span>
+            <span className={styles.name}>{t('sidebar.allProjects')}</span>
           </NavLink>
           <NavLink
             to="/dnes"
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="cal" />
-            <span className={styles.name}>Dnes</span>
+            <span className={styles.name}>{t('sidebar.today')}</span>
             {todayCount ? (
               <span
                 className={styles.count}
-                aria-label={`${ukolu(todayCount)} na dnes nebo po termínu`}
+                aria-label={t('sidebar.todayCount', { tasks: count('tasks', todayCount) })}
               >
                 {todayCount}
               </span>
@@ -188,22 +194,22 @@ export function Sidebar() {
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="upcoming" />
-            <span className={styles.name}>Nadcházející</span>
+            <span className={styles.name}>{t('sidebar.upcoming')}</span>
           </NavLink>
           <NavLink
             to="/hledat"
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="search" />
-            <span className={styles.name}>Hledat</span>
+            <span className={styles.name}>{t('sidebar.search')}</span>
             <kbd className={styles.kbd} aria-hidden="true">
               /
             </kbd>
           </NavLink>
           <div className={styles.label}>
-            <span id="nav-projects">Projekty</span>
+            <span id="nav-projects">{t('sidebar.projectsNav')}</span>
             <IconButton
-              label="Nový projekt"
+              label={t('sidebar.newProject')}
               icon="plus"
               shortcut="P"
               size="sm"
@@ -229,7 +235,7 @@ export function Sidebar() {
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="archive" />
-            <span className={styles.name}>Archiv</span>
+            <span className={styles.name}>{t('sidebar.archive')}</span>
             {archived ? <span className={styles.count}>{archived.length}</span> : null}
           </NavLink>
           <NavLink
@@ -237,7 +243,7 @@ export function Sidebar() {
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >
             <Icon name="trash" />
-            <span className={styles.name}>Koš</span>
+            <span className={styles.name}>{t('sidebar.trash')}</span>
             {trash?.items.length ? (
               <span className={styles.count}>{trash.items.length}</span>
             ) : null}
@@ -248,7 +254,7 @@ export function Sidebar() {
             onClick={() => useUiStore.getState().openShortcuts()}
           >
             <Icon name="sun" />
-            <span className={styles.name}>Vzhled a zkratky</span>
+            <span className={styles.name}>{t('sidebar.appearance')}</span>
           </button>
           <button
             type="button"
@@ -256,11 +262,11 @@ export function Sidebar() {
             onClick={() => useUiStore.getState().openTransfer()}
           >
             <Icon name="transfer" />
-            <span className={styles.name}>Import a export</span>
+            <span className={styles.name}>{t('sidebar.transfer')}</span>
           </button>
           <button type="button" className={styles.item} onClick={logout} title={user?.email}>
             <Icon name="logout" />
-            <span className={styles.name}>Odhlásit se</span>
+            <span className={styles.name}>{t('sidebar.logout')}</span>
           </button>
         </div>
       </aside>

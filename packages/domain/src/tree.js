@@ -176,3 +176,45 @@ export function visibleRows(state, sectionId, { expanded, showDone }) {
   if (showDone) for (const task of done) walk(task, 0);
   return rows;
 }
+
+// ---------- N9: řazení podle termínu / priority ----------
+
+/** Způsoby řazení úkolů v projektu. `manual` = ruční pořadí (`rank`), výchozí. */
+export const SORT_MODES = /** @type {const} */ (['manual', 'due', 'priority']);
+
+const PRIORITY_ORDER = { high: 0, medium: 1, low: 2, none: 3 };
+
+/** Termín vzestupně, úkoly bez termínu na konec. */
+const compareDue = (a, b) => {
+  if (a.due === b.due) return 0;
+  if (a.due === null) return 1;
+  if (b.due === null) return -1;
+  return a.due < b.due ? -1 : 1;
+};
+const comparePriority = (a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+
+/**
+ * Porovnávací funkce pro řazení sourozenců. Při shodě vždy rozhodne ruční pořadí,
+ * takže výsledek je stabilní a předvídatelný.
+ * @param {'manual' | 'due' | 'priority'} sort
+ */
+export function compareTasksBy(sort) {
+  if (sort === 'due')
+    return (a, b) => compareDue(a, b) || comparePriority(a, b) || compareRank(a, b);
+  if (sort === 'priority') {
+    return (a, b) => comparePriority(a, b) || compareDue(a, b) || compareRank(a, b);
+  }
+  return compareRank;
+}
+
+/**
+ * Seřadí sourozence podle zvoleného způsobu. Ruční pořadí vrátí seznam beze změny
+ * (index stromu je už seřazený podle `rank`), jinak kopii.
+ * @template {import('./state.js').Task} T
+ * @param {T[]} list
+ * @param {'manual' | 'due' | 'priority'} [sort]
+ * @returns {T[]}
+ */
+export function sortTasks(list, sort = 'manual') {
+  return sort === 'manual' ? list : [...list].sort(compareTasksBy(sort));
+}

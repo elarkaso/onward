@@ -1,17 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { describeDeletion, plural } from '../format.js';
+import { describeDeletion } from '../format.js';
 import { DeleteDialog } from './DeleteDialog.jsx';
 
-describe('Czech plurals in D2 counts', () => {
-  it('uses one / few / many forms', () => {
-    expect(plural(1, 'oddíl', 'oddíly', 'oddílů')).toBe('oddíl');
-    expect(plural(3, 'oddíl', 'oddíly', 'oddílů')).toBe('oddíly');
-    expect(plural(5, 'oddíl', 'oddíly', 'oddílů')).toBe('oddílů');
-    expect(plural(0, 'oddíl', 'oddíly', 'oddílů')).toBe('oddílů');
-  });
-
+describe('D2 counts (Czech plurals)', () => {
   it('project: sections and ALL tasks including subtasks', () => {
     expect(describeDeletion({ sections: 3, tasks: 12, subtasks: 4 }, 'project')).toBe(
       '3 oddíly a 16 úkolů',
