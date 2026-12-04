@@ -8,6 +8,7 @@ import opsRoutes from './routes/ops.js';
 import projectRoutes from './routes/projects.js';
 import sectionRoutes from './routes/sections.js';
 import taskRoutes from './routes/tasks.js';
+import transferRoutes from './routes/transfer.js';
 
 /**
  * Sestaví Fastify aplikaci. Připojení k DB dostane zvenku, takže testy mohou
@@ -37,10 +38,11 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(rateLimit, { global: false });
   await registerAuth(app, config);
 
-  await app.register(authRoutes);
+  await app.register(authRoutes, { loginRateLimit: config.loginRateLimit });
   await app.register(projectRoutes);
   await app.register(sectionRoutes);
   await app.register(taskRoutes);
   await app.register(opsRoutes);
+  await app.register(transferRoutes);
   return app;
 }

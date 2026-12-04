@@ -35,7 +35,8 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/api/src/server.js',
-      env: { MONGO_URL: E2E_MONGO, PORT: '3100', LOG_LEVEL: 'warn' },
+      // Testy se přihlašují opakovaně ze stejné IP, limit pokusů se proto zvedá.
+      env: { MONGO_URL: E2E_MONGO, PORT: '3100', LOG_LEVEL: 'warn', LOGIN_RATE_LIMIT: '1000' },
       url: 'http://localhost:3100/api/health',
       reuseExistingServer: false,
     },

@@ -4,12 +4,14 @@ export class ApiError extends Error {
    * @param {number} status
    * @param {string} code
    * @param {string} [message]
+   * @param {unknown[]} [issues] podrobnosti z problem+json (validace, důvod chyby importu)
    */
-  constructor(status, code, message) {
+  constructor(status, code, message, issues) {
     super(message ?? code);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.issues = issues;
   }
 }
 
@@ -51,7 +53,7 @@ export async function request(method, path, { body, signal } = {}) {
   if (!response.ok) {
     const code = data?.code ?? (response.status === 401 ? 'UNAUTHORIZED' : 'INTERNAL');
     if (response.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler();
-    throw new ApiError(response.status, code, data?.detail ?? data?.title);
+    throw new ApiError(response.status, code, data?.detail ?? data?.title, data?.issues);
   }
   return data;
 }

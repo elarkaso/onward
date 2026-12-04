@@ -10,6 +10,7 @@ export const ERROR_CODES = /** @type {const} */ ({
   LAST_SECTION: 'LAST_SECTION',
   MOVE_INTO_SELF: 'MOVE_INTO_SELF',
   UNDO_STALE: 'UNDO_STALE',
+  IMPORT_INVALID: 'IMPORT_INVALID',
 });
 
 /** @type {Record<string, number>} */
@@ -21,6 +22,7 @@ export const HTTP_STATUS = {
   LAST_SECTION: 409,
   MOVE_INTO_SELF: 409,
   UNDO_STALE: 409,
+  IMPORT_INVALID: 400,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

@@ -1,24 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { E2E_USER } from './global-setup.js';
-
-/** Přihlásí testovací účet. */
-async function login(page) {
-  await page.goto('/login');
-  await page.getByLabel('E-mail').fill(E2E_USER.email);
-  await page.getByLabel('Heslo').fill(E2E_USER.password);
-  await page.getByLabel('Heslo').press('Enter');
-  await expect(page.getByRole('heading', { name: 'Projekty', level: 1 })).toBeVisible();
-}
-
-/** Založí projekt přes D1 a počká na S2. */
-async function createProject(page, name) {
-  await page.getByRole('button', { name: 'Nový projekt' }).first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Název projektu').fill(name);
-  await dialog.getByLabel('Název projektu').press('Enter');
-  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-}
+import { createProject, login, scanA11y, toast } from './helpers.js';
 
 /** Přidá úkoly do oddílu řádkem „Přidat úkol“ (pole zůstává otevřené). */
 async function addTasks(page, sectionName, titles) {
@@ -34,8 +16,6 @@ async function addTasks(page, sectionName, titles) {
   }
   await field.press('Escape');
 }
-
-const toast = (page) => page.getByRole('status', { name: 'Oznámení' });
 
 /** Obnoví stránku: přežije jen to, co API opravdu uložilo do databáze. */
 async function reloadAndExpectRow(page, title, visible = true) {
@@ -211,17 +191,7 @@ test('archive and restore a project', async ({ page }) => {
 
 test('pages have no WCAG 2.2 A/AA violations (axe)', async ({ page }) => {
   await login(page);
-  const scan = async (label) => {
-    const result = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(
-      result.violations.map(
-        (v) =>
-          `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(' ') + ' ' + n.failureSummary).join(' | ')}`,
-      ),
-    ).toEqual([]);
-  };
+  const scan = (label) => scanA11y(page, label);
   await scan('S1');
   await page
     .getByRole('link', { name: /Rekonstrukce bytu/ })

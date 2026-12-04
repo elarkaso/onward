@@ -167,7 +167,7 @@ export async function bumpRevisions(db, ownerId, projectIds, session) {
  * která operace je poslední (I9). Inkrement čítače zároveň serializuje
  * zápisy jednoho vlastníka.
  */
-async function recordOperation(db, session, { ownerId, type, at, projectIds, before }) {
+export async function recordOperation(db, session, { ownerId, type, at, projectIds, before }) {
   const user = await db
     .collection('users')
     .findOneAndUpdate(

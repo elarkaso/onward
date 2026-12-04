@@ -195,6 +195,22 @@ export function Sidebar() {
             <span className={styles.name}>Archiv</span>
             {archived ? <span className={styles.count}>{archived.length}</span> : null}
           </NavLink>
+          <button
+            type="button"
+            className={styles.item}
+            onClick={() => useUiStore.getState().openShortcuts()}
+          >
+            <Icon name="sun" />
+            <span className={styles.name}>Vzhled a zkratky</span>
+          </button>
+          <button
+            type="button"
+            className={styles.item}
+            onClick={() => useUiStore.getState().openTransfer()}
+          >
+            <Icon name="transfer" />
+            <span className={styles.name}>Import a export</span>
+          </button>
           <button type="button" className={styles.item} onClick={logout} title={user?.email}>
             <Icon name="logout" />
             <span className={styles.name}>Odhlásit se</span>

@@ -1,13 +1,16 @@
 import { create } from 'zustand';
 
-/** Přechodný stav rozhraní, který sdílí víc obrazovek (dialogy D1/D4, výsuvný panel). */
+/** Přechodný stav rozhraní, který sdílí víc obrazovek (dialogy D1/D4/D5, výsuvný panel). */
 export const useUiStore = create((set) => ({
   newProjectOpen: false,
   shortcutsOpen: false,
+  transferOpen: false,
   sidebarOpen: false,
   openNewProject: () => set({ newProjectOpen: true }),
   closeNewProject: () => set({ newProjectOpen: false }),
   openShortcuts: () => set({ shortcutsOpen: true }),
   closeShortcuts: () => set({ shortcutsOpen: false }),
+  openTransfer: () => set({ transferOpen: true, sidebarOpen: false }),
+  closeTransfer: () => set({ transferOpen: false }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
 }));

@@ -14,6 +14,8 @@ export function loadConfig(env = process.env) {
     sessionKey: readSessionKey(env),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
     logLevel: env.LOG_LEVEL ?? (production ? 'info' : 'debug'),
+    /** Pokusů o přihlášení za 15 minut pro dvojici IP + e-mail. */
+    loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 10),
   };
 }
 

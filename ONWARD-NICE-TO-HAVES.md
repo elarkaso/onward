@@ -1,13 +1,11 @@
 # Nice-to-haves (po MVP)
 
-Verze 1.1 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN.md`
+Verze 1.2 · 4. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Seřazeno podle poměru přínos / náklad. Každá položka staví na hotovém MVP bez změny architektury.
 
 | # | Položka | Náklad | Poznámka k realizaci |
 |---|---|---|---|
-| N1 | Tmavé téma + přepínač Systém / Světlé / Tmavé | S | tokeny hotové, jen `data-theme` + `prefers-color-scheme` + volba v D4 |
-| N2 | Export / import JSON + CSV | S | `GET /api/export`, `POST /api/import` (nová id, transakce), možnost importu celého projektu z jiné aplikace skrz CSV |
 | N4 | Pohledy „Dnes“ a „Nadcházející“ | M | index `{ownerId, done, due}`, nový čtecí model |
 | N5 | Vyhledávání | M | MongoDB text index nad `title` a `note` |
 | N6 | Koš (obnovení starších akcí) | M | delší TTL `ops`, obrazovka nad smazanými před-obrazy |
@@ -25,3 +23,6 @@ V případě zadání některé z těchto položek Nx vypracuj implementační r
 
 Úpravy v rámci verze 1.1:
 položka N2 rozšířena o formát CSV
+
+Úpravy v rámci verze 1.2:
+položky N1 (tmavé téma) a N2 (export / import JSON + CSV) hotové a odstraněny ze seznamu, viz `ONWARD-REPORT-N1-N2.md`

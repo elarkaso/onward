@@ -1,0 +1,7 @@
+TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE
+section,Před cestou,,,,,,,,
+task,Koupit letenky,Praha – Tokio,1,1,,,2026-12-20,en,
+task,Vybrat sedadlo,,4,2,,,,,
+task,Pojištění,,2,1,,,every week,en,
+section,Na místě,,,,,,,,
+task,Onsen v Hakone,,4,1,,,,,

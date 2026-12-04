@@ -33,6 +33,9 @@ const SYMBOLS = {
   indent: 'M4 6h16M10 12h10M10 18h10M4 9l3 3-3 3',
   outdent: 'M4 6h16M10 12h10M10 18h10M7 9l-3 3 3 3',
   keyboard: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14.5h8',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
+  transfer: 'M7 4v12M3.5 12.5 7 16l3.5-3.5M17 20V8M13.5 11.5 17 8l3.5 3.5',
+  download: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14',
 };
 
 /** Jednou vykreslený SVG sprite (symboly z `preview/onward-preview.html`). */

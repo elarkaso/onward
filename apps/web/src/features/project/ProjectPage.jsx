@@ -35,6 +35,7 @@ import { useLingering } from './useLingering.js';
 import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
 import { useTaskActions } from './useTaskActions.js';
 import { useViewStore } from './viewStore.js';
+import { downloadFile } from '../transfer/prepare.js';
 
 /** S2 (+ S3): načte stav projektu a vykreslí ho; chyby a neexistující projekt ošetří tady. */
 export function ProjectPage() {
@@ -316,6 +317,13 @@ function ProjectView({ projectId, state }) {
   );
 
   // ----- menu projektu -----
+  const exportItem = {
+    id: 'export-csv',
+    label: 'Exportovat do CSV',
+    icon: 'download',
+    separatorBefore: true,
+    onAction: () => downloadFile(`/api/projects/${projectId}/export.csv`),
+  };
   const projectItems = readOnly
     ? [
         {
@@ -331,11 +339,11 @@ function ProjectView({ projectId, state }) {
           danger: true,
           onAction: () => setDeleteProject(true),
         },
+        exportItem,
         {
           id: 'keys',
-          label: 'Klávesové zkratky',
+          label: 'Vzhled a klávesové zkratky',
           icon: 'keyboard',
-          separatorBefore: true,
           onAction: openShortcuts,
         },
       ]
@@ -368,11 +376,11 @@ function ProjectView({ projectId, state }) {
           danger: true,
           onAction: () => setDeleteProject(true),
         },
+        exportItem,
         {
           id: 'keys',
-          label: 'Klávesové zkratky',
+          label: 'Vzhled a klávesové zkratky',
           icon: 'keyboard',
-          separatorBefore: true,
           onAction: openShortcuts,
         },
       ];

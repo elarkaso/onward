@@ -3,6 +3,7 @@ import { Switch } from 'react-aria-components';
 import { useUiStore } from '../../app/uiStore.js';
 import { AppDialog, DialogButtons } from '../../ui/Dialog.jsx';
 import { Button } from '../../ui/Button.jsx';
+import { ThemeSwitcher } from '../theme/ThemeSwitcher.jsx';
 import { useShortcutSettings } from './settings.js';
 import styles from './ShortcutsDialog.module.css';
 
@@ -23,7 +24,7 @@ export const SHORTCUT_ROWS = [
   [['?'], 'Tato nápověda'],
 ];
 
-/** D4: přehled kláves a vypínač jednoklávesových zkratek. */
+/** D4: vzhled (N1), přehled kláves a vypínač jednoklávesových zkratek. */
 export function ShortcutsDialog() {
   const open = useUiStore((s) => s.shortcutsOpen);
   const close = useUiStore((s) => s.closeShortcuts);
@@ -34,10 +35,11 @@ export function ShortcutsDialog() {
     <AppDialog
       isOpen={open}
       onOpenChange={(next) => !next && close()}
-      title="Klávesové zkratky"
+      title="Vzhled a klávesové zkratky"
       icon="keyboard"
       width={520}
     >
+      <ThemeSwitcher />
       <table className={styles.table}>
         <caption className="sr-only">Přehled klávesových zkratek</caption>
         <tbody>
@@ -64,7 +66,8 @@ export function ShortcutsDialog() {
       </Switch>
       <p>
         Vypnutí se týká kláves N, P, M, X, J, K a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují
-        dál. Tuto nápovědu otevřete i z nabídky projektu.
+        dál. Tento dialog otevřete i z nabídky projektu nebo tlačítkem „Vzhled a zkratky“ v
+        navigaci.
       </p>
       <DialogButtons>
         <Button variant="secondary" onPress={close} autoFocus>

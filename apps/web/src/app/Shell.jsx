@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router';
 import { NewProjectDialog } from '../features/projects/NewProjectDialog.jsx';
 import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog.jsx';
+import { TransferDialog } from '../features/transfer/TransferDialog.jsx';
 import { useShortcuts } from '../features/shortcuts/useShortcuts.js';
 import { ToastHost } from '../features/undo/ToastHost.jsx';
 import { useUndo } from '../features/undo/undo.js';
@@ -29,6 +30,7 @@ export function Shell() {
       <ToastHost />
       <NewProjectDialog />
       <ShortcutsDialog />
+      <TransferDialog />
     </div>
   );
 }

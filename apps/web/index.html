@@ -3,7 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FAF8F7" />
     <title>Onward</title>
+    <script>
+      // N1: téma nastavit ještě před prvním vykreslením, jinak by tmavé téma „problesklo“ světlým.
+      // Stejná logika jako resolveTheme() v src/features/theme/theme.js.
+      try {
+        var saved = JSON.parse(localStorage.getItem('onward.theme') || '{}');
+        var pref = (saved.state && saved.state.preference) || 'system';
+        var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'onward-red-dark' : 'onward-red-light';
+      } catch (e) {}
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23C62828'/%3E%3Cpath d='M8 16h16M17 9l7 7-7 7' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   </head>
   <body>

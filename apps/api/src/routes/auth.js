@@ -6,16 +6,16 @@ import { loginSchema } from '@onward/domain';
 const DUMMY_HASH = await hash('onward-dummy-password');
 
 /** UC-15: přihlášení a odhlášení. */
-export default async function authRoutes(app) {
+export default async function authRoutes(app, { loginRateLimit = 10 } = {}) {
   const users = app.mongo.db.collection('users');
 
   app.post(
     '/api/auth/login',
-    // Omezení počtu pokusů proti hádání hesla: 10 pokusů za 15 minut pro dvojici IP + e-mail.
+    // Omezení počtu pokusů proti hádání hesla: 10 pokusů (výchozí) za 15 minut pro dvojici IP + e-mail.
     {
       config: {
         rateLimit: {
-          max: 10,
+          max: loginRateLimit,
           timeWindow: '15 minutes',
           // Až po načtení těla, aby klíč mohl obsahovat e-mail.
           hook: 'preHandler',
