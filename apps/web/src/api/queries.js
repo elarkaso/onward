@@ -1,5 +1,5 @@
 import { createState, localDateString } from '@onward/domain';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './client.js';
 import { keys } from './keys.js';
 
@@ -56,4 +56,33 @@ export function projectQueryOptions(id) {
 
 export function useProject(id) {
   return useQuery(projectQueryOptions(id));
+}
+
+/** N4: „Dnes“ (po termínu + dnes) a „Nadcházející“ (14 dní). Klient posílá své místní datum. */
+export function viewQueryOptions(name, today = localDateString()) {
+  return {
+    queryKey: keys.view(name, today),
+    queryFn: ({ signal }) => api.get(`/api/views/${name}?today=${today}`, { signal }),
+    // Pohled skládá úkoly ze všech projektů; při každém otevření stránky se načte znovu.
+    staleTime: 0,
+  };
+}
+
+export function useView(name) {
+  return useQuery(viewQueryOptions(name));
+}
+
+/** Minimální délka dotazu: jedno písmeno by vrátilo skoro všechno. */
+export const SEARCH_MIN_LENGTH = 2;
+
+/** N5: hledání. Při psaní zůstanou vidět předchozí výsledky, dokud nepřijdou nové. */
+export function useSearch(query) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: keys.search(q),
+    queryFn: ({ signal }) => api.get(`/api/search?q=${encodeURIComponent(q)}`, { signal }),
+    enabled: q.length >= SEARCH_MIN_LENGTH,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
 }

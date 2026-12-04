@@ -1,0 +1,105 @@
+/* Skupina = karta jako oddíl v S2 (vize 5.4). */
+.group {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: clip;
+}
+.group + .group {
+  margin-top: var(--space-4);
+}
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+}
+/* „Po termínu“: jantarová + text (význam nikdy jen barvou). */
+.warning {
+  color: var(--color-warning);
+}
+.accent {
+  color: var(--color-text-accent);
+}
+.count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-full);
+  padding: 0 8px;
+  line-height: 20px;
+  margin-left: var(--space-1);
+  letter-spacing: 0;
+}
+
+.list {
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: 6px var(--space-3) 6px var(--space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.row:hover {
+  background: var(--color-bg-hover);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  padding-top: calc((var(--hit-target) - var(--task-line-height)) / 2);
+  display: grid;
+  gap: 2px;
+}
+.title {
+  font-size: var(--task-font-size);
+  line-height: var(--task-line-height);
+  color: var(--color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  justify-self: start;
+  border-radius: var(--radius-sm);
+}
+.title:hover {
+  text-decoration: underline;
+}
+.title:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.done .title {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.path,
+.snippet {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.snippet {
+  color: var(--color-text-secondary);
+}
+.archived {
+  font-weight: var(--font-weight-medium);
+}
+/* Zvýraznění shody: jemné akcentové pozadí + tučné písmo (ne jen barva). */
+.row mark {
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-subtle-text);
+  font-weight: var(--font-weight-semibold);
+  border-radius: 2px;
+}

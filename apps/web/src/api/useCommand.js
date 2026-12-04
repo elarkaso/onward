@@ -16,7 +16,7 @@ import {
 } from './cache.js';
 import { request } from './client.js';
 import { HTTP } from './http.js';
-import { keys } from './keys.js';
+import { invalidateDerived, keys } from './keys.js';
 
 /** Rozdělané scope, ve kterých některý příkaz selhal: po dokončení fronty se data načtou znovu. */
 const dirtyScopes = new Set();
@@ -145,7 +145,7 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
             queryClient.removeQueries({ queryKey: keys.project(id), exact: true });
           }
         }
-        queryClient.invalidateQueries({ queryKey: keys.allProjects });
+        invalidateDerived(queryClient);
         if (dirtyScopes.delete(scopeId)) {
           queryClient.invalidateQueries({ queryKey: keys.project(projectId) });
         }
@@ -166,7 +166,7 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
       if (pendingInScope() <= 1) {
         dirtyScopes.delete(scopeId);
         if (projectId) queryClient.invalidateQueries({ queryKey: keys.project(projectId) });
-        queryClient.invalidateQueries({ queryKey: keys.allProjects });
+        invalidateDerived(queryClient);
       }
     },
   });

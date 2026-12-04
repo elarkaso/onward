@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useUiStore } from '../../app/uiStore.js';
 import { api } from '../../api/client.js';
-import { keys } from '../../api/keys.js';
+import { invalidateDerived } from '../../api/keys.js';
 import { errorMessage, importWarningText, nameError } from '../../errors.js';
 import { oddilu, projektu, ukolu } from '../../format.js';
 import { Button } from '../../ui/Button.jsx';
@@ -77,7 +77,7 @@ function TransferContent({ onClose }) {
       prepared.format === 'csv' ? { ...prepared.body, name: projectName.trim() } : prepared.body;
     try {
       const result = await api.post('/api/import', body);
-      await queryClient.invalidateQueries({ queryKey: keys.allProjects });
+      invalidateDerived(queryClient);
       useUndoStore.getState().setLastOpId(result.opId);
       showToast({ message: `Importováno: ${describeCounts(prepared.counts)}`, opId: result.opId });
       onClose();

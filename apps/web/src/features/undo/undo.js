@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { patchListStats, projectStateOf, pruneToProject } from '../../api/cache.js';
 import { api } from '../../api/client.js';
-import { keys } from '../../api/keys.js';
+import { invalidateDerived, keys } from '../../api/keys.js';
 import { errorMessage } from '../../errors.js';
 import { showToast, useUndoStore } from './store.js';
 
@@ -53,7 +53,7 @@ export async function undoOperation(queryClient, opId) {
     for (const id of changes.projects?.remove ?? []) {
       queryClient.removeQueries({ queryKey: keys.project(id), exact: true });
     }
-    queryClient.invalidateQueries({ queryKey: keys.allProjects });
+    invalidateDerived(queryClient);
     if (useUndoStore.getState().lastOpId === opId) useUndoStore.getState().setLastOpId(null);
     showToast({ message: 'Akce vrácena' });
     return true;

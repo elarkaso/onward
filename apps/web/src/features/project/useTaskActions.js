@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { keys } from '../../api/keys.js';
 import { useCommand } from '../../api/useCommand.js';
-import { vcetnePodukolu } from '../../format.js';
+import { completedMessage } from '../../format.js';
 import { useViewStore } from './viewStore.js';
 
 /**
@@ -27,12 +27,7 @@ export function useTaskActions(projectId) {
         return run(
           'task.complete',
           { id: task._id },
-          {
-            message: ({ changes }) => {
-              const extra = (changes.tasks?.upsert.length ?? 1) - 1;
-              return extra > 0 ? `Dokončeno ${vcetnePodukolu(extra)}` : 'Dokončeno';
-            },
-          },
+          { message: completedMessage },
         );
       },
 

@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { NewProjectDialog } from '../features/projects/NewProjectDialog.jsx';
 import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog.jsx';
 import { TransferDialog } from '../features/transfer/TransferDialog.jsx';
@@ -12,7 +12,14 @@ import { useUiStore } from './uiStore.js';
 /** Rozvržení aplikace: postranní panel + obsah, toasty a globální dialogy a zkratky. */
 export function Shell() {
   const undo = useUndo();
+  const navigate = useNavigate();
   useShortcuts({
+    // N5: „/“ otevře hledání (běžná zkratka webových aplikací).
+    '[Shift]+/': () => {
+      if (window.location.pathname === '/hledat') {
+        document.querySelector('main input[type="search"]')?.focus();
+      } else navigate('/hledat');
+    },
     p: () => useUiStore.getState().openNewProject(),
     '[Shift]+?': () => useUiStore.getState().openShortcuts(),
     '$mod+z': () => undo(),

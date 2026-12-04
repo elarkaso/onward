@@ -9,6 +9,7 @@ import projectRoutes from './routes/projects.js';
 import sectionRoutes from './routes/sections.js';
 import taskRoutes from './routes/tasks.js';
 import transferRoutes from './routes/transfer.js';
+import viewRoutes from './routes/views.js';
 
 /**
  * Sestaví Fastify aplikaci. Připojení k DB dostane zvenku, takže testy mohou
@@ -44,5 +45,6 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(taskRoutes);
   await app.register(opsRoutes);
   await app.register(transferRoutes);
+  await app.register(viewRoutes);
   return app;
 }

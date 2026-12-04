@@ -8,6 +8,12 @@ export function plural(count, one, few, many) {
 export const oddilu = (n) => `${n} ${plural(n, 'oddíl', 'oddíly', 'oddílů')}`;
 export const ukolu = (n) => `${n} ${plural(n, 'úkol', 'úkoly', 'úkolů')}`;
 export const podukolu = (n) => `${n} ${plural(n, 'pod-úkol', 'pod-úkoly', 'pod-úkolů')}`;
+/** Toast po dokončení: „Dokončeno“ nebo „Dokončeno včetně 2 pod-úkolů“. */
+export function completedMessage({ changes }) {
+  const extra = (changes.tasks?.upsert.length ?? 1) - 1;
+  return extra > 0 ? `Dokončeno ${vcetnePodukolu(extra)}` : 'Dokončeno';
+}
+
 /** Druhý pád po „včetně“: „včetně 1 pod-úkolu“, „včetně 2 pod-úkolů“. */
 export const vcetnePodukolu = (n) => `včetně ${n} ${n === 1 ? 'pod-úkolu' : 'pod-úkolů'}`;
 export const otevrenych = (n) => `${n} ${plural(n, 'otevřený', 'otevřené', 'otevřených')}`;

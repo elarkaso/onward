@@ -56,3 +56,4 @@ export {
   planFromCsv,
   projectToCsv,
 } from './transfer/csv-project.js';
+export { SEARCH_LIMITS, highlight, searchTerms, snippet, termPattern } from './search.js';

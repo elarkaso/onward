@@ -36,6 +36,7 @@ const SYMBOLS = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
   transfer: 'M7 4v12M3.5 12.5 7 16l3.5-3.5M17 20V8M13.5 11.5 17 8l3.5 3.5',
   download: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14',
+  upcoming: 'M3.5 6.5h13v13h-13zM3.5 10.5h13M7.5 4.5v4M12.5 4.5v4M15 15h6M18.5 12.5 21 15l-2.5 2.5',
 };
 
 /** Jednou vykreslený SVG sprite (symboly z `preview/onward-preview.html`). */

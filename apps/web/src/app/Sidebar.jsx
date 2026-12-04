@@ -20,9 +20,9 @@ import { useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { useCommand } from '../api/useCommand.js';
 import { api } from '../api/client.js';
-import { useMe, useProjects } from '../api/queries.js';
+import { useMe, useProjects, useView } from '../api/queries.js';
 import { keys } from '../api/keys.js';
-import { initial, otevrenychUkolu } from '../format.js';
+import { initial, otevrenychUkolu, ukolu } from '../format.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
@@ -84,6 +84,8 @@ export function Sidebar() {
   const { data: active = [] } = useProjects('active');
   const { data: archived } = useProjects('archived');
   const { data: user } = useMe();
+  const { data: todayView } = useView('today');
+  const todayCount = todayView?.tasks.length ?? 0;
   const open = useUiStore((s) => s.sidebarOpen);
   const setOpen = useUiStore((s) => s.setSidebarOpen);
   const openNewProject = useUiStore((s) => s.openNewProject);
@@ -162,6 +164,38 @@ export function Sidebar() {
           >
             <Icon name="folder" />
             <span className={styles.name}>Všechny projekty</span>
+          </NavLink>
+          <NavLink
+            to="/dnes"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+          >
+            <Icon name="cal" />
+            <span className={styles.name}>Dnes</span>
+            {todayCount ? (
+              <span
+                className={styles.count}
+                aria-label={`${ukolu(todayCount)} na dnes nebo po termínu`}
+              >
+                {todayCount}
+              </span>
+            ) : null}
+          </NavLink>
+          <NavLink
+            to="/nadchazejici"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+          >
+            <Icon name="upcoming" />
+            <span className={styles.name}>Nadcházející</span>
+          </NavLink>
+          <NavLink
+            to="/hledat"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+          >
+            <Icon name="search" />
+            <span className={styles.name}>Hledat</span>
+            <kbd className={styles.kbd} aria-hidden="true">
+              /
+            </kbd>
           </NavLink>
           <div className={styles.label}>
             <span id="nav-projects">Projekty</span>

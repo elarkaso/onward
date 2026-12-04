@@ -3,6 +3,8 @@ import { Login } from '../features/auth/Login.jsx';
 import { ArchivePage } from '../features/projects/ArchivePage.jsx';
 import { ProjectsPage } from '../features/projects/ProjectsPage.jsx';
 import { ProjectPage } from '../features/project/ProjectPage.jsx';
+import { SearchPage } from '../features/views/SearchPage.jsx';
+import { TodayPage, UpcomingPage } from '../features/views/ViewPages.jsx';
 import { AuthGate } from './AuthGate.jsx';
 import { NotFound } from './NotFound.jsx';
 import { Shell } from './Shell.jsx';
@@ -17,6 +19,9 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <ProjectsPage /> },
           { path: 'archiv', element: <ArchivePage /> },
+          { path: 'dnes', element: <TodayPage /> },
+          { path: 'nadchazejici', element: <UpcomingPage /> },
+          { path: 'hledat', element: <SearchPage /> },
           {
             path: 'p/:projectId',
             element: <ProjectPage />,

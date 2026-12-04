@@ -10,6 +10,7 @@ import styles from './ShortcutsDialog.module.css';
 export const SHORTCUT_ROWS = [
   [['N'], 'Nový úkol (do oddílu řádku s fokusem)'],
   [['P'], 'Nový projekt'],
+  [['/'], 'Hledat v úkolech'],
   [['↑', '↓'], 'Pohyb po řádcích (také J / K)'],
   [['→', '←'], 'Rozbalit / sbalit úkol'],
   [['Mezerník'], 'Dokončit / znovu otevřít (také X)'],
@@ -65,7 +66,7 @@ export function ShortcutsDialog() {
         <span>Jednoklávesové zkratky: {singleKeys ? 'zapnuto' : 'vypnuto'}</span>
       </Switch>
       <p>
-        Vypnutí se týká kláves N, P, M, X, J, K a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují
+        Vypnutí se týká kláves N, P, M, X, J, K, / a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují
         dál. Tento dialog otevřete i z nabídky projektu nebo tlačítkem „Vzhled a zkratky“ v
         navigaci.
       </p>

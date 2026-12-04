@@ -172,3 +172,16 @@
     display: inline-grid;
   }
 }
+/* Nápověda zkratky u „Hledat“ (jen pro myš; čtečka zkratku najde v D4). */
+.kbd {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface);
+}
