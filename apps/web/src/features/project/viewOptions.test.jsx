@@ -1,7 +1,10 @@
 import { createState } from '@onward/domain';
-import { render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keys } from '../../api/keys.js';
+import { registerCommandDefaults } from '../../api/useCommand.js';
 import { useLocaleStore } from '../../i18n/index.js';
 import { ViewOptionsMenu } from './ViewOptionsMenu.jsx';
 import { sectionRows } from './model.js';
@@ -91,6 +94,38 @@ describe('sectionRows: řazení a skrytí dokončených (N9)', () => {
   });
 });
 
+describe('sectionRows: nástěnka a oddíl pro dokončené (N14, N16)', () => {
+  it('jen nejvyšší úroveň: řádky se nerozbalují, pod-úkoly zůstanou jako n/m', () => {
+    const rows = view({ topLevelOnly: true });
+    expect(titles(rows.open)).toEqual(['Bez termínu', 'Pozdě', 'Brzy']);
+    expect(rows.open[1]).toMatchObject({ hasChildren: false, progress: { done: 1, total: 2 } });
+  });
+
+  it('v oddílu pro dokončené jsou hotové úkoly obsahem oddílu, bez skupiny „Dokončené“', () => {
+    const rows = view({ topLevelOnly: true, doneSection: true });
+    expect(titles(rows.open)).toEqual(['Bez termínu', 'Pozdě', 'Brzy', 'Hotový']);
+    expect(rows).toMatchObject({ done: [], doneCount: 0 });
+    const hidden = view({ topLevelOnly: true, doneSection: true, hideDone: true });
+    expect(titles(hidden.open)).toEqual(['Bez termínu', 'Pozdě', 'Brzy']);
+    expect(hidden.hiddenDoneCount).toBe(2);
+  });
+});
+
+/** Menu nad QueryClientem, který zná projekt ze seznamu projektů (N14: rozvržení je příkaz). */
+function renderMenu(projectId, view = 'list') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  registerCommandDefaults(queryClient);
+  queryClient.setQueryData(keys.projects('active'), [
+    { _id: projectId, name: 'P', rank: 'a0', status: 'active', view, stats: {} },
+  ]);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ViewOptionsMenu projectId={projectId} view={view} />
+    </QueryClientProvider>,
+  );
+  return queryClient;
+}
+
 describe('ViewOptionsMenu', () => {
   afterEach(() => {
     useViewPrefsStore.setState({ byProject: {} });
@@ -98,8 +133,10 @@ describe('ViewOptionsMenu', () => {
   });
 
   it('volba řazení a skrytí se uloží pro projekt a tlačítko ukáže stav textem', async () => {
-    render(<ViewOptionsMenu projectId="p1" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazení projektu: Ručně' }));
+    renderMenu('p1');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Zobrazení projektu: Seznam, Ručně' }),
+    );
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitemradio', { name: /Ručně/ })).toHaveAttribute(
       'aria-checked',
@@ -115,19 +152,44 @@ describe('ViewOptionsMenu', () => {
     await userEvent.keyboard('{Escape}');
     expect(
       screen.getByRole('button', {
-        name: 'Zobrazení projektu: Podle termínu, Skrýt dokončené',
+        name: 'Zobrazení projektu: Seznam, Podle termínu, Skrýt dokončené',
       }),
     ).toHaveTextContent('Podle termínu · Skrýt dokončené');
     // jiný projekt má výchozí zobrazení
-    render(<ViewOptionsMenu projectId="p2" />);
-    expect(screen.getByRole('button', { name: 'Zobrazení projektu: Ručně' })).toBeInTheDocument();
+    renderMenu('p2');
+    expect(
+      screen.getByRole('button', { name: 'Zobrazení projektu: Seznam, Ručně' }),
+    ).toBeInTheDocument();
   });
 
   it('anglicky', () => {
     useLocaleStore.setState({ preference: 'en' });
-    render(<ViewOptionsMenu projectId="p1" />);
-    expect(screen.getByRole('button', { name: 'Project view: Manually' })).toHaveTextContent(
+    renderMenu('p1');
+    expect(screen.getByRole('button', { name: 'Project view: List, Manually' })).toHaveTextContent(
       'View',
     );
+  });
+
+  it('rozvržení Nástěnka je atribut projektu: pošle se na server a hned platí v cache (N14)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ opId: null, rev: {}, changes: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const id = crypto.randomUUID();
+    const queryClient = renderMenu(id);
+    await userEvent.click(screen.getByRole('button', { name: /Zobrazení projektu/ }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: /Nástěnka/ }));
+    await waitFor(() =>
+      expect(queryClient.getQueryData(keys.projects('active'))[0].view).toBe('board'),
+    );
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect([url, init.method, JSON.parse(init.body)]).toEqual([
+      `/api/projects/${id}`,
+      'PATCH',
+      { view: 'board' },
+    ]);
   });
 });

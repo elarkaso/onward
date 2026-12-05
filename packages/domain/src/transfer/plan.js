@@ -14,9 +14,10 @@ import { LIMITS } from '../schemas.js';
  *
  * @typedef {{ title: string, done: boolean, doneAt?: string | null, priority: string,
  *   due: string | null, note: string, createdAt?: string, children: PlanTask[] }} PlanTask
- * @typedef {{ name: string, collapsed: boolean, tasks: PlanTask[] }} PlanSection
+ * @typedef {{ name: string, collapsed: boolean, archived?: boolean, done?: boolean,
+ *   tasks: PlanTask[] }} PlanSection `archived` = N16 archivovaný oddíl, `done` = oddíl pro dokončené
  * @typedef {{ name: string, status: 'active' | 'archived', archivedAt?: string | null,
- *   createdAt?: string, sections: PlanSection[] }} PlanProject
+ *   createdAt?: string, view?: 'list' | 'board', sections: PlanSection[] }} PlanProject
  * @typedef {{ projects: PlanProject[] }} ImportPlan
  *
  * Upozornění pro uživatele: strojový kód + číslo řádku (CSV). Text skládá frontend.
@@ -97,7 +98,7 @@ const ranks = (n, after = null) => (n === 0 ? [] : generateNKeysBetween(after, n
 /**
  * Plán → nové dokumenty. Čistá funkce: id dodá `newId` (server: `crypto.randomUUID`).
  *
- * Vynucuje invarianty: projekt bez oddílu dostane „Úkoly“ (I1) a hotový úkol
+ * Vynucuje invarianty: projekt bez aktivního oddílu dostane „Úkoly“ (I1) a hotový úkol
  * dokončí i své otevřené potomky (I4, stejně jako `completeTask`).
  *
  * @param {ImportPlan} plan
@@ -118,20 +119,23 @@ export function materializePlan(plan, { existingProjects, newId, now, names = DE
 
   plan.projects.forEach((planProject, p) => {
     const projectId = newId();
-    projects.push({
+    const project = {
       _id: projectId,
       name: planProject.name,
       rank: projectRanks[p],
       status: planProject.status,
       archivedAt: planProject.status === 'archived' ? (planProject.archivedAt ?? iso) : null,
+      view: planProject.view ?? 'list',
+      doneSectionId: null,
       rev: 0,
       createdAt: planProject.createdAt ?? iso,
       updatedAt: iso,
-    });
+    };
+    projects.push(project);
 
-    const planSections = planProject.sections.length
+    const planSections = planProject.sections.some((section) => !section.archived)
       ? planProject.sections
-      : [{ name: names.section, collapsed: false, tasks: [] }];
+      : [...planProject.sections, { name: names.section, collapsed: false, tasks: [] }];
     const sectionRanks = ranks(planSections.length);
 
     planSections.forEach((planSection, s) => {
@@ -142,9 +146,13 @@ export function materializePlan(plan, { existingProjects, newId, now, names = DE
         name: planSection.name,
         rank: sectionRanks[s],
         collapsed: planSection.collapsed,
+        archivedAt: planSection.archived ? iso : null,
         createdAt: iso,
         updatedAt: iso,
       });
+      if (planSection.done && !planSection.archived && !project.doneSectionId) {
+        project.doneSectionId = sectionId;
+      }
 
       /** @param {PlanTask[]} list @param {string | null} parentId @param {string | null} doneParentAt */
       const addTasks = (list, parentId, doneParentAt) => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { compareRank } from '../rank.js';
-import { LIMITS, PRIORITIES } from '../schemas.js';
+import { LIMITS, PRIORITIES, PROJECT_VIEWS } from '../schemas.js';
 import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
 
 /** Identifikace formátu zálohy. Verze se zvýší, až se tvar souboru změní nezpětně. */
@@ -40,6 +40,9 @@ const exportSchema = z.object({
       status: z.enum(['active', 'archived']).default('active'),
       archivedAt: iso,
       createdAt: iso,
+      // N14, N16 (zálohy ze starších verzí je nemají)
+      view: z.enum(PROJECT_VIEWS).default('list'),
+      doneSectionId: z.string().nullable().default(null),
     }),
   ),
   sections: z.array(
@@ -49,6 +52,7 @@ const exportSchema = z.object({
       name: z.string(),
       rank: z.string().optional(),
       collapsed: z.boolean().default(false),
+      archivedAt: iso,
     }),
   ),
   tasks: z.array(
@@ -162,9 +166,12 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
       status: project.status,
       archivedAt: project.archivedAt ?? null,
       createdAt: project.createdAt ?? undefined,
+      view: project.view,
       sections: byRank(sectionsByProject.get(project._id) ?? []).map((section) => ({
         name: cleanLine(section.name, LIMITS.name, warn(section.name)) ?? names.untitled,
         collapsed: section.collapsed,
+        archived: Boolean(section.archivedAt),
+        done: section._id === project.doneSectionId,
         tasks: toPlanTasks(`section:${section._id}`),
       })),
     })),

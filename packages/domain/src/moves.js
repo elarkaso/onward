@@ -1,4 +1,5 @@
 import { compareRank } from './rank.js';
+import { doneSectionOf } from './commands/guards.js';
 import { childrenOf, sectionsOf, siblingsOf } from './tree.js';
 
 /**
@@ -67,6 +68,44 @@ export function stepTarget(state, taskId, direction) {
     return { id: taskId, sectionId: neighbour._id, parentId: null, afterId: lastId(open) };
   }
   return { id: taskId, sectionId: neighbour._id, parentId: null, afterId: null };
+}
+
+/**
+ * N14, N16: karty sloupce nástěnky = otevřené úkoly nejvyšší úrovně oddílu; v oddílu
+ * pro dokončené všechny (jsou tam právě hotové úkoly). Pořadí podle `rank`.
+ */
+export function boardCards(state, sectionId) {
+  const top = siblingsOf(state, sectionId, null);
+  const section = state.sections.get(sectionId);
+  return section && sectionId === doneSectionOf(state, section.projectId)
+    ? top
+    : top.filter((t) => !t.done);
+}
+
+/**
+ * N14: Alt+← / Alt+→ na nástěnce — karta do sousedního sloupce (aktivního oddílu) na stejnou
+ * výšku, nebo na konec kratšího sloupce. Pod-úkol nebo krajní sloupec = `null`.
+ * @param {'left' | 'right'} direction
+ */
+export function columnStepTarget(state, taskId, direction) {
+  const task = state.tasks.get(taskId);
+  if (!task || task.parentId !== null) return null;
+  const sections = sectionsOf(state, task.projectId);
+  const index = sections.findIndex((s) => s._id === task.sectionId);
+  const neighbour = index === -1 ? null : sections[index + (direction === 'left' ? -1 : 1)];
+  if (!neighbour) return null;
+  const position = Math.max(
+    boardCards(state, task.sectionId).findIndex((t) => t._id === taskId),
+    0,
+  );
+  const cards = boardCards(state, neighbour._id);
+  const at = Math.min(position, cards.length);
+  return {
+    id: taskId,
+    sectionId: neighbour._id,
+    parentId: null,
+    afterId: at === 0 ? null : cards[at - 1]._id,
+  };
 }
 
 /** „Přesunout do…“ (D3): konec cílového oddílu, úkol nejvyšší úrovně. */

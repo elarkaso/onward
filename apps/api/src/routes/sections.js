@@ -1,6 +1,6 @@
 import { commandHandler, scopes } from './command-route.js';
 
-/** Oddíly: UC-10, UC-12, UC-13. (Založení oddílu je v projects.js.) */
+/** Oddíly: UC-10, UC-12, UC-13, N16 archivace. (Založení oddílu je v projects.js.) */
 export default async function sectionRoutes(app) {
   const scope = scopes(app.mongo.db);
   const guarded = { preHandler: app.requireUser };
@@ -15,6 +15,17 @@ export default async function sectionRoutes(app) {
     '/api/sections/:id/move',
     guarded,
     commandHandler(app, 'section.move', scope.section('id')),
+  );
+  // N16: archivace a obnovení oddílu.
+  app.post(
+    '/api/sections/:id/archive',
+    guarded,
+    commandHandler(app, 'section.archive', scope.section('id')),
+  );
+  app.post(
+    '/api/sections/:id/restore',
+    guarded,
+    commandHandler(app, 'section.restore', scope.section('id')),
   );
   app.delete(
     '/api/sections/:id',

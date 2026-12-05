@@ -1,7 +1,8 @@
 import {
+  archivedSectionsOf,
   deleteCounts,
+  doneSectionOf,
   localDateString,
-  sectionOpenCount,
   sectionsOf,
   stepListTarget,
 } from '@onward/domain';
@@ -11,25 +12,22 @@ import { ApiError } from '../../api/client.js';
 import { useProject } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
 import { useT } from '../../i18n/index.js';
+import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { NotFound } from '../../app/NotFound.jsx';
 import { PageHeader, ProjectsCrumb } from '../../app/PageHeader.jsx';
 import { useUiStore } from '../../app/uiStore.js';
 import { useIsDesktop, useIsMobile } from '../../app/useMediaQuery.js';
 import { Badge } from '../../ui/Badge.jsx';
 import { Button } from '../../ui/Button.jsx';
-import { DeleteDialog } from '../../ui/DeleteDialog.jsx';
-import { EmptyState } from '../../ui/EmptyState.jsx';
 import { Fab } from '../../ui/Fab.jsx';
-import { ActionMenu, AnchoredMenu } from '../../ui/Menu.jsx';
-import { NameDialog } from '../../ui/NameDialog.jsx';
-import { MoveDialog } from '../move-dialog/MoveDialog.jsx';
+import { ActionMenu } from '../../ui/Menu.jsx';
+import { cx } from '../../ui/cx.js';
 import { TaskDetail } from '../task-detail/TaskDetail.jsx';
-import { AddRow } from './AddRow.jsx';
+import { downloadFile } from '../transfer/prepare.js';
+import { ProjectBoard, ProjectList } from './ProjectBody.jsx';
 import { ProjectContext } from './ProjectContext.js';
+import { ProjectDialogs, useProjectDialogs } from './ProjectDialogs.jsx';
 import styles from './ProjectPage.module.css';
-import { QuickAdd } from './QuickAdd.jsx';
-import { SectionCard } from './SectionCard.jsx';
-import { ProjectDnd } from './dnd.jsx';
 import { sectionRows } from './model.js';
 import { ROW, focusRowById, firstRow } from './rowDom.js';
 import { useLingering } from './useLingering.js';
@@ -38,8 +36,6 @@ import { useTaskActions } from './useTaskActions.js';
 import { useViewStore } from './viewStore.js';
 import { ViewOptionsMenu } from './ViewOptionsMenu.jsx';
 import { useViewPrefs } from './viewPrefs.js';
-import { downloadFile } from '../transfer/prepare.js';
-import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 
 /** S2 (+ S3): načte stav projektu a vykreslí ho; chyby a neexistující projekt ošetří tady. */
 export function ProjectPage() {
@@ -69,6 +65,10 @@ export function ProjectPage() {
   return <ProjectView key={projectId} projectId={projectId} state={state} />;
 }
 
+/**
+ * S2: stav, zkratky, hlavička, detail a dialogy projektu. Tělo stránky je seznam, nebo
+ * nástěnka (N14, `project.view`); obě dostávají stejné řádky (`rowsBySection`) a kontext.
+ */
 function ProjectView({ projectId, state }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,22 +77,29 @@ function ProjectView({ projectId, state }) {
   const actions = useTaskActions(projectId);
   const mobile = useIsMobile();
   const desktop = useIsDesktop();
+  const dialogs = useProjectDialogs();
 
   const match = useMatch('/p/:projectId/u/:taskId');
   const taskId = match?.params.taskId ?? null;
   const project = state.projects.get(projectId);
   const readOnly = project.status === 'archived';
+  const layout = project.view === 'board' ? 'board' : 'list';
+  const board = layout === 'board';
+  const doneSectionId = doneSectionOf(state, projectId);
   const today = localDateString();
 
   const expanded = useViewStore((s) => s.expanded);
   const doneOpen = useViewStore((s) => s.doneOpen);
-  const addingSection = useViewStore((s) => s.addingSection);
   const lastSectionId = useViewStore((s) => s.lastSectionId);
   const lingering = useLingering(state.tasks);
   const { sort, hideDone } = useViewPrefs(projectId);
 
   const sections = useMemo(() => sectionsOf(state, projectId), [state, projectId]);
   const sectionIds = useMemo(() => sections.map((s) => s._id), [sections]);
+  const archivedCount = useMemo(
+    () => archivedSectionsOf(state, projectId).length,
+    [state, projectId],
+  );
 
   const rowsBySection = useMemo(() => {
     const map = new Map();
@@ -102,16 +109,18 @@ function ProjectView({ projectId, state }) {
         sectionRows(state, section._id, {
           expanded,
           lingering,
-          topLevelOnly: mobile,
+          // Mobil a nástěnka: jen úkoly nejvyšší úrovně, pod-úkoly jako `n/m`.
+          topLevelOnly: mobile || board,
           sort,
           hideDone,
+          doneSection: section._id === doneSectionId,
         }),
       );
     }
     return map;
-  }, [state, sections, expanded, lingering, mobile, sort, hideDone]);
+  }, [state, sections, expanded, lingering, mobile, board, sort, hideDone, doneSectionId]);
 
-  // Roving tabindex: jedna zastávka Tab pro celý seznam.
+  // Roving tabindex: jedna zastávka Tab pro celý seznam (i nástěnku).
   const flatIds = useMemo(() => {
     const ids = [];
     for (const section of sections) {
@@ -175,29 +184,14 @@ function ProjectView({ projectId, state }) {
     if (id) refocusLater(() => document.querySelector(`${ROW}[data-row-id="${id}"]`));
   }, [navigate, location.state, projectId, taskId]);
 
-  // ----- dialogy a menu -----
-  const [menu, setMenu] = useState(null);
-  const anchorRef = useRef(null);
-  const [moveTask, setMoveTask] = useState(null);
-  const [renameSection, setRenameSection] = useState(null);
-  const [deleteSectionTarget, setDeleteSectionTarget] = useState(null);
-  const [renameProject, setRenameProject] = useState(false);
-  const [deleteProject, setDeleteProject] = useState(false);
-  const [quickAdd, setQuickAdd] = useState(false);
   const openShortcuts = useUiStore((s) => s.openShortcuts);
+  const { openMenu, setMoveTask: openMove, setRenameSection, setDeleteSection } = dialogs;
+  const removeTask = useCallback((task) => actions.remove(task), [actions]);
 
-  const openMenu = useCallback((task, anchor) => {
-    anchorRef.current = anchor;
-    setMenu(task._id);
-  }, []);
-  const openMove = useCallback((task) => setMoveTask(task), []);
-
-  const removeTask = useCallback(
-    (task) => {
-      actions.remove(task);
-    },
-    [actions],
-  );
+  const archiveProject = useCallback(() => {
+    run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
+    navigate('/');
+  }, [run, projectId, t, navigate]);
 
   const sectionActions = useMemo(
     () => ({
@@ -211,7 +205,7 @@ function ProjectView({ projectId, state }) {
             { message: t('project.toast.sectionDeleted') },
           );
         } else {
-          setDeleteSectionTarget(section);
+          setDeleteSection(section);
         }
       },
       move(section, direction) {
@@ -222,8 +216,27 @@ function ProjectView({ projectId, state }) {
       toggleCollapsed(section) {
         run('section.collapse', { id: section._id, collapsed: !section.collapsed });
       },
+      // N16
+      archive(section) {
+        run(
+          'section.archive',
+          { id: section._id },
+          { message: t('project.toast.sectionArchived', { name: section.name }) },
+        );
+      },
+      setDone(section) {
+        run(
+          'project.doneSection',
+          { id: projectId, sectionId: section?._id ?? null },
+          {
+            message: section
+              ? t('project.toast.doneSectionSet', { name: section.name })
+              : t('project.toast.doneSectionUnset'),
+          },
+        );
+      },
     }),
-    [actions, run, projectId, t],
+    [actions, run, projectId, t, setRenameSection, setDeleteSection],
   );
 
   const projectCounts = useMemo(() => deleteCounts(state, { projectId }), [state, projectId]);
@@ -235,6 +248,8 @@ function ProjectView({ projectId, state }) {
       readOnly,
       projectEmpty,
       mobile,
+      layout,
+      doneSectionId,
       today,
       sort,
       hideDone,
@@ -256,6 +271,8 @@ function ProjectView({ projectId, state }) {
       readOnly,
       projectEmpty,
       mobile,
+      layout,
+      doneSectionId,
       today,
       sort,
       hideDone,
@@ -288,6 +305,7 @@ function ProjectView({ projectId, state }) {
   useProjectShortcuts({
     projectId,
     readOnly,
+    board,
     detailOpen: Boolean(taskId),
     actions,
     getState: actions.state,
@@ -307,41 +325,6 @@ function ProjectView({ projectId, state }) {
     },
   });
 
-  // ----- menu řádku (⋯, pravé tlačítko, dlouhý stisk) -----
-  const menuTask = menu ? state.tasks.get(menu) : null;
-  const rowMenuItems = menuTask
-    ? [
-        {
-          id: 'indent',
-          label: t('project.menu.indent'),
-          icon: 'indent',
-          disabled: !actions.canIndent(menuTask._id),
-          onAction: () => actions.indent(menuTask._id),
-        },
-        {
-          id: 'outdent',
-          label: t('project.menu.outdent'),
-          icon: 'outdent',
-          disabled: !actions.canOutdent(menuTask._id),
-          onAction: () => actions.outdent(menuTask._id),
-        },
-        {
-          id: 'move',
-          label: t('project.menu.move'),
-          icon: 'move',
-          onAction: () => setMoveTask(menuTask),
-        },
-        {
-          id: 'delete',
-          label: t('project.menu.delete'),
-          icon: 'trash',
-          danger: true,
-          separatorBefore: true,
-          onAction: () => removeTask(menuTask),
-        },
-      ]
-    : [];
-
   const openFromLongPress = useCallback(
     (id) => {
       const row = document.querySelector(`${ROW}[data-row-id="${id}"]`);
@@ -352,43 +335,46 @@ function ProjectView({ projectId, state }) {
   );
 
   // ----- menu projektu -----
-  const exportItem = {
-    id: 'export-csv',
-    label: t('project.menu.exportCsv'),
-    icon: 'download',
-    separatorBefore: true,
-    onAction: () => downloadFile(`/api/projects/${projectId}/export.csv`),
-  };
+  const restore = () =>
+    run('project.restore', { id: projectId }, { message: t('project.toast.restored') });
+  const common = [
+    {
+      id: 'export-csv',
+      label: t('project.menu.exportCsv'),
+      icon: 'download',
+      separatorBefore: true,
+      onAction: () => downloadFile(`/api/projects/${projectId}/export.csv`),
+    },
+    ...(archivedCount > 0
+      ? [
+          {
+            id: 'archived-sections',
+            label: t('project.menu.archivedSections', { count: archivedCount }),
+            icon: 'archive',
+            onAction: () => dialogs.setArchivedSections(true),
+          },
+        ]
+      : []),
+    { id: 'keys', label: t('project.menu.keys'), icon: 'keyboard', onAction: openShortcuts },
+  ];
   const projectItems = readOnly
     ? [
-        {
-          id: 'restore',
-          label: t('project.menu.restore'),
-          icon: 'restore',
-          onAction: () =>
-            run('project.restore', { id: projectId }, { message: t('project.toast.restored') }),
-        },
+        { id: 'restore', label: t('project.menu.restore'), icon: 'restore', onAction: restore },
         {
           id: 'delete',
           label: t('project.menu.deleteEllipsis'),
           icon: 'trash',
           danger: true,
-          onAction: () => setDeleteProject(true),
+          onAction: () => dialogs.setDeleteProject(true),
         },
-        exportItem,
-        {
-          id: 'keys',
-          label: t('project.menu.keys'),
-          icon: 'keyboard',
-          onAction: openShortcuts,
-        },
+        ...common,
       ]
     : [
         {
           id: 'rename',
           label: t('project.menu.rename'),
           icon: 'edit',
-          onAction: () => setRenameProject(true),
+          onAction: () => dialogs.setRenameProject(true),
         },
         {
           id: 'section',
@@ -400,28 +386,23 @@ function ProjectView({ projectId, state }) {
           id: 'archive',
           label: t('project.menu.archive'),
           icon: 'archive',
-          onAction: () => {
-            run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
-            navigate('/');
-          },
+          onAction: archiveProject,
         },
         {
           id: 'delete',
           label: t('project.menu.deleteEllipsis'),
           icon: 'trash',
           danger: true,
-          onAction: () => setDeleteProject(true),
+          onAction: () => dialogs.setDeleteProject(true),
         },
-        exportItem,
-        {
-          id: 'keys',
-          label: t('project.menu.keys'),
-          icon: 'keyboard',
-          onAction: openShortcuts,
-        },
+        ...common,
       ];
 
   const detailOverlay = Boolean(taskId) && !desktop;
+  const detailTask = taskId ? state.tasks.get(taskId) : null;
+  // N16: úkol z archivovaného oddílu (otevřený z hledání) je jen pro čtení.
+  const detailReadOnly = readOnly || Boolean(state.sections.get(detailTask?.sectionId)?.archivedAt);
+  const Body = board ? ProjectBoard : ProjectList;
 
   return (
     <ProjectContext.Provider value={ctx}>
@@ -434,16 +415,7 @@ function ProjectView({ projectId, state }) {
             actions={
               <>
                 {readOnly ? (
-                  <Button
-                    icon="restore"
-                    onPress={() =>
-                      run(
-                        'project.restore',
-                        { id: projectId },
-                        { message: t('project.toast.restored') },
-                      )
-                    }
-                  >
+                  <Button icon="restore" onPress={restore}>
                     {t('project.restoreButton')}
                   </Button>
                 ) : mobile ? null : (
@@ -454,57 +426,19 @@ function ProjectView({ projectId, state }) {
                     {t('project.sectionButton')}
                   </Button>
                 )}
-                <ViewOptionsMenu projectId={projectId} />
+                <ViewOptionsMenu projectId={projectId} view={layout} />
                 <ActionMenu label={t('project.actions')} items={projectItems} />
               </>
             }
           />
-          <main className={styles.body}>
-            <div className={styles.narrow} data-tree-root="list">
-              {projectEmpty && !readOnly ? (
-                <div className={styles.e2}>
-                  <EmptyState
-                    icon="list"
-                    title={t('project.empty.title')}
-                    hint={t('project.empty.hint')}
-                  >
-                    {t('project.empty.body')}
-                  </EmptyState>
-                </div>
-              ) : null}
-              <ProjectDnd
-                state={state}
-                sectionIds={sectionIds}
-                rowsBySection={rowsBySection}
-                indentable={!mobile}
-                onLongPress={openFromLongPress}
-              >
-                {sections.map((section, index) => (
-                  <SectionCard
-                    key={section._id}
-                    section={section}
-                    rows={rowsBySection.get(section._id)}
-                    openCount={sectionOpenCount(state, section._id)}
-                    index={index}
-                    total={sections.length}
-                  />
-                ))}
-              </ProjectDnd>
-              {!readOnly ? (
-                <div className={styles.addSection}>
-                  <AddRow
-                    label={t('project.addSection')}
-                    ariaLabel={t('project.newSectionName')}
-                    open={addingSection}
-                    onOpen={() => useViewStore.getState().setAddingSection(true)}
-                    onClose={() => useViewStore.getState().setAddingSection(false)}
-                    onSubmit={({ title }) =>
-                      run('section.create', { id: crypto.randomUUID(), projectId, name: title })
-                    }
-                  />
-                </div>
-              ) : null}
-            </div>
+          <main className={cx(styles.body, board && styles.boardBody)}>
+            <Body
+              state={state}
+              sections={sections}
+              sectionIds={sectionIds}
+              rowsBySection={rowsBySection}
+              onLongPress={openFromLongPress}
+            />
           </main>
         </div>
 
@@ -512,7 +446,7 @@ function ProjectView({ projectId, state }) {
           <TaskDetail
             state={state}
             taskId={taskId}
-            readOnly={readOnly}
+            readOnly={detailReadOnly}
             mobile={mobile}
             today={today}
             actions={actions}
@@ -526,96 +460,19 @@ function ProjectView({ projectId, state }) {
       </div>
 
       {!readOnly && mobile && !taskId ? (
-        <Fab label={t('project.addTask')} onPress={() => setQuickAdd(true)} />
+        <Fab label={t('project.addTask')} onPress={() => dialogs.setQuickAdd(true)} />
       ) : null}
 
-      <AnchoredMenu
-        anchorRef={anchorRef}
-        open={Boolean(menuTask)}
-        onClose={() => setMenu(null)}
-        items={rowMenuItems}
-        label={
-          menuTask
-            ? t('project.rowActions', { title: menuTask.title })
-            : t('project.rowActionsGeneric')
-        }
-      />
-
-      <MoveDialog
-        task={moveTask}
-        onClose={() => setMoveTask(null)}
-        onMoved={(task, target) => {
-          if (target._id !== projectId && taskId === task._id) closeDetail();
-        }}
-      />
-
-      <QuickAdd
-        open={quickAdd}
-        onClose={() => setQuickAdd(false)}
+      <ProjectDialogs
+        dialogs={dialogs}
+        state={state}
+        projectId={projectId}
         sections={sections}
-        defaultSectionId={lastSectionId}
-        onSection={(id) => useViewStore.setState({ lastSectionId: id })}
-      />
-
-      {renameSection ? (
-        <NameDialog
-          isOpen
-          title={t('project.renameSection')}
-          icon="edit"
-          label={t('project.sectionName')}
-          initial={renameSection.name}
-          submitLabel={t('project.save')}
-          onClose={() => setRenameSection(null)}
-          onSubmit={(name) => run('section.rename', { id: renameSection._id, name })}
-        />
-      ) : null}
-
-      <NameDialog
-        isOpen={renameProject}
-        title={t('project.renameProject')}
-        icon="edit"
-        label={t('project.projectName')}
-        initial={project.name}
-        submitLabel={t('project.save')}
-        onClose={() => setRenameProject(false)}
-        onSubmit={(name) => run('project.rename', { id: projectId, name })}
-      />
-
-      {deleteSectionTarget ? (
-        <DeleteDialog
-          isOpen
-          kind="section"
-          name={deleteSectionTarget.name}
-          counts={deleteCounts(state, { sectionId: deleteSectionTarget._id })}
-          onClose={() => setDeleteSectionTarget(null)}
-          onConfirm={() =>
-            run(
-              'section.delete',
-              { id: deleteSectionTarget._id },
-              { message: t('project.toast.sectionDeleted') },
-            )
-          }
-        />
-      ) : null}
-
-      <DeleteDialog
-        isOpen={deleteProject}
-        kind="project"
-        name={project.name}
-        counts={projectCounts}
-        onClose={() => setDeleteProject(false)}
-        onArchive={
-          readOnly
-            ? undefined
-            : () => {
-                run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
-                navigate('/');
-              }
-        }
-        onConfirm={() => {
-          run('project.delete', { id: projectId }, { message: t('project.toast.deleted') });
-          navigate('/');
-        }}
+        readOnly={readOnly}
+        actions={actions}
+        taskId={taskId}
+        closeDetail={closeDetail}
+        onArchiveProject={archiveProject}
       />
     </ProjectContext.Provider>
   );

@@ -66,7 +66,7 @@ export function describeDeleted({ projects, sections, tasks }) {
  * Pravidla:
  * - nic z položky už nesmí existovat (jinak byla obnovena jinak, např. „Zpět“) → `TRASH_CONFLICT`,
  * - oddíl a úkol potřebují svůj projekt; ten musí existovat (`TRASH_TARGET_MISSING`) a být aktivní (I5),
- * - úkol, jehož oddíl mezitím zmizel, se vrátí do prvního oddílu projektu; chybí-li rodič,
+ * - úkol, jehož oddíl mezitím zmizel (nebo je archivovaný), se vrátí do prvního aktivního oddílu; chybí-li rodič,
  *   stane se úkolem nejvyšší úrovně (I2, I3),
  * - otevřený úkol pod mezitím dokončeným rodičem znovu otevře předky (I4).
  *
@@ -107,7 +107,10 @@ export function restoreDeleted(state, { deleted }, now) {
   const ids = new Set(deleted.tasks.map((t) => t._id));
   const root = deleted.tasks.find((t) => !ids.has(t.parentId));
   let sectionId = root.sectionId;
-  if (!state.sections.has(sectionId)) sectionId = sectionsOf(state, projectId)[0]._id;
+  // Oddíl zmizel nebo je archivovaný (N16, jen pro čtení): první aktivní oddíl projektu.
+  if (!state.sections.get(sectionId) || state.sections.get(sectionId).archivedAt) {
+    sectionId = sectionsOf(state, projectId)[0]._id;
+  }
   const parent = root.parentId ? state.tasks.get(root.parentId) : null;
   const parentId = parent && parent.sectionId === sectionId ? parent._id : null;
   const moved = sectionId !== root.sectionId || parentId !== root.parentId;

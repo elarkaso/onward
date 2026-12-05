@@ -43,6 +43,32 @@ describe.each([
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('/api/projects');
-    expect(JSON.parse(init.body)).toMatchObject({ name: 'Byt', sectionName });
+    expect(JSON.parse(init.body)).toMatchObject({
+      name: 'Byt',
+      sections: [{ name: sectionName }],
+      view: 'list',
+      doneSectionId: null,
+    });
+  });
+});
+
+describe('NewProjectDialog: šablona oddílů (N15)', () => {
+  it('Kanban založí tři oddíly, nástěnku a oddíl pro dokončené', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ opId: 'op-1', rev: {}, changes: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    renderDialog();
+    await userEvent.type(await screen.findByLabelText('Název projektu'), 'Web');
+    expect(screen.getByRole('radio', { name: /Prázdný/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', { name: /Kanban/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Vytvořit projekt' }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(body.sections.map((s) => s.name)).toEqual(['Backlog', 'Tento týden', 'Hotovo']);
+    expect(body.view).toBe('board');
+    expect(body.doneSectionId).toBe(body.sections[2].id);
   });
 });

@@ -45,6 +45,12 @@ export default {
     'projects.dialog.title': 'Nový projekt',
     'projects.dialog.label': 'Název projektu',
     'projects.dialog.submit': 'Vytvořit projekt',
+    'projects.template.label': 'Oddíly',
+    'projects.template.empty': 'Prázdný',
+    'projects.template.emptyHint': 'Jeden oddíl Úkoly, seznam',
+    'projects.template.kanban': 'Kanban',
+    'projects.template.kanbanHint':
+      'Backlog · Tento týden · Hotovo, nástěnka; dokončené se přesunou do Hotovo',
   },
 
   en: {
@@ -90,5 +96,11 @@ export default {
     'projects.dialog.title': 'New project',
     'projects.dialog.label': 'Project name',
     'projects.dialog.submit': 'Create project',
+    'projects.template.label': 'Sections',
+    'projects.template.empty': 'Empty',
+    'projects.template.emptyHint': 'One section Tasks, list',
+    'projects.template.kanban': 'Kanban',
+    'projects.template.kanbanHint':
+      'Backlog · This week · Done, board; completed tasks move to Done',
   },
 };

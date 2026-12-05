@@ -31,6 +31,10 @@ const SYMBOLS = {
   restore: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
+  // N14: posun sloupce nástěnky a rozvržení „Nástěnka“
+  left: 'M19 12H5M11 6l-6 6 6 6',
+  right: 'M5 12h14M13 6l6 6-6 6',
+  board: 'M4 5h4.5v14H4zM9.75 5h4.5v10h-4.5zM15.5 5H20v7h-4.5z',
   indent: 'M4 6h16M10 12h10M10 18h10M4 9l3 3-3 3',
   outdent: 'M4 6h16M10 12h10M10 18h10M7 9l-3 3 3 3',
   keyboard: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14.5h8',

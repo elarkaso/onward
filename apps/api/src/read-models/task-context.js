@@ -5,7 +5,8 @@ import { fromDb } from '../db/mapping.js';
  * Úkoly z pohledů a vyhledávání se zobrazují mimo svůj projekt, proto potřebují
  * „kontext“: kde leží (projekt › oddíl › rodiče) a ukazatel `n/m` pod-úkolů.
  *
- * Výstup: `{ ...task bez note, hasNote, context: { projectName, projectStatus, sectionName, parents },
+ * Výstup: `{ ...task bez note, hasNote, context: { projectName, projectStatus, sectionName,
+ *   sectionArchived, parents },
  * progress }`. Poznámka (až 20 000 znaků) se do seznamů neposílá, stačí vědět, že existuje.
  *
  * @param {import('mongodb').Db} db
@@ -23,7 +24,10 @@ export async function withContext(db, ownerId, tasks) {
     .toArray();
   const sections = await db
     .collection('sections')
-    .find({ ownerId, _id: { $in: sectionIds } }, { projection: { name: 1, rank: 1 } })
+    .find(
+      { ownerId, _id: { $in: sectionIds } },
+      { projection: { name: 1, rank: 1, archivedAt: 1 } },
+    )
     .toArray();
 
   // Předci: po úrovních nahoru, dokud nějaký rodič chybí (hloubka bývá 1–3).
@@ -74,6 +78,8 @@ export async function withContext(db, ownerId, tasks) {
         projectRank: project?.rank ?? '',
         sectionName: section?.name ?? '',
         sectionRank: section?.rank ?? '',
+        // N16: úkol v archivovaném oddílu je jen pro čtení (jako v archivovaném projektu).
+        sectionArchived: Boolean(section?.archivedAt),
         parents,
       },
       progress: progressById.get(task._id) ?? null,

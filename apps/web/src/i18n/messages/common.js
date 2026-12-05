@@ -6,6 +6,13 @@ export default {
   cs: {
     // ---------- počty ----------
     'count.tasks': { one: '{count} úkol', few: '{count} úkoly', other: '{count} úkolů' },
+    // počet bez čísla (číslo je vidět vedle, N14 sbalený sloupec)
+    'count.tasksWord': { one: 'úkol', few: 'úkoly', other: 'úkolů' },
+    'count.openTasksWord': {
+      one: 'otevřený úkol',
+      few: 'otevřené úkoly',
+      other: 'otevřených úkolů',
+    },
     'count.subtasks': {
       one: '{count} pod-úkol',
       few: '{count} pod-úkoly',
@@ -79,6 +86,8 @@ export default {
     'error.NETWORK': 'Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.',
     'error.TRASH_CONFLICT':
       'Položka už mezi daty je (byla obnovena jinak, třeba tlačítkem Zpět). Koš se aktualizoval.',
+    'error.SECTION_ARCHIVED':
+      'Oddíl je archivovaný a jeho úkoly jdou jen číst. Obnovte ho v menu projektu (Archivované oddíly).',
     'error.TRASH_TARGET_MISSING':
       'Projekt, do kterého položka patřila, je smazaný. Obnovte z koše nejdřív projekt.',
     'error.EMAIL_TAKEN':
@@ -123,6 +132,8 @@ export default {
 
   en: {
     'count.tasks': { one: '{count} task', other: '{count} tasks' },
+    'count.tasksWord': { one: 'task', other: 'tasks' },
+    'count.openTasksWord': { one: 'open task', other: 'open tasks' },
     'count.subtasks': { one: '{count} subtask', other: '{count} subtasks' },
     'count.sections': { one: '{count} section', other: '{count} sections' },
     'count.projects': { one: '{count} project', other: '{count} projects' },
@@ -174,6 +185,8 @@ export default {
     'error.NETWORK': 'Could not reach the server. Check your connection and try again.',
     'error.TRASH_CONFLICT':
       'The item is already back (restored another way, e.g. with Undo). The trash has been refreshed.',
+    'error.SECTION_ARCHIVED':
+      'The section is archived and its tasks are read-only. Restore it from the project menu (Archived sections).',
     'error.TRASH_TARGET_MISSING':
       'The project this item belonged to is deleted. Restore the project from the trash first.',
     'error.EMAIL_TAKEN': 'An account with this email already exists. Sign in or use another email.',

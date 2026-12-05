@@ -10,7 +10,10 @@ export const count = (kind, n) => t(`count.${kind}`, { count: n });
 
 /** Toast po dokončení: „Dokončeno“ nebo „Dokončeno včetně 2 pod-úkolů“. */
 export function completedMessage({ changes }) {
-  const extra = (changes.tasks?.upsert.length ?? 1) - 1;
+  // Jen nově dokončené: N16 přesun do oddílu pro dokončené mění i už hotové pod-úkoly.
+  const upserts = changes.tasks?.upsert ?? [];
+  const at = upserts[0]?.doneAt;
+  const extra = upserts.filter((task) => task.done && task.doneAt === at).length - 1;
   return extra > 0 ? t('toast.completedWithSubtasks', { count: extra }) : t('toast.completed');
 }
 

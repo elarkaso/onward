@@ -1,0 +1,35 @@
+/* N16: archivované oddíly */
+.archived {
+  display: grid;
+  gap: var(--space-4);
+}
+.archivedList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+.archivedItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+.archivedItem + .archivedItem {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.archivedName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-medium);
+}
+.archivedCount,
+.archivedHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+.archivedHint {
+  margin: 0;
+}

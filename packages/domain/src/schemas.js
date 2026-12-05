@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_SECTION_NAME } from './commands/projects.js';
 
 /** Limity délek (architektura 2.2, otevřená otázka 4). */
 export const LIMITS = { name: 200, title: 500, note: 20_000 };
@@ -32,15 +33,52 @@ export const dueSchema = z.iso.date().nullable();
  */
 const afterIdSchema = idSchema.nullable().optional();
 
+/** N14: rozvržení projektu. Chybí-li u staršího projektu, platí `list`. */
+export const PROJECT_VIEWS = /** @type {const} */ (['list', 'board']);
+
+/** N15: kolik oddílů smí mít nový projekt (šablony jich mají 1–3, víc je spíš chyba). */
+const MAX_NEW_SECTIONS = 20;
+
+/**
+ * N15: oddíly nového projektu. Klienti z doby před N15 (i změny čekající offline ve frontě)
+ * posílají jeden `sectionId` a volitelné `sectionName`; převedou se na jeden oddíl.
+ */
+const projectCreateSchema = z.preprocess(
+  (raw) => {
+    if (!raw || typeof raw !== 'object' || 'sections' in raw || !('sectionId' in raw)) return raw;
+    const { sectionId, sectionName, ...rest } = /** @type {any} */ (raw);
+    return { ...rest, sections: [{ id: sectionId, name: sectionName ?? DEFAULT_SECTION_NAME }] };
+  },
+  z
+    .object({
+      id: idSchema,
+      name: nameSchema,
+      // I1: aspoň jeden oddíl. Názvy jsou v jazyce uživatele (N8).
+      sections: z
+        .array(z.object({ id: idSchema, name: nameSchema }))
+        .min(1)
+        .max(MAX_NEW_SECTIONS),
+      view: z.enum(PROJECT_VIEWS).default('list'),
+      // N16: oddíl pro dokončené (jeden z `sections`), nebo žádný.
+      doneSectionId: idSchema.nullable().default(null),
+    })
+    .refine((v) => new Set(v.sections.map((s) => s.id)).size === v.sections.length, {
+      message: 'Duplicate section id',
+      path: ['sections'],
+    })
+    .refine((v) => v.doneSectionId === null || v.sections.some((s) => s.id === v.doneSectionId), {
+      message: 'doneSectionId must be one of sections',
+      path: ['doneSectionId'],
+    }),
+);
+
 export const inputSchemas = {
-  'project.create': z.object({
-    id: idSchema,
-    sectionId: idSchema,
-    name: nameSchema,
-    // Název výchozího oddílu v jazyce uživatele (N8); bez něj „Úkoly“.
-    sectionName: nameSchema.optional(),
-  }),
+  'project.create': projectCreateSchema,
   'project.rename': z.object({ id: idSchema, name: nameSchema }),
+  // N14: předvolba zobrazení (bez operace, jako `section.collapse`).
+  'project.view': z.object({ id: idSchema, view: z.enum(PROJECT_VIEWS) }),
+  // N16: oddíl pro dokončené úkoly; `null` = žádný.
+  'project.doneSection': z.object({ id: idSchema, sectionId: idSchema.nullable() }),
   'project.move': z.object({ id: idSchema, afterId: afterIdSchema }),
   'project.archive': z.object({ id: idSchema }),
   'project.restore': z.object({ id: idSchema }),
@@ -55,6 +93,9 @@ export const inputSchemas = {
   'section.move': z.object({ id: idSchema, afterId: afterIdSchema }),
   'section.delete': z.object({ id: idSchema }),
   'section.collapse': z.object({ id: idSchema, collapsed: z.boolean() }),
+  // N16: archivace oddílu (zmizí ze seznamu i nástěnky, data zůstanou jen pro čtení).
+  'section.archive': z.object({ id: idSchema }),
+  'section.restore': z.object({ id: idSchema }),
   'task.create': z.object({
     id: idSchema,
     sectionId: idSchema,

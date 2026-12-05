@@ -131,7 +131,11 @@ test('add a section and move a task there with „Přesunout do…“', async ({
   await page.keyboard.press('m');
   const dialog = page.getByRole('dialog');
   await dialog.getByPlaceholder('Hledat oddíl nebo projekt…').fill('Back');
-  await dialog.getByPlaceholder('Hledat oddíl nebo projekt…').press('Enter');
+  // Oddíl „Backlog“ mají i projekty z jiných testů (šablona Kanban, N15): volba v tomto projektu.
+  await dialog
+    .getByRole('group', { name: 'Rekonstrukce bytu' })
+    .getByRole('option', { name: 'Backlog' })
+    .click();
   await expect(toast(page)).toContainText('Přesunuto do Backlog');
 
   // Po obnovení stránky (data ze serveru) je úkol v Backlogu i s pod-úkolem (ukazatel 0/1)

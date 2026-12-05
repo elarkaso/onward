@@ -4,12 +4,16 @@
  * @type {Record<string, (input: any) => [method: string, path: string, body?: unknown]>}
  */
 export const HTTP = {
-  'project.create': (i) => [
-    'POST',
-    '/api/projects',
-    { id: i.id, sectionId: i.sectionId, name: i.name, sectionName: i.sectionName },
-  ],
+  // Celý vstup: N15 `sections`, `view`, `doneSectionId`. Změna z fronty uložená klientem před N15
+  // má `sectionId` / `sectionName`; server ji převede stejně jako schéma v doméně.
+  'project.create': (i) => ['POST', '/api/projects', i],
   'project.rename': (i) => ['PATCH', `/api/projects/${i.id}`, { name: i.name }],
+  'project.view': (i) => ['PATCH', `/api/projects/${i.id}`, { view: i.view }],
+  'project.doneSection': (i) => [
+    'PUT',
+    `/api/projects/${i.id}/done-section`,
+    { sectionId: i.sectionId },
+  ],
   'project.move': (i) => ['POST', `/api/projects/${i.id}/move`, afterBody(i)],
   'project.archive': (i) => ['POST', `/api/projects/${i.id}/archive`],
   'project.restore': (i) => ['POST', `/api/projects/${i.id}/restore`],
@@ -23,6 +27,8 @@ export const HTTP = {
   'section.collapse': (i) => ['PATCH', `/api/sections/${i.id}`, { collapsed: i.collapsed }],
   'section.move': (i) => ['POST', `/api/sections/${i.id}/move`, afterBody(i)],
   'section.delete': (i) => ['DELETE', `/api/sections/${i.id}`],
+  'section.archive': (i) => ['POST', `/api/sections/${i.id}/archive`],
+  'section.restore': (i) => ['POST', `/api/sections/${i.id}/restore`],
   'task.create': (i) => [
     'POST',
     '/api/tasks',

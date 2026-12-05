@@ -117,6 +117,10 @@ Všechny entity mají navíc `createdAt` a `updatedAt`.
 | | `note` | prostý text ≤ 20 000 znaků | |
 | | `done`, `doneAt` | bool, datum a čas | `doneAt` řadí skupinu „Dokončené (n)“ od nejnovějšího |
 | | `rank` | řetězec | zůstává i po dokončení, proto se znovu otevřený úkol vrátí na původní místo |
+| Projekt | `view` (N14) | `list` / `board` | rozvržení S2; předvolba bez operace (jako `collapsed`), chybí-li, platí `list` |
+| | `doneSectionId` (N16) | id oddílu nebo `null` | oddíl pro dokončené: dokončený úkol nejvyšší úrovně se do něj přesune |
+| Oddíl | `archivedAt` (N16) | datum a čas nebo `null` | archivovaný oddíl je skrytý a jen pro čtení (I10) |
+| Úkol | `doneFromSectionId` (N16) | id oddílu nebo `null` | odkud úkol přišel do oddílu pro dokončené; znovu otevřený se tam vrátí |
 
 Délkové limity jsou návrh, vize je neurčuje.
 
@@ -124,7 +128,7 @@ Délkové limity jsou návrh, vize je neurčuje.
 
 | # | Invariant | Kde se hlídá | Porušení |
 |---|---|---|---|
-| I1 | Projekt má vždy aspoň jeden oddíl. Nový projekt vznikne s oddílem „Úkoly“. | `CreateProject` zakládá oba dokumenty v jedné transakci. `DeleteSection` posledního oddílu odmítne. | 409 `LAST_SECTION` |
+| I1 | Projekt má vždy aspoň jeden oddíl. Nový projekt vznikne s oddílem „Úkoly“. **Aktualizace (N15, N16):** nový projekt vznikne s oddíly ze šablony (aspoň jeden); počítají se jen aktivní oddíly. | `CreateProject` zakládá projekt i oddíly v jedné transakci. `DeleteSection` a `ArchiveSection` posledního aktivního oddílu odmítne. | 409 `LAST_SECTION` |
 | I2 | Každý úkol patří do právě jednoho oddílu. Pod-úkol patří do oddílu (a projektu) svého kořene. | `MoveTask` přepíše `sectionId` a `projectId` celého podstromu. | – (nelze vyvolat) |
 | I3 | Strom je acyklický a rodič leží ve stejném oddílu. | `MoveTask` odmítne cíl uvnitř vlastního podstromu. | 409 `MOVE_INTO_SELF` |
 | I4 | **Hotový úkol má vždy všechny potomky hotové.** | `CompleteTask` kaskáduje dolů. `ReopenTask`, `CreateTask` pod hotovým rodičem a `MoveTask` otevřeného úkolu pod hotový kaskádují nahoru (znovu otevřou hotové předky). | – (pravidlo, ne chyba) |
@@ -133,6 +137,9 @@ Délkové limity jsou návrh, vize je neurčuje.
 | I7 | Sourozenci mají pořadí. Dokončený úkol si pořadí drží. | doménové funkce generují `rank` | – |
 | I8 | Data vidí a mění jen vlastník. | každý dotaz filtruje `ownerId` ze session | 404 (existence se neprozrazuje) |
 | I9 | „Zpět“ vrací jen poslední operaci vlastníka a jen dokud po ní nenastala další datová změna. | `UndoOperation` v transakci | 409 `UNDO_STALE` |
+| I10 | (N16) Archivovaný oddíl je jen pro čtení: jeho úkoly ani úkoly do něj se nemění, nejde přejmenovat ani přesunout. Ze seznamu, nástěnky, pohledů, počtů a cílů přesunu zmizí. | Příkazy úkolů (zdroj i cíl přesunu), `RenameSection`, `MoveSection`. Sbalit, smazat a obnovit ho jde. | 409 `SECTION_ARCHIVED` |
+
+**Aktualizace (N16):** I4 platí beze změny i s oddílem pro dokončené. `CompleteTask` úkolu nejvyšší úrovně ho s podstromem přesune na začátek oddílu pro dokončené (jedna operace). `MoveTask` otevřeného úkolu nejvyšší úrovně do tohoto oddílu ho dokončí i s potomky, vytažení hotového úkolu ven ho znovu otevře. `ReopenTask` vrátí úkol na začátek oddílu `doneFromSectionId`, nebo prvního jiného aktivního oddílu.
 
 ### 2.4 Životní cyklus
 
@@ -375,8 +382,9 @@ Příkazy místo obecného CRUD: změna `parentId` přes PATCH by obešla invari
 | přihlášení | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | `{email, password}` |
 | S1, S4, D3 | `GET /api/projects?status=active` (nebo `archived`), volitelně `&include=sections` | – |
 | S2 | `GET /api/projects/:id` | → `{project, sections, tasks}` |
-| `CreateProject` | `POST /api/projects` | `{id, name}` |
-| `RenameProject` | `PATCH /api/projects/:id` | `{name}` |
+| `CreateProject` | `POST /api/projects` | `{id, name, sections: [{id, name}], view?, doneSectionId?}` (N15; starší klienti `{id, sectionId, sectionName?}`) |
+| `RenameProject`, `SetProjectView` (N14) | `PATCH /api/projects/:id` | `{name}` nebo `{view}` |
+| `SetDoneSection` (N16) | `PUT /api/projects/:id/done-section` | `{sectionId}` (`null` = žádný) |
 | `MoveProject` | `POST /api/projects/:id/move` | `{afterId}` |
 | `ArchiveProject`, `RestoreProject` | `POST /api/projects/:id/archive`, `…/restore` | – |
 | `DeleteProject` | `DELETE /api/projects/:id` | – |
@@ -384,6 +392,7 @@ Příkazy místo obecného CRUD: změna `parentId` přes PATCH by obešla invari
 | `RenameSection`, `SetSectionCollapsed` | `PATCH /api/sections/:id` | `{name}` nebo `{collapsed}` |
 | `MoveSection` | `POST /api/sections/:id/move` | `{afterId}` |
 | `DeleteSection` | `DELETE /api/sections/:id` | – |
+| `ArchiveSection`, `RestoreSection` (N16) | `POST /api/sections/:id/archive`, `…/restore` | – |
 | `CreateTask` | `POST /api/tasks` | `{id, sectionId, parentId, afterId, title, priority?, due?, note?}` |
 | `UpdateTask` | `PATCH /api/tasks/:id` | `{title?, priority?, due?, note?}` |
 | `CompleteTask`, `ReopenTask` | `POST /api/tasks/:id/complete`, `…/reopen` | – |
@@ -393,7 +402,7 @@ Příkazy místo obecného CRUD: změna `parentId` přes PATCH by obešla invari
 | zdraví | `GET /api/health` | ping DB |
 
 - Odpověď zapisujícího příkazu: `{opId, rev, changes: {projects?, sections?, tasks?: {upsert: […], remove: [ids]}}}`. Klient ji sloučí do cache bez dalšího dotazu.
-- Chyby: `application/problem+json` (RFC 9457) s polem `code`: `VALIDATION` (400), `UNAUTHORIZED` (401), `NOT_FOUND` (404), `PROJECT_ARCHIVED`, `LAST_SECTION`, `MOVE_INTO_SELF`, `UNDO_STALE` (409). České texty skládá FE podle `code`, takže angličtina (roadmapa) nemění API.
+- Chyby: `application/problem+json` (RFC 9457) s polem `code`: `VALIDATION` (400), `UNAUTHORIZED` (401), `NOT_FOUND` (404), `PROJECT_ARCHIVED`, `LAST_SECTION`, `MOVE_INTO_SELF`, `UNDO_STALE`, `SECTION_ARCHIVED` (N16) (409). České texty skládá FE podle `code`, takže angličtina (roadmapa) nemění API.
 
 ## 5. Frontend
 

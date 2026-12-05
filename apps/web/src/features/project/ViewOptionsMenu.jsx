@@ -9,7 +9,8 @@ import {
   Separator,
   Text,
 } from 'react-aria-components';
-import { SORT_MODES } from '@onward/domain';
+import { PROJECT_VIEWS, SORT_MODES } from '@onward/domain';
+import { useCommand } from '../../api/useCommand.js';
 import { useT } from '../../i18n/index.js';
 import buttonStyles from '../../ui/Button.module.css';
 import { cx } from '../../ui/cx.js';
@@ -20,11 +21,14 @@ import { useViewPrefs, useViewPrefsStore } from './viewPrefs.js';
 
 /**
  * N9: „Zobrazení“ v hlavičce projektu: řazení (jedna volba) a „Skrýt dokončené“.
+ * N14: rozvržení seznam / nástěnka. Na rozdíl od řazení je to atribut projektu na serveru
+ * (`project.view`), takže platí na všech zařízeních.
  * Vybraná položka má fajfku, ne jen barvu. Tlačítko ukazuje změněný stav i textem.
- * @param {{ projectId: string }} props
+ * @param {{ projectId: string, view: 'list' | 'board' }} props
  */
-export function ViewOptionsMenu({ projectId }) {
+export function ViewOptionsMenu({ projectId, view }) {
   const t = useT();
+  const run = useCommand();
   const { sort, hideDone } = useViewPrefs(projectId);
   const update = useViewPrefsStore((s) => s.update);
 
@@ -32,7 +36,11 @@ export function ViewOptionsMenu({ projectId }) {
   if (sort !== 'manual') parts.push(t(`projectView.sort.${sort}`));
   if (hideDone) parts.push(t('projectView.hideDone'));
   const text = parts.length ? parts.join(' · ') : t('projectView.button');
-  const state = [t(`projectView.sort.${sort}`), ...(hideDone ? [t('projectView.hideDone')] : [])];
+  const state = [
+    t(`projectView.layout.${view}`),
+    t(`projectView.sort.${sort}`),
+    ...(hideDone ? [t('projectView.hideDone')] : []),
+  ];
 
   return (
     <MenuTrigger>
@@ -40,12 +48,44 @@ export function ViewOptionsMenu({ projectId }) {
         aria-label={t('projectView.buttonLabel', { state: state.join(', ') })}
         className={cx(buttonStyles.btn, buttonStyles.ghost, parts.length && styles.active)}
       >
-        <Icon name="list" />
+        <Icon name={view === 'board' ? 'board' : 'list'} />
         <span className={styles.label}>{text}</span>
         {parts.length ? <span className={styles.dot} aria-hidden="true" /> : null}
       </RacButton>
       <Popover placement="bottom end" className={menuStyles.popover}>
         <Menu className={menuStyles.menu} aria-label={t('projectView.button')}>
+          <MenuSection
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[view]}
+            onSelectionChange={(keys) => {
+              const [next] = keys;
+              if (next && next !== view) run('project.view', { id: projectId, view: next });
+            }}
+          >
+            <Header className={styles.heading}>{t('projectView.layoutHeading')}</Header>
+            {PROJECT_VIEWS.map((layout) => (
+              <MenuItem
+                key={layout}
+                id={layout}
+                textValue={t(`projectView.layout.${layout}`)}
+                className={menuStyles.item}
+              >
+                {({ isSelected }) => (
+                  <>
+                    <Check selected={isSelected} />
+                    <span className={menuStyles.text}>
+                      <Text slot="label">{t(`projectView.layout.${layout}`)}</Text>
+                      <Text slot="description" className={menuStyles.description}>
+                        {t(`projectView.layoutHint.${layout}`)}
+                      </Text>
+                    </span>
+                  </>
+                )}
+              </MenuItem>
+            ))}
+          </MenuSection>
+          <Separator className={menuStyles.separator} />
           <MenuSection
             selectionMode="single"
             disallowEmptySelection

@@ -26,7 +26,11 @@ export class World {
   }
 
   project(name, { sections = [] } = {}) {
-    this.run('project.create', { id: id(name), sectionId: id(`${name}/Úkoly`), name });
+    this.run('project.create', {
+      id: id(name),
+      name,
+      sections: [{ id: id(`${name}/Úkoly`), name: 'Úkoly' }],
+    });
     for (const section of sections) {
       this.run('section.create', { id: id(section), projectId: id(name), name: section });
     }

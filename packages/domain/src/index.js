@@ -3,6 +3,7 @@ export {
   LIMITS,
   PASSWORD_MIN_LENGTH,
   PRIORITIES,
+  PROJECT_VIEWS,
   changePasswordSchema,
   deleteAccountSchema,
   dueSchema,
@@ -19,6 +20,7 @@ export { compareRank, rankAfter } from './rank.js';
 export { COLLECTIONS, ChangeSet, applyChanges, createState, isEmptyChanges } from './state.js';
 export {
   ancestorIds,
+  archivedSectionsOf,
   SORT_MODES,
   childProgress,
   childrenOf,
@@ -37,9 +39,17 @@ export {
   visibleRows,
 } from './tree.js';
 export { COMMANDS, executeCommand, parseInput } from './commands/index.js';
-export { DEFAULT_NAMES, DEFAULT_SECTION_NAME } from './commands/projects.js';
+export {
+  DEFAULT_NAMES,
+  DEFAULT_SECTION_NAME,
+  PROJECT_TEMPLATES,
+  projectFromTemplate,
+} from './commands/projects.js';
+export { doneSectionOf } from './commands/guards.js';
 export {
   appendPosition,
+  boardCards,
+  columnStepTarget,
   indentTarget,
   moveToSectionTarget,
   projectDrop,

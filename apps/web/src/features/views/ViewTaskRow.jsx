@@ -56,7 +56,8 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
   // Okamžitá odezva: řádek se přeškrtne hned, pohled se po uložení načte znovu.
   const [doneOverride, setDoneOverride] = useState(null);
   const done = doneOverride ?? task.done;
-  const archived = task.context.projectStatus === 'archived';
+  // Archivovaný projekt i oddíl (N16) jsou jen pro čtení.
+  const archived = task.context.projectStatus === 'archived' || task.context.sectionArchived;
   const path = [task.context.projectName, task.context.sectionName, ...task.context.parents];
 
   async function onToggle() {

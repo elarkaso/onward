@@ -11,10 +11,13 @@ describe('projects (UC-01, UC-11, UC-12)', () => {
     expect(names(projectsByStatus(w.state.projects.values(), 'active'))).toEqual(['A', 'B']);
   });
 
-  it('the default section is named in the language the client sends (N8)', () => {
+  it('clients from before N15 send one sectionId (+ sectionName, N8); it becomes one section', () => {
     const w = new World();
     w.run('project.create', { id: id('E'), sectionId: id('E/s'), name: 'E', sectionName: 'Tasks' });
     expect(names(sectionsOf(w.state, id('E')))).toEqual(['Tasks']);
+    w.run('project.create', { id: id('F'), sectionId: id('F/s'), name: 'F' });
+    expect(names(sectionsOf(w.state, id('F')))).toEqual(['Úkoly']);
+    expect(w.state.projects.get(id('F'))).toMatchObject({ view: 'list', doneSectionId: null });
   });
 
   it('move puts the project right after `afterId`, null puts it first', () => {

@@ -77,6 +77,9 @@ export class Client {
   patch(url, payload) {
     return this.request('PATCH', url, payload);
   }
+  put(url, payload) {
+    return this.request('PUT', url, payload);
+  }
   delete(url, payload) {
     return this.request('DELETE', url, payload);
   }
@@ -85,7 +88,11 @@ export class Client {
   async createProject(name = 'Projekt') {
     const id = uuid();
     const sectionId = uuid();
-    const res = await this.post('/api/projects', { id, sectionId, name });
+    const res = await this.post('/api/projects', {
+      id,
+      name,
+      sections: [{ id: sectionId, name: 'Úkoly' }],
+    });
     if (res.statusCode !== 200) throw new Error(res.body);
     return { id, sectionId, res };
   }

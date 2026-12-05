@@ -6,7 +6,7 @@ const VIEW_LIMIT = 500;
 
 /**
  * N4: otevřené úkoly všech úrovní s termínem v rozsahu `(after, until]`, jen z aktivních
- * projektů (archiv je jen pro čtení). Používá index `{ownerId, done, due}`.
+ * projektů a oddílů (archiv je jen pro čtení). Používá index `{ownerId, done, due}`.
  *
  * @param {import('mongodb').Db} db
  * @param {{ ownerId: string, after: string | null, until: string }} range data `YYYY-MM-DD`
@@ -18,6 +18,12 @@ export async function dueTasks(db, { ownerId, after, until }) {
     .toArray();
   if (active.length === 0) return { tasks: [], truncated: false };
 
+  // N16: úkoly archivovaných oddílů jsou jen pro čtení a v pohledech se neukazují.
+  const archivedSections = await db
+    .collection('sections')
+    .find({ ownerId, archivedAt: { $ne: null } }, { projection: { _id: 1 } })
+    .toArray();
+
   const due = after === null ? { $ne: null, $lte: until } : { $gt: after, $lte: until };
   const found = await db
     .collection('tasks')
@@ -26,6 +32,7 @@ export async function dueTasks(db, { ownerId, after, until }) {
       done: false,
       due,
       projectId: { $in: active.map((p) => p._id) },
+      sectionId: { $nin: archivedSections.map((s) => s._id) },
     })
     .limit(VIEW_LIMIT + 1)
     .toArray();

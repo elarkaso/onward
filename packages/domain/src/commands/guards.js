@@ -30,3 +30,17 @@ export function assertActive(state, projectId) {
 
 /** Časová razítka nového dokumentu. */
 export const stamps = (iso) => ({ createdAt: iso, updatedAt: iso });
+
+/** N16: archivovaný oddíl je jen pro čtení (úkoly v něm ani do něj se nemění). */
+export function assertSectionActive(state, sectionId) {
+  if (getSection(state, sectionId).archivedAt) {
+    throw new DomainError('SECTION_ARCHIVED', `section ${sectionId}`);
+  }
+}
+
+/** N16: oddíl pro dokončené daného projektu, jen pokud existuje a je aktivní. */
+export function doneSectionOf(state, projectId) {
+  const id = state.projects.get(projectId)?.doneSectionId ?? null;
+  const section = id ? state.sections.get(id) : null;
+  return section && !section.archivedAt ? section._id : null;
+}

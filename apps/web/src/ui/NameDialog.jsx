@@ -6,7 +6,7 @@ import { Button } from './Button.jsx';
 import { AppDialog, DialogButtons } from './Dialog.jsx';
 import { TextField } from './TextField.jsx';
 
-function NameForm({ label, initial, submitLabel, onSubmit, onClose }) {
+function NameForm({ label, initial, submitLabel, onSubmit, onClose, children }) {
   const t = useT();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState(null);
@@ -36,6 +36,7 @@ function NameForm({ label, initial, submitLabel, onSubmit, onClose }) {
         }}
         onFocus={(event) => event.target.select()}
       />
+      {children}
       <DialogButtons>
         <Button variant="secondary" onPress={onClose}>
           {t('ui.cancel')}
@@ -50,7 +51,8 @@ function NameForm({ label, initial, submitLabel, onSubmit, onClose }) {
 
 /**
  * Dialog s jedním polem názvu (D1 nový projekt, přejmenování projektu a oddílu).
- * Enter potvrdí. Na mobilu je to spodní panel.
+ * Enter potvrdí. Na mobilu je to spodní panel. `children` = další volby pod polem
+ * (D1: šablona oddílů, N15).
  */
 export function NameDialog({
   isOpen,
@@ -61,6 +63,7 @@ export function NameDialog({
   submitLabel,
   icon,
   onSubmit,
+  children,
 }) {
   return (
     <AppDialog
@@ -76,7 +79,9 @@ export function NameDialog({
         submitLabel={submitLabel}
         onSubmit={onSubmit}
         onClose={onClose}
-      />
+      >
+        {children}
+      </NameForm>
     </AppDialog>
   );
 }

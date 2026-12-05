@@ -7,12 +7,16 @@ import {
   moveProject,
   renameProject,
   restoreProject,
+  setDoneSection,
+  setProjectView,
 } from './projects.js';
 import {
+  archiveSection,
   createSection,
   deleteSection,
   moveSection,
   renameSection,
+  restoreSection,
   setSectionCollapsed,
 } from './sections.js';
 import { completeTask, createTask, deleteTask, moveTask, reopenTask, updateTask } from './tasks.js';
@@ -25,6 +29,8 @@ import { restoreDeleted } from './trash.js';
 export const COMMANDS = {
   'project.create': { run: createProject, recordsOp: true },
   'project.rename': { run: renameProject, recordsOp: true },
+  'project.view': { run: setProjectView, recordsOp: false },
+  'project.doneSection': { run: setDoneSection, recordsOp: true },
   'project.move': { run: moveProject, recordsOp: true },
   'project.archive': { run: archiveProject, recordsOp: true },
   'project.restore': { run: restoreProject, recordsOp: true },
@@ -34,6 +40,8 @@ export const COMMANDS = {
   'section.move': { run: moveSection, recordsOp: true },
   'section.delete': { run: deleteSection, recordsOp: true },
   'section.collapse': { run: setSectionCollapsed, recordsOp: false },
+  'section.archive': { run: archiveSection, recordsOp: true },
+  'section.restore': { run: restoreSection, recordsOp: true },
   'task.create': { run: createTask, recordsOp: true },
   'task.update': { run: updateTask, recordsOp: true },
   'task.complete': { run: completeTask, recordsOp: true },

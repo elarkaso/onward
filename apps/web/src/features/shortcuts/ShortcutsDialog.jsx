@@ -23,6 +23,8 @@ export const SHORTCUT_ROWS = [
   [['Enter'], 'shortcuts.row.open'],
   [['Esc'], 'shortcuts.row.close'],
   [['Alt', '↑ / ↓'], 'shortcuts.row.reorder'],
+  [['←', '→'], 'shortcuts.row.columns'],
+  [['Alt', '← / →'], 'shortcuts.row.shiftColumn'],
   [['Ctrl', ']'], 'shortcuts.row.indent'],
   [['Ctrl', '['], 'shortcuts.row.outdent'],
   [['M'], 'shortcuts.row.moveTo'],

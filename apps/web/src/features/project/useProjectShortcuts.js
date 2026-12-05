@@ -1,6 +1,13 @@
 import { childrenOf, stepListTarget, sectionsOf } from '@onward/domain';
 import { useShortcuts } from '../shortcuts/useShortcuts.js';
-import { ROW, adjacentRow, focusRowById, focusedRow, rowTaskId } from './rowDom.js';
+import {
+  ROW,
+  adjacentRow,
+  focusRowById,
+  focusedRow,
+  neighbourColumnRow,
+  rowTaskId,
+} from './rowDom.js';
 
 /** Po změně pořadí se DOM přeuspořádá a fokus se může ztratit: vrátí se na prvek se stejným id. */
 export function refocusLater(find) {
@@ -8,10 +15,26 @@ export function refocusLater(find) {
 }
 
 /**
+ * Karta přesunutá do jiného sloupce je nový prvek DOM: fokus až ve chvíli, kdy se v cílovém
+ * oddílu vykreslí (nejvýš ~0,5 s, jinak se fokus nechá být).
+ */
+function focusWhenRendered(taskId, sectionId, frames = 30) {
+  const row = document.querySelector(
+    `[data-section-id="${sectionId}"] ${ROW}[data-row-id="${taskId}"]`,
+  );
+  if (row) row.focus();
+  else if (frames > 0)
+    requestAnimationFrame(() => focusWhenRendered(taskId, sectionId, frames - 1));
+}
+
+/**
  * Klávesové zkratky seznamu (vize 4.3). Všechny jednají na ŘÁDKU S FOKUSEM, ne na řádku otevřeném
  * v detailu. Handler vrací `false`, když se nic neprovedlo, aby prohlížeč zachoval výchozí chování.
  *
- * @param {{ projectId: string, readOnly: boolean, detailOpen: boolean, actions: any,
+ * N14: na nástěnce (`board`) ←/→ přechází mezi sloupci, Alt+←/→ přesune kartu do sousedního
+ * sloupce a Alt+↑/↓ posouvá jen uvnitř sloupce.
+ *
+ * @param {{ projectId: string, readOnly: boolean, board: boolean, detailOpen: boolean, actions: any,
  *   getState: () => any, run: (type: string, input: any, options?: any) => any,
  *   closeDetail: () => void, openTask: (task: any) => void, openMove: (task: any) => void,
  *   newTask: (sectionId: string | null) => void, setExpanded: (id: string, force?: boolean) => void,
@@ -22,6 +45,7 @@ export function useProjectShortcuts(deps) {
   const {
     projectId,
     readOnly,
+    board,
     detailOpen,
     actions,
     getState,
@@ -69,7 +93,7 @@ export function useProjectShortcuts(deps) {
     const row = focusedRow();
     if (row) {
       const id = rowTaskId(row);
-      if (!actions.step(id, direction)) return true;
+      if (!actions.step(id, direction, { withinSection: board })) return true;
       refocusLater(() => document.querySelector(`${ROW}[data-row-id="${id}"]`));
       return true;
     }
@@ -84,6 +108,25 @@ export function useProjectShortcuts(deps) {
       return true;
     }
     return false;
+  };
+
+  /** N14: ←/→ na nástěnce — karta na stejné výšce v nejbližším neprázdném sloupci. */
+  const column = (direction) => () => {
+    const row = focusedRow();
+    if (!row) return false;
+    const next = neighbourColumnRow(row, direction);
+    next?.focus();
+    return true;
+  };
+
+  /** N14: Alt+←/→ na nástěnce — karta do sousedního sloupce, fokus zůstane na ní. */
+  const shiftColumn = (direction) => () => {
+    const row = focusedRow();
+    if (!row || readOnly || !board) return false;
+    const id = rowTaskId(row);
+    const moving = actions.shiftColumn(id, direction);
+    if (moving) moving.applied.then(() => focusWhenRendered(id, moving.sectionId));
+    return true;
   };
 
   const reshape = (kind) => () => {
@@ -108,6 +151,7 @@ export function useProjectShortcuts(deps) {
     j: move('next'),
     k: move('prev'),
     ArrowRight: () => {
+      if (board) return column('right')();
       const row = focusedRow();
       const t = row && task(row);
       if (!t) return false;
@@ -118,6 +162,7 @@ export function useProjectShortcuts(deps) {
       return true;
     },
     ArrowLeft: () => {
+      if (board) return column('left')();
       const row = focusedRow();
       const t = row && task(row);
       if (!t) return false;
@@ -142,6 +187,8 @@ export function useProjectShortcuts(deps) {
     },
     'Alt+ArrowUp': step('up'),
     'Alt+ArrowDown': step('down'),
+    'Alt+ArrowLeft': shiftColumn('left'),
+    'Alt+ArrowRight': shiftColumn('right'),
     'Control+BracketRight': reshape('indent'),
     'Control+BracketLeft': reshape('outdent'),
     m: () => {

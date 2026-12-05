@@ -1,4 +1,11 @@
-import { childrenOf, indentTarget, outdentTarget, stepTarget, descendantIds } from '@onward/domain';
+import {
+  childrenOf,
+  columnStepTarget,
+  descendantIds,
+  indentTarget,
+  outdentTarget,
+  stepTarget,
+} from '@onward/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { keys } from '../../api/keys.js';
@@ -65,8 +72,11 @@ export function useTaskActions(projectId) {
         return true;
       },
 
-      /** Alt+↑/↓. */
-      step(taskId, direction) {
+      /**
+       * Alt+↑/↓. Na nástěnce (`withinSection`) jen uvnitř sloupce; do sousedního sloupce
+       * vede Alt+←/→.
+       */
+      step(taskId, direction, { withinSection = false } = {}) {
         if (!manualOrder()) {
           explainManualOnly();
           return false;
@@ -74,8 +84,28 @@ export function useTaskActions(projectId) {
         const current = state();
         const target = current && stepTarget(current, taskId, direction);
         if (!target) return false;
+        if (withinSection && target.sectionId !== current.tasks.get(taskId)?.sectionId)
+          return false;
         run('task.move', target);
         return true;
+      },
+
+      /**
+       * N14: Alt+←/→ na nástěnce — karta do sousedního sloupce na stejnou výšku.
+       * Vrací cílový oddíl a `applied` (změna je v cache), nebo `false`.
+       */
+      shiftColumn(taskId, direction) {
+        if (!manualOrder()) {
+          explainManualOnly();
+          return false;
+        }
+        const current = state();
+        const target = current && columnStepTarget(current, taskId, direction);
+        if (!target) return false;
+        // Do sbaleného sloupce by karta „zmizela“: sloupec se rozbalí.
+        const section = current.sections.get(target.sectionId);
+        if (section?.collapsed) run('section.collapse', { id: section._id, collapsed: false });
+        return { sectionId: target.sectionId, applied: run('task.move', target).applied };
       },
 
       canIndent(taskId) {

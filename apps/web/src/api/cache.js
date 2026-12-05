@@ -116,8 +116,11 @@ export function patchListStats(queryClient, projectId, state, today = localDateS
   let dueToday = 0;
   let overdue = 0;
   let nearestDue = null;
+  const sections = sectionsOf(state, projectId);
+  // N16: úkoly archivovaných oddílů se nepočítají (jako v souhrnu ze serveru).
+  const active = new Set(sections.map((s) => s._id));
   for (const task of state.tasks.values()) {
-    if (task.projectId !== projectId) continue;
+    if (task.projectId !== projectId || !active.has(task.sectionId)) continue;
     allTasks += 1;
     if (task.parentId !== null) subtasks += 1;
     if (task.done || !task.due) continue;
@@ -125,7 +128,6 @@ export function patchListStats(queryClient, projectId, state, today = localDateS
     else if (task.due === today) dueToday += 1;
     if (nearestDue === null || task.due < nearestDue) nearestDue = task.due;
   }
-  const sections = sectionsOf(state, projectId);
   for (const [key, list] of queryClient.getQueriesData({ queryKey: keys.allProjects })) {
     if (!list?.some((p) => p._id === projectId)) continue;
     queryClient.setQueryData(

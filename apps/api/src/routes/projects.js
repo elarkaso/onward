@@ -11,7 +11,7 @@ const listQuery = z.object({
   include: z.literal('sections').optional(),
 });
 
-/** Projekty: čtení (S1, S2, S4, D3) a příkazy UC-01, UC-02, UC-11, UC-12. */
+/** Projekty: čtení (S1, S2, S4, D3) a příkazy UC-01, UC-02, UC-11, UC-12, N14, N16. */
 export default async function projectRoutes(app) {
   const { db } = app.mongo;
   const scope = scopes(db);
@@ -45,7 +45,18 @@ export default async function projectRoutes(app) {
   });
 
   app.post('/api/projects', guarded, commandHandler(app, 'project.create', scope.allProjects));
-  app.patch('/api/projects/:id', guarded, commandHandler(app, 'project.rename', scope.projectOnly));
+  // Jedna cesta, dva příkazy: `{view}` je předvolba rozvržení (N14), `{name}` přejmenování.
+  const rename = commandHandler(app, 'project.rename', scope.projectOnly);
+  const setView = commandHandler(app, 'project.view', scope.projectOnly);
+  app.patch('/api/projects/:id', guarded, (request, reply) =>
+    request.body && 'view' in request.body ? setView(request, reply) : rename(request, reply),
+  );
+  // N16: oddíl pro dokončené `{ sectionId }` (`null` = žádný); potřebuje oddíly projektu.
+  app.put(
+    '/api/projects/:id/done-section',
+    guarded,
+    commandHandler(app, 'project.doneSection', scope.project('id')),
+  );
   app.post(
     '/api/projects/:id/move',
     guarded,

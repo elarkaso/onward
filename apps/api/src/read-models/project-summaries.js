@@ -34,36 +34,38 @@ export async function projectSummaries(db, { ownerId, status, today, includeSect
   const hasDue = { $ne: ['$due', null] };
   const count = (condition) => ({ $sum: { $cond: [condition, 1, 0] } });
 
-  const [taskStats, sections] = await Promise.all([
-    db
-      .collection('tasks')
-      .aggregate([
-        { $match: { ownerId, projectId: { $in: ids } } },
-        {
-          $group: {
-            _id: '$projectId',
-            open: count({ $and: [isTop, isOpen] }),
-            done: count({ $and: [isTop, { $eq: ['$done', true] }] }),
-            allTasks: { $sum: 1 },
-            subtasks: count({ $not: [isTop] }),
-            // $min ignoruje null, takže dostaneme nejbližší termín otevřených úkolů.
-            nearestDue: { $min: { $cond: [{ $and: [isOpen, hasDue] }, '$due', null] } },
-            dueToday: count({ $and: [isOpen, { $eq: ['$due', today] }] }),
-            // Pozor: v BSON je null < řetězec, proto nejdřív hasDue.
-            overdue: count({ $and: [isOpen, hasDue, { $lt: ['$due', today] }] }),
-          },
+  // N16: archivované oddíly (a jejich úkoly) se do počtů ani do cílů přesunu nepočítají.
+  const sections = await db
+    .collection('sections')
+    .find({ ownerId, projectId: { $in: ids } })
+    .toArray();
+  const archivedIds = sections.filter((s) => s.archivedAt).map((s) => s._id);
+
+  const taskStats = await db
+    .collection('tasks')
+    .aggregate([
+      { $match: { ownerId, projectId: { $in: ids }, sectionId: { $nin: archivedIds } } },
+      {
+        $group: {
+          _id: '$projectId',
+          open: count({ $and: [isTop, isOpen] }),
+          done: count({ $and: [isTop, { $eq: ['$done', true] }] }),
+          allTasks: { $sum: 1 },
+          subtasks: count({ $not: [isTop] }),
+          // $min ignoruje null, takže dostaneme nejbližší termín otevřených úkolů.
+          nearestDue: { $min: { $cond: [{ $and: [isOpen, hasDue] }, '$due', null] } },
+          dueToday: count({ $and: [isOpen, { $eq: ['$due', today] }] }),
+          // Pozor: v BSON je null < řetězec, proto nejdřív hasDue.
+          overdue: count({ $and: [isOpen, hasDue, { $lt: ['$due', today] }] }),
         },
-      ])
-      .toArray(),
-    db
-      .collection('sections')
-      .find({ ownerId, projectId: { $in: ids } })
-      .toArray(),
-  ]);
+      },
+    ])
+    .toArray();
 
   const statsById = new Map(taskStats.map(({ _id, ...s }) => [_id, s]));
   const sectionsById = new Map();
   for (const section of sections) {
+    if (section.archivedAt) continue;
     const list = sectionsById.get(section.projectId) ?? [];
     list.push(fromDb(section));
     sectionsById.set(section.projectId, list);

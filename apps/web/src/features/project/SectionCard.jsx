@@ -14,10 +14,16 @@ import { useProjectContext } from './ProjectContext.js';
 import { useSectionDnd } from './dnd.jsx';
 import styles from './SectionCard.module.css';
 import { useViewStore } from './viewStore.js';
+import { Badge } from '../../ui/Badge.jsx';
 
 /**
  * Karta oddílu: hlavička (sbalení, název `<h2>`, počet otevřených, +, ⋯), strom úkolů,
  * řádek přidání a skupina „Dokončené (n)“.
+ *
+ * N14: na nástěnce je to sloupec (stejný obsah, jen úkoly nejvyšší úrovně jako karty);
+ * sbalený sloupec je úzký svislý pruh s názvem a počtem. Každý sloupec je samostatný
+ * kořen pro šipky ↑/↓ (`data-tree-root`), ←/→ přechází mezi sloupci.
+ * N16: oddíl pro dokončené má štítek, hotové úkoly jsou jeho obsahem a nemá řádek přidání.
  *
  * @param {{ section: any, rows: { open: any[], done: any[], doneCount: number,
  *   hiddenDoneCount: number }, openCount: number,
@@ -35,6 +41,11 @@ export function SectionCard({ section, rows, openCount, index, total }) {
     useViewStore.getState();
   const collapsed = section.collapsed;
   const readOnly = ctx.readOnly;
+  const board = ctx.layout === 'board';
+  const isDoneSection = section._id === ctx.doneSectionId;
+  // V oddílu pro dokončené ukazuje hlavička počet karet (hotových úkolů), ne otevřených.
+  const shownCount = isDoneSection ? rows.open.length : openCount;
+  const countLabel = count(isDoneSection ? 'tasks' : 'openTasks', shownCount);
 
   const state = ctx.actions.state();
   const addParent = adding?.parentId ? state?.tasks.get(adding.parentId) : null;
@@ -101,17 +112,33 @@ export function SectionCard({ section, rows, openCount, index, total }) {
         },
         {
           id: 'up',
-          label: t('project.menu.moveUp'),
-          icon: 'up',
+          label: t(board ? 'project.menu.moveLeft' : 'project.menu.moveUp'),
+          icon: board ? 'left' : 'up',
           disabled: index === 0,
           onAction: () => ctx.sectionActions.move(section, 'up'),
         },
         {
           id: 'down',
-          label: t('project.menu.moveDown'),
-          icon: 'down',
+          label: t(board ? 'project.menu.moveRight' : 'project.menu.moveDown'),
+          icon: board ? 'right' : 'down',
           disabled: index === total - 1,
           onAction: () => ctx.sectionActions.move(section, 'down'),
+        },
+        {
+          id: 'done',
+          label: t(isDoneSection ? 'project.menu.unsetDoneSection' : 'project.menu.setDoneSection'),
+          icon: 'check-c',
+          separatorBefore: true,
+          description: isDoneSection ? undefined : t('project.menu.doneSectionHint'),
+          onAction: () => ctx.sectionActions.setDone(isDoneSection ? null : section),
+        },
+        {
+          id: 'archive',
+          label: t('project.menu.archiveSection'),
+          icon: 'archive',
+          disabled: total <= 1,
+          description: total <= 1 ? t('project.menu.lastSection') : undefined,
+          onAction: () => ctx.sectionActions.archive(section),
         },
         {
           id: 'delete',
@@ -128,17 +155,48 @@ export function SectionCard({ section, rows, openCount, index, total }) {
   const treeEmpty =
     rows.open.length === 0 && rows.done.length === 0 && rows.doneCount === 0 && !ctx.projectEmpty;
   const allDone = rows.open.length === 0 && rows.doneCount > 0;
+  const sectionClass = cx(
+    styles.section,
+    board && styles.column,
+    collapsed && styles.collapsed,
+    dnd.isDragging && styles.dragging,
+    dnd.isTaskOver && styles.dropTarget,
+  );
+
+  // N14: sbalený sloupec nástěnky = úzký pruh; celý je tlačítkem pro rozbalení a dál cílem tažení.
+  if (board && collapsed) {
+    return (
+      <section
+        {...dnd.nodeProps}
+        data-section-id={section._id}
+        className={cx(sectionClass, styles.strip)}
+      >
+        <button
+          type="button"
+          className={styles.stripButton}
+          aria-expanded={false}
+          onClick={() => ctx.sectionActions.toggleCollapsed(section)}
+        >
+          {/* Jméno skládá viditelný text (název, počet) se skrytými slovy pro čtečky (WCAG 2.5.3). */}
+          <Icon name="chev-r" />
+          <span className="sr-only">{t('project.section.expandStrip')} </span>
+          <span className={styles.stripName}>{section.name}</span>{' '}
+          <span className={styles.count}>{shownCount}</span>
+          <span className="sr-only">
+            {' '}
+            {t(isDoneSection ? 'count.tasksWord' : 'count.openTasksWord', { count: shownCount })}
+          </span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section
       {...dnd.nodeProps}
       data-section-id={section._id}
-      className={cx(
-        styles.section,
-        collapsed && styles.collapsed,
-        dnd.isDragging && styles.dragging,
-        dnd.isTaskOver && styles.dropTarget,
-      )}
+      {...(board ? { 'data-tree-root': 'board' } : {})}
+      className={sectionClass}
     >
       <div className={styles.header} data-section-header={section._id}>
         {!readOnly && !ctx.mobile ? (
@@ -158,18 +216,26 @@ export function SectionCard({ section, rows, openCount, index, total }) {
         <h2 id={headingId} className={styles.name}>
           {section.name}
         </h2>
-        <span className={styles.count} aria-label={count('openTasks', openCount)}>
-          {openCount}
+        <span className={styles.count} aria-label={countLabel}>
+          {shownCount}
         </span>
+        {isDoneSection ? (
+          <Badge tone="done" className={styles.doneBadge}>
+            <Icon name="check-c" />
+            {t('project.section.doneBadge')}
+          </Badge>
+        ) : null}
         <span className={styles.spacer} />
         {!readOnly ? (
           <>
-            <IconButton
-              label={t('project.section.newTask', { name: section.name })}
-              icon="plus"
-              size="sm"
-              onPress={beginAdding}
-            />
+            {!isDoneSection ? (
+              <IconButton
+                label={t('project.section.newTask', { name: section.name })}
+                icon="plus"
+                size="sm"
+                onPress={beginAdding}
+              />
+            ) : null}
             <ActionMenu
               label={t('project.section.actions', { name: section.name })}
               items={menuItems}
@@ -194,7 +260,11 @@ export function SectionCard({ section, rows, openCount, index, total }) {
             </div>
           ) : null}
 
-          {treeEmpty ? (
+          {treeEmpty && isDoneSection ? (
+            <EmptyState compact title={t('project.section.doneEmpty')}>
+              {t('project.section.doneEmptyHint')}
+            </EmptyState>
+          ) : treeEmpty ? (
             <EmptyState compact title={t('project.section.empty')}>
               {readOnly ? null : t('project.section.emptyHint')}
             </EmptyState>
@@ -202,7 +272,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
             <EmptyState compact title={t('project.section.allDone')} />
           ) : null}
 
-          {!readOnly ? (
+          {!readOnly && !isDoneSection ? (
             <AddRow
               label={t('project.addTask')}
               ariaLabel={t('project.section.newTaskName', { name: section.name })}

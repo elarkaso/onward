@@ -12,6 +12,7 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
+  horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
@@ -134,14 +135,17 @@ export function dropFor({ state, rowsBySection, taskId, blocked, requestedDepth 
  * Tažení (dnd-kit) pro celý projekt: řádky úkolů (v rámci oddílu i mezi oddíly; N13: posun
  * doprava / doleva mění zanoření), hlavičky oddílů. Myš, klávesnice a dotyk (dlouhý stisk 300 ms).
  * @param {{ state: any, sectionIds: string[], rowsBySection: Map<string, any>,
- *   indentable: boolean, onLongPress?: (taskId: string) => void, children: any }} props
- *   `indentable` = vodorovný posun mění hloubku (na mobilu ne: seznam ukazuje jen nejvyšší úroveň)
+ *   indentable: boolean, horizontal?: boolean, onLongPress?: (taskId: string) => void,
+ *   children: any }} props
+ *   `indentable` = vodorovný posun mění hloubku (na mobilu a nástěnce ne: jen nejvyšší úroveň),
+ *   `horizontal` = oddíly jsou sloupce vedle sebe (N14 nástěnka)
  */
 export function ProjectDnd({
   state,
   sectionIds,
   rowsBySection,
   indentable,
+  horizontal = false,
   onLongPress,
   children,
 }) {
@@ -268,7 +272,7 @@ export function ProjectDnd({
       <DragStateContext.Provider value={drag}>
         <SortableContext
           items={sectionIds.map(sectionSortId)}
-          strategy={verticalListSortingStrategy}
+          strategy={horizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}
         >
           {children}
         </SortableContext>
@@ -284,12 +288,16 @@ export function ProjectDnd({
   );
 }
 
-/** Props pro `TaskRow`: tažení + cíl pro upuštění. */
-/** @param {boolean} locked jen pro čtení nebo řazení podle termínu / priority (N9) */
-export function useRowDnd(task, depth, locked) {
+/**
+ * Props pro `TaskRow`: tažení + cíl pro upuštění.
+ * @param {boolean} locked jen pro čtení nebo řazení podle termínu / priority (N9)
+ * @param {boolean} [inDoneSection] N16: hotové úkoly oddílu pro dokončené jsou jeho obsahem
+ *   a jdou táhnout (vytažení ven je znovu otevře)
+ */
+export function useRowDnd(task, depth, locked, inDoneSection = false) {
   const drag = useContext(DragStateContext);
   const t = useT();
-  const draggable = !locked && !(task.done && depth === 0);
+  const draggable = !locked && !(task.done && depth === 0 && !inDoneSection);
   const {
     attributes,
     listeners,

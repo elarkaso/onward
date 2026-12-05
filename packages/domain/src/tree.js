@@ -80,8 +80,17 @@ export function depthOf(state, taskId) {
   return ancestorIds(state, taskId).length;
 }
 
-/** Oddíly projektu seřazené podle pořadí. */
+/** Oddíly projektu seřazené podle pořadí. N16: jen aktivní, archivované jsou skryté všude. */
 export function sectionsOf(state, projectId) {
+  return allSectionsOf(state, projectId).filter((s) => !s.archivedAt);
+}
+
+/** N16: archivované oddíly projektu (podle pořadí, obnovují se na své místo). */
+export function archivedSectionsOf(state, projectId) {
+  return allSectionsOf(state, projectId).filter((s) => s.archivedAt);
+}
+
+function allSectionsOf(state, projectId) {
   return [...state.sections.values()].filter((s) => s.projectId === projectId).sort(compareRank);
 }
 
@@ -149,7 +158,8 @@ export function deleteCounts(state, { sectionId, projectId, taskId }) {
     if (task.parentId === null || task._id === taskId) tasks += 1;
     else subtasks += 1;
   }
-  if (projectId) sections = sectionsOf(state, projectId).length;
+  // Smazání projektu smaže i archivované oddíly.
+  if (projectId) sections = allSectionsOf(state, projectId).length;
   return { sections, tasks, subtasks };
 }
 
