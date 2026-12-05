@@ -68,3 +68,26 @@ test.describe('TS1 bezpečnostní hlavičky', () => {
     await expect(page.frameLocator('iframe').getByRole('heading')).toHaveCount(0);
   });
 });
+
+/**
+ * TS9: změnový požadavek z cizího webu. `127.0.0.1` je pro prohlížeč jiný „site“ než
+ * `localhost`; `fetch` s `no-cors` a `text/plain` je „simple request“ bez preflightu, který
+ * prohlížeč odešle (jako formulář). API ho podle `Sec-Fetch-Site` odmítne dřív, než čte tělo.
+ */
+test.describe('TS9 CSRF', () => {
+  test('a cross-site request from another page is refused with 403', async ({ page }) => {
+    await page.goto('http://127.0.0.1:5174/login');
+    const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
+    await page.evaluate(() =>
+      fetch('http://localhost:5174/api/auth/login', {
+        method: 'POST',
+        mode: 'no-cors',
+        credentials: 'include',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify({ email: 'e2e@onward.local', password: 'onward-e2e' }),
+      }),
+    );
+    // Bez kontroly by přihlášení prošlo (200) nebo by tělo `text/plain` vrátilo 415.
+    expect((await response).status()).toBe(403);
+  });
+});

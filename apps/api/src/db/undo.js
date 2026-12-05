@@ -1,6 +1,7 @@
 import { DomainError } from '@onward/domain';
 import { fromDb } from './mapping.js';
 import { TX_OPTIONS, bumpRevisions } from './run-command.js';
+import { applyUsage, usageDelta } from './usage.js';
 
 /**
  * UC-14 „Zpět“: obnoví před-obraz poslední operace vlastníka (I9).
@@ -10,9 +11,9 @@ import { TX_OPTIONS, bumpRevisions } from './run-command.js';
  * už vrátit nejde (409 UNDO_STALE). Opakování (redo) MVP nemá.
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
- * @param {{ ownerId: string, opId: string }} params
+ * @param {{ ownerId: string, opId: string, quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
  */
-export async function undoOperation({ client, db }, { ownerId, opId }) {
+export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
   return client.withSession((session) =>
     session.withTransaction(async () => {
       const ops = db.collection('ops');
@@ -30,11 +31,18 @@ export async function undoOperation({ client, db }, { ownerId, opId }) {
       /** @type {Record<string, { upsert: any[], remove: string[] }>} */
       const changes = {};
       const track = (c) => (changes[c] ??= { upsert: [], remove: [] });
+      // TS6: dokumenty před a po vrácení (počty a velikost poznámek v `users.usage`).
+      const usage = [];
+      const projection = { note: 1 };
 
       for (const { c, _id, doc } of latest.before) {
         const collection = db.collection(c);
         if (doc === null) {
-          await collection.deleteOne({ _id, ownerId }, { session });
+          const removed = await collection.findOneAndDelete(
+            { _id, ownerId },
+            { session, projection },
+          );
+          usage.push({ c, before: removed, after: null });
           track(c).remove.push(_id);
           continue;
         }
@@ -47,9 +55,15 @@ export async function undoOperation({ client, db }, { ownerId, opId }) {
           );
           restored = { ...doc, rev: current?.rev ?? doc.rev };
         }
-        await collection.replaceOne({ _id, ownerId }, restored, { session, upsert: true });
+        const replaced = await collection.findOneAndReplace({ _id, ownerId }, restored, {
+          session,
+          upsert: true,
+          projection,
+        });
+        usage.push({ c, before: replaced, after: restored });
         if (c !== 'projects') track(c).upsert.push(fromDb(restored));
       }
+      await applyUsage(db, ownerId, usageDelta(usage), session, quotas);
 
       const projects = await bumpRevisions(db, ownerId, latest.projectIds, session);
       const removedProjects = changes.projects?.remove ?? [];

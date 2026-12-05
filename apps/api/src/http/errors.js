@@ -26,10 +26,9 @@ export function registerErrorHandling(app) {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {
       const status = HTTP_STATUS[error.code] ?? 400;
+      // TS6: limit pokusů říká, za kolik sekund se okno uvolní.
+      if (error.retryAfter) reply.header('retry-after', String(error.retryAfter));
       return sendProblem(reply, status, error.code, error.issues ? { issues: error.issues } : {});
-    }
-    if (error.statusCode === 429) {
-      return sendProblem(reply, 429, 'RATE_LIMITED', { detail: error.message });
     }
     // Duplicitní klíč: klientem zvolené id už existuje u jiného dokumentu.
     if (error.code === 11000) return sendProblem(reply, 409, 'CONFLICT');

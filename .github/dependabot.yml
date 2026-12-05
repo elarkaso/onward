@@ -1,0 +1,39 @@
+# TS10: automatické aktualizace závislostí, akcí a image (týdně). Minor + patch se slučují do
+# jedné PR na ekosystém, major zůstává zvlášť. Bezpečnostní aktualizace Dependabot vytváří
+# mimo skupiny (skupiny z tohoto souboru se na ně nevztahují, dokud nemají `applies-to`).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/web
+      - /ops/backup
+    schedule:
+      interval: weekly
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose-minor-patch:
+        update-types: [minor, patch]

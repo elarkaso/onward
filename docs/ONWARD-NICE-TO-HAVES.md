@@ -1,6 +1,6 @@
 # Nice-to-haves (po MVP)
 
-Verze 1.9 · 5. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
+Verze 1.10 · 5. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Seřazeno podle závislostí, jinak podle poměru přínos / náklad. Každá položka staví na hotovém MVP; N18 přidává do API nový kanál (SSE), ostatní jen příkazy a pole.
 
@@ -9,7 +9,7 @@ Seřazeno podle závislostí, jinak podle poměru přínos / náklad. Každá po
 | # | Položka | Náklad | Poznámka k realizaci |
 |---|---|---|---|
 | N17 | Paleta příkazů `Ctrl+K` | M | Princip „rychlost před funkcemi“. Jeden dialog: skok na projekt, oddíl (hledání jako v `MoveDialog`) a úkol (`/api/search`, N5) + akce (nový úkol, nový projekt, Dnes, Nadcházející, Koš, téma, jazyk). Zkratka `$mod+k` vedle `$mod+z` v `Shell.jsx` (funguje i při vypnutých jednoklávesových zkratkách). Offline jen projekty a oddíly z cache. |
-| N18 | Živá synchronizace mezi zařízeními | M | Dnes se data obnoví jen po fokusu okna (`refetchOnWindowFocus`, architektura riziko 7). API přidá SSE `GET /api/events`: po potvrzení transakce v `runCommand`, `undo`, importu a obnovení z koše pošle vlastníkovi `{ projectIds, rev }`; klient invaliduje dotčené dotazy (`invalidateDerived` + projekt), vlastní změny pozná podle `opId` a ignoruje, s rozpracovanými mutacemi (offline fronta, N7) čeká. Jedna instance API: emitter v paměti; víc instancí: change streams (replica set `rs0` už běží). Ověřit, že `encode` v `Caddyfile` stream nebufferuje. Odvolání session (N11) musí spojení ukončit. |
+| N18 | Živá synchronizace mezi zařízeními | M | Dnes se data obnoví jen po fokusu okna (`refetchOnWindowFocus`, architektura riziko 7). API přidá SSE `GET /api/events`: po potvrzení transakce v `runCommand`, `undo`, importu a obnovení z koše pošle vlastníkovi `{ projectIds, rev }`; klient invaliduje dotčené dotazy (`invalidateDerived` + projekt), vlastní změny pozná podle `opId` a ignoruje, s rozpracovanými mutacemi (offline fronta, N7) čeká. Jedna instance API: emitter v paměti; víc instancí: change streams (replica set `rs0` už běží). Ověřit, že `encode` v `Caddyfile` stream nebufferuje. Odvolání přihlášení musí spojení ukončit: od TS7 je přihlášení záznam v kolekci `sessions` (`request.sessionId`), který mažou odhlášení, odvolání jednoho i ostatních zařízení, změna hesla a smazání účtu; spojení se zaregistruje pod id přihlášení a tyto cesty ho zavřou. Otevřené spojení je jeden požadavek, limit `USER_RATE_LIMIT` (TS6) ho nevyčerpá. |
 
 
 Instrukce pro AI Agenta:
@@ -41,3 +41,6 @@ přidány položky N14 (nástěnka, fáze 1), N15 (šablony oddílů), N16 (nás
 
 Úpravy v rámci verze 1.9:
 položky N14 (nástěnka, fáze 1), N15 (šablony oddílů) a N16 (oddíl pro dokončené, archivace oddílu) hotové a odstraněny ze seznamu, viz `docs/reports-Nx/ONWARD-REPORT-N14-N16.md`. Znovu otevřený úkol z oddílu pro dokončené se vrací do oddílu, odkud přišel; archivovaný oddíl je jen pro čtení a najde ho hledání. Před N14 se `ProjectPage.jsx` rozdělil na tělo stránky (seznam / nástěnka) a dialogy.
+
+Úpravy v rámci verze 1.10:
+N18 upraveno podle TS7 (přihlášení jako záznam v `sessions`, spojení ukončí jeho smazání), viz `docs/reports-TSx/ONWARD-REPORT-TS6-TS10.md`.

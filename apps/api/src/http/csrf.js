@@ -1,0 +1,30 @@
+import { DomainError } from '@onward/domain';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * TS9: změnový požadavek (vše kromě GET/HEAD/OPTIONS) jen z vlastní stránky. Cookie
+ * `SameSite=Strict` nezastaví stránku ze stejného „site“ (sousední subdoména pod sdílenou
+ * doménou) ani chybu prohlížeče.
+ *
+ * - `Sec-Fetch-Site` (posílají všechny současné prohlížeče): jen `same-origin`, nebo `none`
+ *   (požadavek zadal uživatel sám, ne stránka).
+ * - Prohlížeč bez `Sec-Fetch-Site`: `Origin` musí odpovídat `Host` (za Caddy původní host,
+ *   `Origin: null` z izolovaného rámu neprojde).
+ * - Bez obou hlaviček nejde o požadavek z cizí stránky v prohlížeči (curl, CLI, testy).
+ *
+ * @param {import('fastify').FastifyRequest} request
+ */
+export async function rejectCrossSite(request) {
+  if (SAFE_METHODS.has(request.method)) return;
+  const site = request.headers['sec-fetch-site'];
+  if (site !== undefined) {
+    if (site === 'same-origin' || site === 'none') return;
+    throw new DomainError('CROSS_SITE', `Sec-Fetch-Site: ${site}`);
+  }
+  const origin = request.headers.origin;
+  if (origin === undefined) return;
+  if (URL.parse(origin)?.host !== request.host) {
+    throw new DomainError('CROSS_SITE', `Origin: ${origin}`);
+  }
+}

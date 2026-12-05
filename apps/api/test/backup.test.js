@@ -4,12 +4,14 @@ import { GenericContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMongo } from '../src/db/mongo.js';
-import { Client, useApp, uuid } from './helpers.js';
+import { Client, testDbUrl, useApp, uuid } from './helpers.js';
 
 /**
  * TS5: skripty služby `backup` (ops/backup) proti skutečné MongoDB: šifrovaná záloha →
  * obnova do jiné databáze → API nad obnovenou databází vrátí stejná data. Kontejner sdílí
  * síť s MongoDB z global-setup (localhost:27017) a běží ve stejném image jako v compose.
+ * TS8: stejné přihlašování jako v produkci: záloha pod uživatelem `backup` (role backup) s heslem
+ * v souboru, obnova pod rootem (role `backup` obnovovat nesmí).
  */
 const ctx = useApp({ registration: 'open' });
 /** @type {import('testcontainers').StartedTestContainer} */
@@ -17,17 +19,31 @@ let backup;
 
 /** Spustí příkaz v kontejneru záloh. */
 const run = (script, env = {}) => backup.exec(['bash', '-c', script], { env });
+/** Obnova potřebuje roli restore: jako v ops/backup/restore.sh pod rootem z jiného souboru. */
+const asRoot = { MONGO_RESTORE_PASSWORD_FILE: '/run/secrets/mongo_root_password' };
 const files = async (dir = '/backup') =>
   (await run(`ls -A ${dir}`)).stdout.split('\n').filter(Boolean).sort();
 
 beforeAll(async () => {
+  const rootPassword = new URL(inject('mongoUrl')).password;
+  const backupPassword = randomBytes(16).toString('hex');
+  await ctx.mongo.client.db('admin').command({
+    createUser: 'backup',
+    pwd: backupPassword,
+    roles: [{ role: 'backup', db: 'admin' }],
+  });
   const image = await GenericContainer.fromDockerfile(
     fileURLToPath(new URL('../../../ops/backup', import.meta.url)),
   ).build('onward-backup:test', { deleteOnExit: false });
   backup = await image
     .withNetworkMode(`container:${inject('mongoContainerId')}`)
+    .withCopyContentToContainer([
+      { content: backupPassword, target: '/run/secrets/mongo_backup_password', mode: 0o400 },
+      { content: rootPassword, target: '/run/secrets/mongo_root_password', mode: 0o400 },
+    ])
     .withEnvironment({
-      MONGO_URL: `mongodb://localhost:27017/${ctx.mongo.db.databaseName}?directConnection=true`,
+      MONGO_URL: `mongodb://backup@localhost:27017/${ctx.mongo.db.databaseName}?directConnection=true&authSource=admin`,
+      MONGO_PASSWORD_FILE: '/run/secrets/mongo_backup_password',
     })
     .withCommand(['sleep', 'infinity'])
     .start();
@@ -40,7 +56,7 @@ afterAll(async () => {
 
 /** API nad obnovenou databází; po testu databázi smaže. */
 async function withRestoredApi(dbName, use) {
-  const mongo = await connectMongo(`${inject('mongoUrl')}/${dbName}?directConnection=true`);
+  const mongo = await connectMongo(testDbUrl(dbName));
   const app = await buildApp({
     mongo,
     config: { sessionKey: randomBytes(32), cookieSecure: false },
@@ -73,14 +89,32 @@ describe('zálohy (TS5)', () => {
     expect((await run(`head -c 21 /backup/${archive}`)).stdout).toBe('age-encryption.org/v1');
     expect((await run('backup-healthcheck')).exitCode).toBe(0);
 
+    // Uživatel `backup` smí zálohovat, ne obnovovat; bez hesla se obnova ani nepokusí.
+    const noRestoreRole = await run(
+      `restore --identity /root/key.txt --to-db nope /backup/${archive}`,
+    );
+    expect(noRestoreRole.exitCode).toBe(2);
+    expect(noRestoreRole.stderr).toContain('MONGO_RESTORE_PASSWORD_FILE');
+    const asBackupUser = await run(
+      `restore --identity /root/key.txt --to-db nope /backup/${archive}`,
+      {
+        ...asRoot,
+        MONGO_RESTORE_USER: 'backup',
+        MONGO_RESTORE_PASSWORD_FILE: '/run/secrets/mongo_backup_password',
+      },
+    );
+    expect(asBackupUser.exitCode).not.toBe(0);
+    expect(asBackupUser.output).toContain('not authorized');
+
     // Bez klíče obnova neproběhne.
-    const noKey = await run(`restore --to-db x_${uuid().slice(0, 8)} /backup/${archive}`);
+    const noKey = await run(`restore --to-db x_${uuid().slice(0, 8)} /backup/${archive}`, asRoot);
     expect(noKey.exitCode).not.toBe(0);
     expect(noKey.stderr).toContain('--identity');
 
     const target = `${ctx.mongo.db.databaseName}_restored`;
     const restored = await run(
       `restore --identity /root/key.txt --to-db ${target} /backup/${archive}`,
+      asRoot,
     );
     expect(restored.exitCode, restored.output).toBe(0);
     await withRestoredApi(target, async (app) => {
@@ -96,6 +130,7 @@ describe('zálohy (TS5)', () => {
     const piped = `${ctx.mongo.db.databaseName}_piped`;
     const fromStdin = await run(
       `age -d -i /root/key.txt /backup/${archive} | restore --to-db ${piped} -`,
+      asRoot,
     );
     expect(fromStdin.exitCode, fromStdin.output).toBe(0);
     await withRestoredApi(piped, async (app) => {
@@ -119,6 +154,16 @@ describe('zálohy (TS5)', () => {
     const unhealthy = await run('backup-healthcheck');
     expect(unhealthy.exitCode).toBe(1);
     expect(unhealthy.stdout).toContain('no successful backup');
+
+    // Špatné heslo: záloha selže a heslo se nikde nevypíše.
+    await run('printf %s wrong-pw-1234 > /tmp/wrong-password');
+    const wrongPassword = await run('backup --once', {
+      MONGO_PASSWORD_FILE: '/tmp/wrong-password',
+    });
+    expect(wrongPassword.exitCode).not.toBe(0);
+    expect(wrongPassword.stderr).toContain('FAILED');
+    expect(wrongPassword.output).not.toContain('wrong-pw-1234');
+    expect(await files()).toEqual(['onward-2000-01-01T000000Z.archive.gz']);
 
     const ok = await run('backup --once');
     expect(ok.exitCode, ok.output).toBe(0);

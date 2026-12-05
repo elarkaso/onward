@@ -30,9 +30,10 @@ export async function exportAll(db, ownerId) {
  * takže ho „Zpět“ celý odstraní (před-obraz = samé `doc: null`).
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
- * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan, names?: any }} params
+ * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan, names?: any,
+ *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
  */
-export async function importPlan({ client, db }, { ownerId, plan, names }) {
+export async function importPlan({ client, db }, { ownerId, plan, names, quotas }) {
   return client.withSession((session) =>
     session.withTransaction(async () => {
       const now = new Date();
@@ -50,7 +51,7 @@ export async function importPlan({ client, db }, { ownerId, plan, names }) {
       // Prázdný výchozí stav: všechny dokumenty jsou nové (insertOne, před-obraz null).
       const empty = createState();
       const before = beforeImage(empty, changes, ownerId);
-      await writeChanges(db, ownerId, changes, session, empty);
+      await writeChanges(db, ownerId, changes, session, empty, quotas);
       await bumpRevisions(db, ownerId, projectIds, session);
       const opId = await recordOperation(db, session, {
         ownerId,

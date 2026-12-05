@@ -7,6 +7,14 @@ import { connectMongo, ensureIndexes } from '../src/db/mongo.js';
 export const uuid = () => randomUUID();
 
 /**
+ * Adresa testovací databáze `dbName` na MongoDB z global-setup. TS8: s přihlášením (root v db
+ * `admin`), proto `authSource=admin`.
+ * @param {string} dbName
+ */
+export const testDbUrl = (dbName) =>
+  `${inject('mongoUrl')}/${dbName}?directConnection=true&authSource=admin`;
+
+/**
  * Připraví aplikaci nad vlastní databází (každý testovací soubor má svou,
  * takže se testy navzájem neovlivní) a vrátí pomocníky.
  * @param {Record<string, unknown>} [config] přepsání konfigurace (např. režim registrace)
@@ -16,7 +24,7 @@ export function useApp(config = {}) {
 
   beforeAll(async () => {
     const dbName = `onward_test_${randomBytes(4).toString('hex')}`;
-    ctx.mongo = await connectMongo(`${inject('mongoUrl')}/${dbName}?directConnection=true`);
+    ctx.mongo = await connectMongo(testDbUrl(dbName));
     await ensureIndexes(ctx.mongo.db);
     ctx.app = await buildApp({
       mongo: ctx.mongo,

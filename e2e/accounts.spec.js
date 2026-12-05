@@ -147,4 +147,47 @@ test.describe('N11 více uživatelů', () => {
       await borrowedContext.close();
     }
   });
+
+  test('the account page lists signed-in devices; signing out one ends only its session (TS7)', async ({
+    page,
+    browser,
+  }) => {
+    const account = await registerViaUi(page);
+    const { baseURL, locale, timezoneId } = test.info().project.use;
+    const phoneContext = await browser.newContext({
+      baseURL,
+      locale,
+      timezoneId,
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    });
+    const phone = await phoneContext.newPage();
+    try {
+      await phone.goto('/login');
+      await signIn(phone, account);
+      await expect(phone.getByRole('heading', { name: 'Projekty', level: 1 })).toBeVisible();
+
+      await page.getByRole('link', { name: 'Účet' }).click();
+      const devices = page
+        .getByRole('region', { name: 'Přihlášená zařízení' })
+        .getByRole('listitem');
+      await expect(devices).toHaveCount(2);
+      // Projekt `desktop` posílá User-Agent Chromu pro Windows (devices['Desktop Chrome']).
+      await expect(devices.first()).toContainText('Chrome, Windows');
+      await expect(devices.first()).toContainText('Toto zařízení');
+      await expect(devices.nth(1)).toContainText('Safari, iOS');
+      await scanA11y(page, 'účet se zařízeními');
+
+      await devices.nth(1).getByRole('button', { name: 'Odhlásit Safari, iOS' }).click();
+      await expect(toast(page)).toContainText('Zařízení Safari, iOS je odhlášené');
+      await expect(devices).toHaveCount(1);
+
+      await phone.reload();
+      await expect(phone.getByRole('heading', { name: 'Přihlášení' })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Účet', level: 1 })).toBeVisible();
+    } finally {
+      await phoneContext.close();
+    }
+  });
 });

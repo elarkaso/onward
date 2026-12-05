@@ -3,9 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * E2E testy toků z kap. 4.2 vize. Spouští vlastní API (port 3100) nad
  * oddělenou databází `onward_e2e` a Vite (port 5174), vývojová data nechá být.
- * Předpoklad: běží MongoDB z `npm run db:up`.
+ * Předpoklad: `npm run secrets` a běží MongoDB z `npm run db:up`.
+ * TS8: připojení jako uživatel `onward`; heslo doplní API ze secrets/mongo_api_password
+ * (config.js), a vývojová `db:up` mu proto dává právo zápisu i na `onward_e2e` (compose.dev.yaml).
  */
-const E2E_MONGO = 'mongodb://localhost:27017/onward_e2e?directConnection=true';
+const E2E_MONGO =
+  'mongodb://onward@localhost:27017/onward_e2e?directConnection=true&authSource=admin';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -48,13 +51,14 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/api/src/server.js',
-      // Testy se přihlašují opakovaně ze stejné IP, limit pokusů se proto zvedá.
+      // Testy se přihlašují opakovaně ze stejné IP a všechny sdílí jeden účet, limity se proto zvedají.
       env: {
         MONGO_URL: E2E_MONGO,
         PORT: '3100',
         LOG_LEVEL: 'warn',
         LOGIN_RATE_LIMIT: '1000',
         REGISTER_RATE_LIMIT: '1000',
+        USER_RATE_LIMIT: '100000',
         // TS4: výchozí je zavřená registrace; E2E registraci testuje (accounts.spec.js).
         REGISTRATION: 'open',
       },

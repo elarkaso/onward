@@ -1,7 +1,8 @@
 import helmet from '@fastify/helmet';
-import rateLimit from '@fastify/rate-limit';
 import { DomainError } from '@onward/domain';
 import Fastify from 'fastify';
+import { DEFAULT_QUOTAS } from './db/usage.js';
+import { rejectCrossSite } from './http/csrf.js';
 import { registerErrorHandling } from './http/errors.js';
 import { registerAuth } from './plugins/auth.js';
 import authRoutes from './routes/auth.js';
@@ -24,12 +25,16 @@ export async function buildApp({ mongo, config, logger = false }) {
   // trustProxy: request.ip = skutečný klient za Caddy (limity pokusů podle IP, N11).
   const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: config.trustProxy ?? false });
   app.decorate('mongo', mongo);
+  // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“).
+  app.decorate('quotas', config.quotas ?? DEFAULT_QUOTAS);
 
+  // TS9: jediný formát těla je JSON. Výchozí parser `text/plain` by z formuláře cizí stránky
+  // udělal „simple request“ bez preflightu; jiný Content-Type teď vrací 415.
   // Prázdné JSON tělo (např. POST …/complete s Content-Type) = prázdný objekt. Neprázdné čte
   // výchozí parser Fastify (secure-json-parse): `__proto__` a `constructor.prototype` → 400 (TS2).
   // Tělo musí být objekt: `commandHandler` a limity přihlášení čtou pole ještě před validací.
   const parseJson = app.getDefaultJsonParser('error', 'error');
-  app.removeContentTypeParser('application/json');
+  app.removeAllContentTypeParsers();
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
     if (body === '') return done(null, {});
     parseJson(request, body, (error, value) => {
@@ -42,9 +47,9 @@ export async function buildApp({ mongo, config, logger = false }) {
   });
 
   registerErrorHandling(app);
+  app.addHook('onRequest', rejectCrossSite);
   // HSTS posílá Caddy (tam končí TLS) a jen pro skutečnou doménu, ne pro localhost (TS1).
   await app.register(helmet, { strictTransportSecurity: false });
-  await app.register(rateLimit, { global: false });
   await registerAuth(app, config);
 
   await app.register(authRoutes, {

@@ -232,7 +232,8 @@ Při chybě (409, 5xx, výpadek sítě po opakování) vrátí klient cache do s
 
 | Kolekce | Obsah |
 |---|---|
-| `users` | účet: e-mail, hash hesla |
+| `users` | účet: e-mail, hash hesla; od TS6 i `usage` (počty projektů, oddílů a úkolů, velikost poznámek pro kvóty) |
+| `sessions` | **TS7:** přihlášení na jednom zařízení (`userId`, prohlížeč a systém, `createdAt`, `lastSeenAt`, TTL `expiresAt` = platnost cookie). Cookie nese jen jeho id. |
 | `projects` | projekty včetně `rev` |
 | `sections` | oddíly (`projectId`) |
 | `tasks` | úkoly všech úrovní, plochě |
@@ -297,7 +298,7 @@ Dokument operace:
 | `ops` | `{ownerId: 1, at: -1}` | „je to poslední operace?“ (I9) |
 | `ops` | `{at: 1}`, `expireAfterSeconds: 86400` | automatický úklid operací po 24 h |
 
-> **Aktualizace:** pro I9 slouží index `{ownerId: 1, seq: -1}` (plán, O3). Od N6 řídí úklid `ops` TTL index `{expiresAt: 1}`: smazání 30 dní kvůli koši, ostatní operace 24 h. Přibyly indexy `tasks {ownerId, done, due}` a `{ownerId, parentId}` (N4) a `ops {ownerId, type, at}` (N6).
+> **Aktualizace:** pro I9 slouží index `{ownerId: 1, seq: -1}` (plán, O3). Od N6 řídí úklid `ops` TTL index `{expiresAt: 1}`: smazání 30 dní kvůli koši, ostatní operace 24 h. Přibyly indexy `tasks {ownerId, done, due}` a `{ownerId, parentId}` (N4), `ops {ownerId, type, at}` (N6) a `sessions {userId, lastSeenAt}` s TTL indexem `{expiresAt: 1}` (TS7).
 
 Indexy zakládá API při startu (`createIndexes` je idempotentní). Tvar dokumentů hlídá zod na vstupu API, jiná cesta zápisu do DB není.
 
@@ -321,7 +322,7 @@ Indexy zakládá API při startu (`createIndexes` je idempotentní). Tvar dokume
 | Validace | zod v `@onward/domain`, napojený přes `fastify-type-provider-zod` (funguje i v JS) | jedno schéma pro formuláře FE i vstup API | JSON Schema + ajv (vestavěné ve Fastify, ale druhá kopie pro FE) |
 | Přístup k DB | oficiální ovladač `mongodb` | transakce, `bulkWrite` a agregace napřímo. Pravidla žijí v doméně, ODM by je duplikoval. | Mongoose (schémata a middleware jsou druhé místo pro pravidla) |
 | Pořadí | `fractional-indexing` | viz 3.1 | celočíselné pozice (přesun přečísluje sourozence) |
-| Autentizace | jeden účet: e-mail + heslo (`@node-rs/argon2`), šifrovaná session cookie (`@fastify/secure-session`, HttpOnly, Secure, SameSite=Strict), `@fastify/rate-limit` na přihlášení | MVP má jednoho uživatele. `ownerId` je ve všech dokumentech od začátku, takže víc účtů (roadmapa) nepotřebuje migraci. Stejný původ (Caddy) a SameSite=Strict pokrývají CSRF. | OIDC (zbytečné pro jednoho uživatele), magic link (potřebuje odesílání e-mailů) |
+| Autentizace | jeden účet: e-mail + heslo (`@node-rs/argon2`), šifrovaná session cookie (`@fastify/secure-session`, HttpOnly, Secure, SameSite=Strict), `@fastify/rate-limit` na přihlášení | MVP má jednoho uživatele. `ownerId` je ve všech dokumentech od začátku, takže víc účtů (roadmapa) nepotřebuje migraci. Stejný původ (Caddy) a SameSite=Strict pokrývají CSRF. **Aktualizace (TS6, TS7, TS9):** přihlášení je záznam v kolekci `sessions` a cookie nese jen jeho id (odhlášení a odvolání jednoho zařízení platí hned); všechny limity počítá vlastní počítadlo v paměti (`http/attempts.js`, IPv6 po sítích /64) místo `@fastify/rate-limit`; změnové požadavky navíc kontroluje `Sec-Fetch-Site` / `Origin` a API přijímá jen tělo `application/json`. | OIDC (zbytečné pro jednoho uživatele), magic link (potřebuje odesílání e-mailů) |
 | Testy | Vitest + Testcontainers (`@testcontainers/mongodb`, skutečný MongoDB s replica setem) | testují se i transakce a souběh | mongodb-memory-server |
 | Kvalita | ESLint (flat config) + Prettier, typy v JSDoc | | |
 
@@ -477,11 +478,12 @@ onward/
   compose.dev.yaml
   Caddyfile
   ops/backup/                 # TS5: image služby backup (záloha, obnova, healthcheck)
+  ops/mongo/                  # TS8: vstup a healthcheck služby mongo (keyFile, uživatelé)
 ```
 
 ### 6.2 Docker Compose
 
-**Aktualizace (TS1, TS4, TS5):** výpis níže je původní návrh. Platný stav je v `compose.yaml` a `Caddyfile`: služba `backup` má vlastní image `ops/backup` (šifrování, kopie mimo server, healthcheck), `api` dostává proměnné z `.env` (registrace, limity, `BACKUP_KEEP_DAYS`) a Caddy posílá bezpečnostní hlavičky (6.3).
+**Aktualizace (TS1, TS4, TS5, TS6, TS8, TS10):** výpis níže je původní návrh. Platný stav je v `compose.yaml` a `Caddyfile`: služba `backup` má vlastní image `ops/backup` (šifrování, kopie mimo server, healthcheck), `api` dostává proměnné z `.env` (registrace, limity, kvóty, `BACKUP_KEEP_DAYS`), MongoDB vyžaduje přihlášení (hesla v `secrets/`, `npm run secrets`), image `mongo` je připnutý digestem a Caddy posílá bezpečnostní hlavičky (6.3) a běží pod neprivilegovaným uživatelem.
 
 ```yaml
 # compose.yaml — celý stack
@@ -580,14 +582,14 @@ services:
 | Téma | Řešení |
 |---|---|
 | Vývoj | `docker compose -f compose.yaml -f compose.dev.yaml up -d mongo`, potom `npm run dev`: Vite na 5173 s proxy `/api` a API přes `node --watch` na 3000 |
-| Připojení k DB | vývoj `mongodb://localhost:27017/onward?directConnection=true`, kontejner `mongodb://mongo:27017/onward?directConnection=true`. `directConnection` obchází zjišťování členů replica setu, takže stejný set funguje z hostitele i ze sítě Compose. |
+| Připojení k DB | vývoj `mongodb://localhost:27017/onward?directConnection=true`, kontejner `mongodb://mongo:27017/onward?directConnection=true`. `directConnection` obchází zjišťování členů replica setu, takže stejný set funguje z hostitele i ze sítě Compose. **Aktualizace (TS8):** adresa nese uživatele bez hesla (`mongodb://onward@…&authSource=admin`); heslo API doplní ze souboru `MONGO_PASSWORD_FILE` (ve vývoji `secrets/mongo_api_password`). |
 | Produkce | jeden VPS nebo domácí server: `DOMAIN=onward.example.cz docker compose up -d --build`. Caddy si sám vydá TLS certifikát. |
 | Zálohy | **Aktualizace (TS5):** služba `backup` (image `ops/backup`): denně `mongodump --gzip`, archiv šifrovaný nástrojem `age` na veřejný klíč `BACKUP_AGE_RECIPIENTS` (soukromý klíč mimo server), kopie mimo server přes rclone (`BACKUP_RCLONE_REMOTE`, přístup v `secrets/backup.env`; nešifrovaný archiv server neopustí). Lokálně i vzdáleně drží `BACKUP_KEEP_DAYS` (výchozí 14) dní; staré archivy maže až úspěšný běh. Healthcheck kontejneru = poslední úspěšná záloha mladší než 26 h, `BACKUP_PING_URL` = ping monitoringu (healthchecks.io). Obnova: `docker compose stop api`, potom `docker compose run --rm -v ./onward-backup.key:/key:ro backup restore --identity /key /backup/onward-….age`, nebo bez klíče na serveru `age -d -i klíč archiv \| ssh server docker compose exec -T backup restore -`. Zkouška obnovy vedle ostré DB: `--to-db onward_test`. Obnovu ověřuje test `apps/api/test/backup.test.js` v CI. Data smazaného účtu zůstávají v zálohách nejvýš `BACKUP_KEEP_DAYS` dní; dialog smazání účtu to uživateli říká. |
-| Bezpečnost DB | Port MongoDB se v produkci nepublikuje (jen interní síť Compose). Autentizace v replica setu vyžaduje i `keyFile`. Doporučuji ji zapnout, pokud server sdílí víc služeb. |
+| Bezpečnost DB | Port MongoDB se v produkci nepublikuje (jen interní síť Compose). **Aktualizace (TS8):** autentizace je zapnutá (`--keyFile`, klíč odvodí `ops/mongo/entrypoint.sh` z hesla `root`). Uživatelé `root`, `onward` (`readWrite` na `onward`, ve vývoji i `onward_e2e`) a `backup` (role `backup`) s hesly z Docker secrets (`npm run secrets`); zakládá je idempotentně healthcheck (`ops/mongo/healthcheck.js`) na novém i starém svazku. Obnova zálohy běží s heslem `root` (`ops/backup/restore.sh`). |
 | Bezpečnostní hlavičky | **TS1:** Caddy posílá aplikaci CSP (jen vlastní původ, bez inline skriptů a `eval`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` a `Cross-Origin-Opener-Policy`; HSTS jen pro skutečnou doménu (ne `localhost`), i pro `/api`. Odpovědím `/api` ostatní hlavičky nastavuje helmet. Téma a jazyk před vykreslením nastavuje `public/boot.js` (dřív inline skript), Zod ve webu běží bez JIT (`zod-config.js`). `vite preview` čte hlavičky z Caddyfile, takže E2E projekt `pwa` běží pod stejnou CSP. |
-| Účty | Registrace v UI (`/registrace`, N11). **Aktualizace (TS4):** výchozí je `REGISTRATION=closed` v API i v compose; `REGISTRATION=open` ji otevře každému (v produkci s varováním v logu při startu), `REGISTRATION_CODE=…` ji pustí jen s kódem pozvánky (i bez `REGISTRATION=open`). Nové heslo (registrace, změna, CLI) nesmí být mezi ~46 000 nejčastějšími hesly z úniků ani e-mailem účtu (`WEAK_PASSWORD`). CLI `npm run user:create -w apps/api` zakládá účty i mění hesla (obnova zapomenutého hesla). `TRUST_PROXY` = adresy proxy před API (v compose `uniquelocal`), aby limity pokusů viděly skutečné IP. Limity pokusů: `LOGIN_RATE_LIMIT` (přihlášení za 15 min pro IP + e-mail, výchozí 10; na samotnou IP 5×; na změnu hesla a smazání účtu stejný počet na uživatele) a `REGISTER_RATE_LIMIT` (registrace za hodinu z jedné IP, výchozí 5). `COOKIE_SECURE` přepíše příznak `Secure` cookie (v compose `true`). Odvolané přihlášení (změna hesla, „Odhlásit ostatní zařízení“, smazání účtu) vrací 401 `SESSION_REVOKED` a klient smaže data uložená v zařízení (TS3). Všechny proměnné popisuje `.env.example`. |
+| Účty | Registrace v UI (`/registrace`, N11). **Aktualizace (TS4):** výchozí je `REGISTRATION=closed` v API i v compose; `REGISTRATION=open` ji otevře každému (v produkci s varováním v logu při startu), `REGISTRATION_CODE=…` ji pustí jen s kódem pozvánky (i bez `REGISTRATION=open`). Nové heslo (registrace, změna, CLI) nesmí být mezi ~46 000 nejčastějšími hesly z úniků ani e-mailem účtu (`WEAK_PASSWORD`). CLI `npm run user:create -w apps/api` zakládá účty i mění hesla (obnova zapomenutého hesla). `TRUST_PROXY` = adresy proxy před API (v compose `uniquelocal`), aby limity pokusů viděly skutečné IP. Limity pokusů: `LOGIN_RATE_LIMIT` (přihlášení za 15 min pro IP + e-mail, výchozí 10; na samotnou IP 5×; na změnu hesla a smazání účtu stejný počet na uživatele) a `REGISTER_RATE_LIMIT` (registrace za hodinu z jedné IP, výchozí 5). `COOKIE_SECURE` přepíše příznak `Secure` cookie (v compose `true`). Odvolané přihlášení (změna hesla, „Odhlásit ostatní zařízení“, smazání účtu) vrací 401 `SESSION_REVOKED` a klient smaže data uložená v zařízení (TS3). **Aktualizace (TS6, TS7):** limity podle adresy berou IPv6 po sítích /64; přihlášený uživatel má limit `USER_RATE_LIMIT` (600 požadavků za minutu) a kvóty `QUOTA_*` (1 000 projektů, 10 000 oddílů, 50 000 úkolů, 5 000 úkolů v projektu, 50 MiB poznámek; 403 `QUOTA_EXCEEDED`). Stránka Účet ukazuje přihlášená zařízení a odhlásí jednotlivé; odhlášení smaže záznam přihlášení. Klíč cookie jde rotovat (`npm run secrets -- --rotate-session-key`). Všechny proměnné popisuje `.env.example`. |
 | Logy a zdraví | pino JSON na stdout. `GET /api/health` slouží jako healthcheck kontejneru `api`. |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) na push do `main` a na pull requesty. Joby: `checks` (aktuálnost `tokens.css`, ESLint, `prettier --check`, build webu), `test` (domain, API s Testcontainers a web zvlášť), `e2e` (Playwright v Chromiu nad MongoDB z `npm run db:up`, při selhání artefakt s HTML reportem a `test-results`) a `images` (build Dockerfile `api`, `web` a `backup` s cache v GHA, až po zelených `checks`, `test` a `e2e`). Z `main` se image pushnou do GHCR jako `ghcr.io/<owner>/<repo>/api`, `/web` a `/backup` s tagy `sha-<commit>` a `latest`, na PR se jen sestaví. |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) na push do `main` a na pull requesty. Joby: `checks` (aktuálnost `tokens.css`, ESLint, `prettier --check`, build webu), `test` (domain, API s Testcontainers a web zvlášť), `e2e` (Playwright v Chromiu nad MongoDB z `npm run db:up`, při selhání artefakt s HTML reportem a `test-results`) a `images` (build Dockerfile `api`, `web` a `backup` s cache v GHA, až po zelených `checks`, `test` a `e2e`). Z `main` se image pushnou do GHCR jako `ghcr.io/<owner>/<repo>/api`, `/web` a `/backup` s tagy `sha-<commit>` a `latest`, na PR se jen sestaví. **Aktualizace (TS10):** akce připnuté SHA, základní image digestem, `checks` spouští `npm audit --omit=dev --audit-level=high`, `images` skenuje každý image Trivy (CRITICAL/HIGH s opravou = chyba) před publikováním; aktualizace navrhuje Dependabot (`.github/dependabot.yml`: npm, actions, docker, docker-compose). |
 
 ## 7. Rizika a otevřené otázky
 
@@ -597,6 +599,6 @@ services:
 | 2 | Vize neřeší přidání nebo přesun otevřeného úkolu pod hotového rodiče. | Odvozeno z invariantu „hotový rodič = hotový podstrom“: hotoví předci se znovu otevřou, stejně jako při znovuotevření pod-úkolu. **K potvrzení.** |
 | 3 | Nejbližší termín na kartě S1: jen úkoly nejvyšší úrovně, nebo všechny? | Návrh: všechny otevřené úkoly projektu. |
 | 4 | Délkové limity názvů a poznámky | návrh 200 / 500 / 20 000 znaků |
-| 5 | Velký projekt (> ~5 000 úkolů) zpomalí příkazy, které načítají celý projekt. | Pro osobní použití nepravděpodobné. Řešení: pole `ancestors` a dotazy na podstrom (3.1). |
+| 5 | Velký projekt (> ~5 000 úkolů) zpomalí příkazy, které načítají celý projekt. | Pro osobní použití nepravděpodobné. Řešení: pole `ancestors` a dotazy na podstrom (3.1). **Aktualizace (TS6):** kvóta 5 000 úkolů na projekt (`QUOTA_TASKS_PER_PROJECT`) velikost projektu omezuje. |
 | 6 | Single-node replica set nemá vysokou dostupnost. | Pro osobní nástroj přijatelné. Zálohy chrání před ztrátou dat, ne před výpadkem. |
 | 7 | Souběžné úpravy z více zařízení | `projects.rev` serializuje zápisy a pravidla se vyhodnotí nad čerstvým stavem. Atributy (PATCH) mají „poslední zápis vyhrává“ po jednotlivých polích. Druhé zařízení se obnoví po fokusu okna. |

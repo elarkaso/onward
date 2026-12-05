@@ -88,7 +88,7 @@ if (!user || (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)) {
 }
 ```
 
-Cookie nese **verzi přihlášení** (`sv`). Změna hesla i „Odhlásit ostatní zařízení“ zvýší `users.sessionVersion` a aktuálnímu zařízení vydají novou cookie. Ostatní zařízení dostanou 401. Smazaný účet neprojde, protože uživatel neexistuje. Stojí to jeden dotaz na `_id` za požadavek. Cookie z doby před N11 (bez `sv`) platí dál jako verze 0. Změna hesla přes CLI verzi také zvýší, takže obnova zapomenutého hesla odhlásí všechna zařízení.
+Cookie nese **verzi přihlášení** (`sv`). Změna hesla i „Odhlásit ostatní zařízení“ zvýší `users.sessionVersion` a aktuálnímu zařízení vydají novou cookie. Ostatní zařízení dostanou 401. Smazaný účet neprojde, protože uživatel neexistuje. Stojí to jeden dotaz na `_id` za požadavek. Cookie z doby před N11 (bez `sv`) platí dál jako verze 0. Změna hesla přes CLI verzi také zvýší, takže obnova zapomenutého hesla odhlásí všechna zařízení. **Aktualizace (TS7):** přihlášení je záznam v kolekci `sessions` a cookie nese jen jeho id; dotaz na `_id` jde do `sessions` místo `users`. Verze přihlášení zůstala jen pro výměnu starších cookie, viz `docs/reports-TSx/ONWARD-REPORT-TS6-TS10.md`.
 
 ### 3.3 Účet
 
@@ -141,9 +141,9 @@ Audit ale našel slabiny, které se otevřenou registrací stávají reálnými.
 ## 5. Omezení
 
 - **Bez ověření e-mailu a bez „Zapomněl jsem heslo“:** server neumí posílat e-maily. Zapomenuté heslo obnoví správce přes CLI (`npm run user:create`). Účet jde založit i na cizí e-mail; bez ověření se to poznat nedá.
-- **Bez kvót na objem dat:** limity hlídají počet požadavků (import, hledání, přihlášení), ne kolik úkolů si kdo uloží. Pro server s cizími lidmi doporučuji `REGISTRATION_CODE`.
+- **Bez kvót na objem dat:** limity hlídají počet požadavků (import, hledání, přihlášení), ne kolik úkolů si kdo uloží. Pro server s cizími lidmi doporučuji `REGISTRATION_CODE`. **Aktualizace (TS6):** kvóty na projekty, oddíly, úkoly, úkoly v projektu a velikost poznámek (`QUOTA_*`) a limit požadavků na přihlášeného uživatele (`USER_RATE_LIMIT`).
 - **Bez sdílení projektů:** „více uživatelů“ znamená oddělené účty, ne společné projekty.
-- **Odhlášení** odvolá jen cookie v prohlížeči. Zkopírovanou cookie odvolá až „Odhlásit ostatní zařízení“ nebo změna hesla.
+- **Odhlášení** odvolá jen cookie v prohlížeči. Zkopírovanou cookie odvolá až „Odhlásit ostatní zařízení“ nebo změna hesla. **Aktualizace (TS7):** odhlášení smaže záznam přihlášení, kopie cookie pak neplatí; stránka Účet odhlásí i jednotlivé zařízení.
 - **Zálohy** (`mongodump`, 14 dní) obsahují data smazaného účtu ještě 14 dní. **Aktualizace (TS5):** lhůtu (`BACKUP_KEEP_DAYS`) teď uživateli uvádí dialog smazání účtu; zálohy jsou šifrované a mají kopii mimo server.
 - **Rychlé zadání** nerozpozná termín uprostřed věty ani zkratky dnů. Obojí je záměr, viz 2.1.
 - **Import CSV** rychlé zadání nepoužívá: slovní termíny z Todoistu se dál jen ohlásí (viz `ONWARD-REPORT-N1-N2.md`, kap. 6).

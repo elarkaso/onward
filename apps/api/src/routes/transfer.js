@@ -34,7 +34,6 @@ function attachment(name) {
 export default async function transferRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
-  const perUser = (request) => `user:${request.session.get('userId') ?? request.ip}`;
 
   app.get('/api/export', guarded, async (request, reply) => {
     const data = await exportAll(db, request.userId);
@@ -62,10 +61,9 @@ export default async function transferRoutes(app) {
   app.post(
     '/api/import',
     {
-      ...guarded,
-      bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024,
       // Import je nejdražší požadavek; s registrací ho nesmí jeden uživatel opakovat donekonečna.
-      config: { rateLimit: { max: 20, timeWindow: '1 hour', keyGenerator: perUser } },
+      preHandler: [app.requireUser, app.userLimit({ max: 20, windowMs: 60 * 60 * 1000 })],
+      bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024,
     },
     async (request) => {
       const body = parseInputWith(importBody, request.body);
@@ -75,7 +73,12 @@ export default async function transferRoutes(app) {
         body.format === 'json'
           ? planFromJson(body.data, { names })
           : planFromCsv(body.content, { projectName: body.name, names });
-      const result = await importPlan(app.mongo, { ownerId: request.userId, plan, names });
+      const result = await importPlan(app.mongo, {
+        ownerId: request.userId,
+        plan,
+        names,
+        quotas: app.quotas,
+      });
       return { ...result, warnings: [...warnings, ...result.warnings] };
     },
   );

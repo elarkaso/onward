@@ -30,6 +30,14 @@ export function useMe() {
   });
 }
 
+/** TS7: přihlášená zařízení (toto první). */
+export function useSessions() {
+  return useQuery({
+    queryKey: keys.sessions,
+    queryFn: async ({ signal }) => (await api.get('/api/auth/sessions', { signal })).sessions,
+  });
+}
+
 /** Souhrny projektů (S1, S4, navigace, D3). Aktivní projekty vždy včetně oddílů. */
 export function projectsQueryOptions(status) {
   return {

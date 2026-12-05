@@ -20,8 +20,8 @@ jobs:
     name: Lint, formát, build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -34,6 +34,8 @@ jobs:
       - run: npm run lint
       - run: npx prettier --check .
       - run: npm run build -w apps/web
+      # TS10: známé zranitelnosti v produkčních závislostech (vývojový řetěz hlídá Dependabot)
+      - run: npm audit --omit=dev --audit-level=high
 
   test:
     name: Testy (${{ matrix.workspace }})
@@ -44,8 +46,8 @@ jobs:
         # api používá Testcontainers (mongo:8.0), Docker je na runneru k dispozici
         workspace: [packages/domain, apps/api, apps/web]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -57,14 +59,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      # Klíč session pro API; compose.yaml odkazuje na secrets/session_key, proto ještě před compose.
-      - run: npm run session-key
+      # Soubory v secrets/ (klíč session, hesla MongoDB); compose.yaml na ně odkazuje, proto ještě
+      # před compose.
+      - run: npm run secrets
       # MongoDB na localhost:27017; healthcheck založí replica set rs0, --wait čeká na „healthy“
       - name: MongoDB (single-node replica set)
         run: npm run db:up -- --wait
@@ -74,7 +77,7 @@ jobs:
       - name: Logy MongoDB
         if: failure()
         run: docker compose -f compose.yaml -f compose.dev.yaml logs mongo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-results
@@ -101,23 +104,42 @@ jobs:
           # TS5: záloha (mongodump + age + rclone); kontext jen ops/backup
           - { image: backup, context: ops/backup, file: ops/backup/Dockerfile }
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Přihlášení do GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
           tags: |
             type=sha,format=long
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-      - uses: docker/build-push-action@v6
+      # TS10: nejdřív lokální build a sken Trivy; zranitelný image se nikdy nepublikuje.
+      # Sestavení jde do cache (gha), následný build-push ho znovu použije.
+      - name: Build image pro sken
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          load: true
+          tags: onward-${{ matrix.image }}:scan
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      # CRITICAL/HIGH s dostupnou opravou shodí job; bez opravy (unfixed) nelze nic udělat.
+      - name: Trivy sken
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: onward-${{ matrix.image }}:scan
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}

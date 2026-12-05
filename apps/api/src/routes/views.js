@@ -37,15 +37,8 @@ export default async function viewRoutes(app) {
   app.get(
     '/api/search',
     {
-      ...guarded,
       // Hledání bez indexu prochází úkoly uživatele; hledá se při psaní, proto štědrý limit.
-      config: {
-        rateLimit: {
-          max: 120,
-          timeWindow: '1 minute',
-          keyGenerator: (request) => `user:${request.session.get('userId') ?? request.ip}`,
-        },
-      },
+      preHandler: [app.requireUser, app.userLimit({ max: 120, windowMs: 60_000 })],
     },
     async (request) => {
       const { q } = parseInputWith(

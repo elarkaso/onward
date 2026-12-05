@@ -74,6 +74,7 @@ export default async function trashRoutes(app) {
     const result = await runCommand(app.mongo, {
       type: 'trash.restore',
       ownerId,
+      quotas: app.quotas,
       input: { deleted },
       resolveScope: async () => ({ projectIds: [projectId] }),
       // Obnovení je samo operace: jde vrátit („Zpět“) a pamatuje si, odkud přišlo.

@@ -2,3 +2,7 @@
 services:
   mongo:
     ports: ['127.0.0.1:27017:27017']
+    environment:
+      # TS8: E2E běží nad databází `onward_e2e` (playwright.config.js) jako uživatel `onward`;
+      # právo zápisu na ni má jen vývojová MongoDB, produkční `onward` smí jen na `onward`.
+      MONGO_APP_DATABASES: onward,onward_e2e

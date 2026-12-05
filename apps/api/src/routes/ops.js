@@ -9,7 +9,7 @@ const params = z.object({ opId: idSchema });
 export default async function opsRoutes(app) {
   app.post('/api/ops/:opId/undo', { preHandler: app.requireUser }, async (request) => {
     const { opId } = parseInputWith(params, request.params);
-    return undoOperation(app.mongo, { ownerId: request.userId, opId });
+    return undoOperation(app.mongo, { ownerId: request.userId, opId, quotas: app.quotas });
   });
 
   // Healthcheck kontejneru: odpoví 200, jen když odpovídá i databáze.

@@ -26,6 +26,10 @@ export const ERROR_CODES = /** @type {const} */ ({
   // TS4: nové heslo je mezi nejčastějšími hesly z úniků nebo je to e-mail účtu.
   WEAK_PASSWORD: 'WEAK_PASSWORD',
   RATE_LIMITED: 'RATE_LIMITED',
+  // TS6: účet dosáhl kvóty serveru (projekty, oddíly, úkoly, úkoly v projektu, poznámky).
+  QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
+  // TS9: změnový požadavek z cizího webu (Sec-Fetch-Site / Origin).
+  CROSS_SITE: 'CROSS_SITE',
 });
 
 /** @type {Record<string, number>} */
@@ -49,6 +53,8 @@ export const HTTP_STATUS = {
   WRONG_PASSWORD: 403,
   WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
+  QUOTA_EXCEEDED: 403,
+  CROSS_SITE: 403,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

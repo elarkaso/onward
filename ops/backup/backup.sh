@@ -13,6 +13,10 @@
 #      takže opakované selhání nesmaže poslední dobré zálohy
 #   4. značka $BACKUP_DIR/.last-success (backup-healthcheck) a ping BACKUP_PING_URL
 #      (healthchecks.io a podobné: `<url>/start`, `<url>`, `<url>/fail`)
+#
+# Přihlášení (TS8): MONGO_URL s uživatelem `backup` bez hesla + MONGO_PASSWORD_FILE (Docker secret).
+# Heslo jde do mongodump přes dočasný konfigurační soubor 0600, ne přes příkazovou řádku
+# (ta je vidět v `ps`). MONGO_URL s heslem uvnitř (bez MONGO_PASSWORD_FILE) funguje také.
 set -Eeuo pipefail
 
 : "${MONGO_URL:?MONGO_URL is required}"
@@ -33,9 +37,10 @@ ping_monitor() {
 }
 
 once() {
-  local stamp name args=() key
+  local stamp name args=() key auth=() password
   tmp=''
-  trap 'rm -f "$tmp"' EXIT
+  cfg=''
+  trap 'rm -f "$tmp" "$cfg"' EXIT
   trap 'log "FAILED (line $LINENO)"; ping_monitor /fail' ERR
   ping_monitor /start
 
@@ -47,11 +52,18 @@ once() {
   fi
   tmp="$DIR/.partial-$name"
 
+  if [ -n "${MONGO_PASSWORD_FILE:-}" ]; then
+    cfg=$(mktemp) # 0600
+    password=$(<"$MONGO_PASSWORD_FILE")
+    printf "password: '%s'\n" "${password//\'/\'\'}" >"$cfg"
+    auth=(--config="$cfg")
+  fi
+
   if [ -n "$RECIPIENTS" ]; then
-    mongodump --uri="$MONGO_URL" --gzip --archive --quiet | age "${args[@]}" -o "$tmp"
+    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet | age "${args[@]}" -o "$tmp"
   else
     log "WARNING: archive is not encrypted (set BACKUP_AGE_RECIPIENTS)"
-    mongodump --uri="$MONGO_URL" --gzip --archive="$tmp" --quiet
+    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive="$tmp" --quiet
   fi
   mv "$tmp" "$DIR/$name"
 

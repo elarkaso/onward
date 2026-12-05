@@ -3,15 +3,20 @@ name: onward
 
 services:
   mongo:
-    image: mongo:8.0
-    command: ['--replSet', 'rs0', '--bind_ip_all']
+    # TS10: připnuto digestem (aktualizuje Dependabot, ekosystém docker-compose).
+    image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+    # TS8: přístup jen s heslem. `--keyFile` (i pro jediný uzel) zapíná autentizaci, klíč vytvoří
+    # entrypoint z hesla root (ops/mongo/entrypoint.sh).
+    entrypoint: ['sh', '/ops/mongo/entrypoint.sh']
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--keyFile', '/tmp/mongo-keyfile']
     volumes:
       - mongo-data:/data/db
+      - ./ops/mongo:/ops/mongo:ro
+    secrets: [mongo_root_password, mongo_api_password, mongo_backup_password]
     healthcheck:
-      # první běh založí single-node replica set (transakce ho vyžadují)
-      test: >
-        mongosh --quiet --eval "try { rs.status().ok }
-        catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
+      # Idempotentní inicializace (replica set, uživatelé root / onward / backup) funguje na
+      # čerstvém i na starém svazku bez uživatelů; po inicializaci jen ověří přihlášení.
+      test: ['CMD', 'mongosh', '--quiet', '--norc', '--file', '/ops/mongo/healthcheck.js']
       interval: 5s
       timeout: 10s
       start_period: 20s
@@ -22,7 +27,9 @@ services:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
       NODE_ENV: production
-      MONGO_URL: mongodb://mongo:27017/onward?directConnection=true
+      # TS8: heslo uživatele `onward` doplní API z MONGO_PASSWORD_FILE (src/config.js).
+      MONGO_URL: mongodb://onward@mongo:27017/onward?directConnection=true&authSource=admin
+      MONGO_PASSWORD_FILE: /run/secrets/mongo_api_password
       SESSION_KEY_FILE: /run/secrets/session_key
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # API je dostupné jen přes Caddy v síti Dockeru: věřit jeho X-Forwarded-For,
@@ -33,9 +40,16 @@ services:
       REGISTRATION_CODE: ${REGISTRATION_CODE:-}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
       REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
+      # TS6: limit požadavků přihlášeného uživatele a kvóty účtu (prázdné = výchozí, viz .env.example).
+      USER_RATE_LIMIT: ${USER_RATE_LIMIT:-}
+      QUOTA_PROJECTS: ${QUOTA_PROJECTS:-}
+      QUOTA_SECTIONS: ${QUOTA_SECTIONS:-}
+      QUOTA_TASKS: ${QUOTA_TASKS:-}
+      QUOTA_TASKS_PER_PROJECT: ${QUOTA_TASKS_PER_PROJECT:-}
+      QUOTA_NOTES_MB: ${QUOTA_NOTES_MB:-}
       # TS5: lhůta záloh pro text u smazání účtu (stejná proměnná jako služba backup).
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-    secrets: [session_key]
+    secrets: [session_key, mongo_api_password]
     depends_on:
       mongo: { condition: service_healthy }
     healthcheck:
@@ -64,7 +78,9 @@ services:
     # TS5: šifrovaná záloha (age), kopie mimo server (rclone), healthcheck, obnova: ops/backup
     build: { context: ops/backup }
     environment:
-      MONGO_URL: mongodb://mongo:27017/onward?directConnection=true
+      # TS8: uživatel `backup` (role backup) jen čte; heslo z MONGO_PASSWORD_FILE (backup.sh).
+      MONGO_URL: mongodb://backup@mongo:27017/onward?directConnection=true&authSource=admin
+      MONGO_PASSWORD_FILE: /run/secrets/mongo_backup_password
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
       BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
@@ -73,6 +89,7 @@ services:
     env_file:
       - path: ./secrets/backup.env
         required: false
+    secrets: [mongo_backup_password]
     volumes:
       - ./backup:/backup
     depends_on:
@@ -86,7 +103,15 @@ services:
 
 secrets:
   session_key:
-    file: ./secrets/session_key # vytvoří: npm run session-key
+    file: ./secrets/session_key # vytvoří: npm run secrets
+  # TS8: hesla MongoDB; vytvoří je `npm run secrets` (nic nepřepisuje). Heslo root je jen pro
+  # službu mongo a pro obnovu zálohy (ops/backup/restore.sh), API a záloha mají vlastní uživatele.
+  mongo_root_password:
+    file: ./secrets/mongo_root_password
+  mongo_api_password:
+    file: ./secrets/mongo_api_password
+  mongo_backup_password:
+    file: ./secrets/mongo_backup_password
 
 volumes:
   mongo-data:

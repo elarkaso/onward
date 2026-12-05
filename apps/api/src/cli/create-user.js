@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { hash } from '@node-rs/argon2';
 import { PASSWORD_MIN_LENGTH, loginSchema } from '@onward/domain';
+import { readMongoUrl } from '../config.js';
 import { connectMongo, ensureIndexes } from '../db/mongo.js';
 import { isWeakPassword } from '../security/passwords.js';
 
@@ -27,23 +28,25 @@ if (isWeakPassword(password, email)) {
   process.exit(1);
 }
 
-const mongo = await connectMongo(
-  process.env.MONGO_URL ?? 'mongodb://localhost:27017/onward?directConnection=true',
-);
+const mongo = await connectMongo(readMongoUrl());
 try {
   await ensureIndexes(mongo.db);
   const passwordHash = await hash(password); // argon2id s bezpečnými výchozími parametry
-  const result = await mongo.db.collection('users').updateOne(
+  const users = mongo.db.collection('users');
+  const existing = await users.findOne({ email }, { projection: { _id: 1 } });
+  await users.updateOne(
     { email },
     {
       $set: { passwordHash },
-      // Nová verze přihlášení: cookie vydané se starým heslem přestanou platit.
+      // Cookie z doby před TS7 (verze přihlášení `sv`) přestanou platit.
       $inc: { sessionVersion: 1 },
       $setOnInsert: { _id: randomUUID(), email, opSeq: 0, createdAt: new Date() },
     },
     { upsert: true },
   );
-  console.log(result.upsertedCount ? `Účet ${email} založen.` : `Heslo účtu ${email} změněno.`);
+  // TS7: nové heslo odhlásí všechna zařízení (záznamy přihlášení).
+  if (existing) await mongo.db.collection('sessions').deleteMany({ userId: existing._id });
+  console.log(existing ? `Heslo účtu ${email} změněno.` : `Účet ${email} založen.`);
 } finally {
   await mongo.client.close();
 }

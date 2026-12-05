@@ -6,7 +6,8 @@ import {
   loginSchema,
   registerSchema,
 } from '@onward/domain';
-import { attemptLimiter } from '../http/attempts.js';
+import { z } from 'zod';
+import { attemptLimiter, clientKey } from '../http/attempts.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 import { signIn } from '../plugins/auth.js';
 import { isWeakPassword } from '../security/passwords.js';
@@ -33,6 +34,7 @@ function assertStrongPassword(password, email) {
 
 /**
  * UC-15: přihlášení a odhlášení. N11: registrace, změna hesla, smazání účtu.
+ * TS7: přihlášená zařízení (seznam, odhlášení jednoho i ostatních).
  * @param {import('fastify').FastifyInstance} app
  * @param {{ loginRateLimit?: number, registerRateLimit?: number,
  *   registration?: 'open' | 'code' | 'closed', registrationCode?: string | null,
@@ -51,16 +53,24 @@ export default async function authRoutes(
 ) {
   const { client, db } = app.mongo;
   const users = db.collection('users');
+  const sessions = db.collection('sessions');
   // Neznámá hodnota nebo `code` bez kódu (pustil by každého s prázdným kódem) = zavřeno.
   const registrationMode =
     registration === 'open' || (registration === 'code' && registrationCode)
       ? registration
       : 'closed';
-  // Jedno heslo zkoušené na mnoho e-mailů z jedné IP (limit IP + e-mail to nezachytí).
-  const loginAttemptsPerIp = attemptLimiter({
+
+  // Limity pokusů podle klienta (TS6: IPv6 po sítích /64, `clientKey`).
+  const FIFTEEN_MINUTES = 15 * 60 * 1000;
+  // Hádání hesla jednoho účtu: dvojice klient + e-mail. Útočník tak nezamkne cizí účet.
+  const loginAttempts = attemptLimiter({ max: loginRateLimit, windowMs: FIFTEEN_MINUTES });
+  // Jedno heslo zkoušené na mnoho e-mailů z jednoho klienta (limit výše to nezachytí).
+  const loginAttemptsPerClient = attemptLimiter({
     max: loginRateLimit * 5,
-    windowMs: 15 * 60 * 1000,
+    windowMs: FIFTEEN_MINUTES,
   });
+  // Málo registrací z jednoho klienta: brzdí hromadné zakládání účtů i zjišťování e-mailů.
+  const registrations = attemptLimiter({ max: registerRateLimit, windowMs: 60 * 60 * 1000 });
 
   /** Ověří heslo přihlášeného uživatele (změna hesla, smazání účtu). */
   async function verifyCurrentUser(request, password) {
@@ -72,17 +82,28 @@ export default async function authRoutes(
     return user;
   }
 
-  // Omezení pokusů o heslo přihlášeného uživatele (hádání po krádeži session).
-  const perUserLimit = {
-    config: {
-      rateLimit: {
-        max: loginRateLimit,
-        timeWindow: '15 minutes',
-        keyGenerator: (request) => `user:${request.session.get('userId') ?? request.ip}`,
-      },
-    },
-    preHandler: app.requireUser,
+  // Hádání hesla přihlášeného uživatele (po krádeži session): změna hesla a smazání účtu
+  // sdílejí jedno počítadlo.
+  const passwordCheck = {
+    preHandler: [
+      app.requireUser,
+      app.userLimit({ max: loginRateLimit, windowMs: FIFTEEN_MINUTES }),
+    ],
   };
+  const guarded = { preHandler: app.requireUser };
+
+  /**
+   * TS7: odhlásí ostatní zařízení (záznamy v `sessions`). Zvýšená verze přihlášení
+   * zneplatní i cookie z doby před TS7 (`upgradeLegacySession` v plugins/auth.js).
+   */
+  async function revokeOtherSessions(request) {
+    const { deletedCount } = await sessions.deleteMany({
+      userId: request.userId,
+      _id: { $ne: request.sessionId },
+    });
+    await users.updateOne({ _id: request.userId }, { $inc: { sessionVersion: 1 } });
+    return deletedCount;
+  }
 
   // TS5: `backupRetentionDays` = jak dlouho zálohy drží data smazaného účtu (text u smazání účtu).
   app.get('/api/auth/config', async () => ({
@@ -90,106 +111,108 @@ export default async function authRoutes(
     backupRetentionDays,
   }));
 
-  app.post(
-    '/api/auth/login',
-    // Omezení počtu pokusů proti hádání hesla: 10 pokusů (výchozí) za 15 minut pro dvojici IP + e-mail.
-    {
-      config: {
-        rateLimit: {
-          max: loginRateLimit,
-          timeWindow: '15 minutes',
-          // Až po načtení těla, aby klíč mohl obsahovat e-mail.
-          hook: 'preHandler',
-          // E-mail zkrácený na nejdelší platnou délku: obří klíče by zaplnily paměť limitu.
-          keyGenerator: (request) =>
-            `${request.ip}:${String(request.body?.email ?? '')
-              .slice(0, 254)
-              .trim()
-              .toLowerCase()}`,
-        },
-      },
-    },
-    async (request) => {
-      loginAttemptsPerIp.hit(request.ip);
-      const { email, password } = parseInputWith(loginSchema, request.body);
-      const user = await users.findOne({ email });
-      const ok = await verify(user?.passwordHash ?? DUMMY_HASH, password);
-      if (!user || !ok) throw new DomainError('UNAUTHORIZED', 'bad credentials');
-      signIn(request, user);
-      return { user: publicUser(user) };
-    },
-  );
+  app.post('/api/auth/login', async (request) => {
+    const who = clientKey(request.ip);
+    loginAttemptsPerClient.hit(who);
+    // E-mail zkrácený na nejdelší platnou délku: obří klíče by zaplnily paměť limitu.
+    const email = String(request.body?.email ?? '')
+      .slice(0, 254)
+      .trim()
+      .toLowerCase();
+    loginAttempts.hit(`${who}:${email}`);
+    const input = parseInputWith(loginSchema, request.body);
+    const user = await users.findOne({ email: input.email });
+    const ok = await verify(user?.passwordHash ?? DUMMY_HASH, input.password);
+    if (!user || !ok) throw new DomainError('UNAUTHORIZED', 'bad credentials');
+    await signIn(app, request, user);
+    return { user: publicUser(user) };
+  });
 
-  app.post(
-    '/api/auth/register',
-    // Málo registrací z jedné IP: brzdí hromadné zakládání účtů i zjišťování, které e-maily existují.
-    { config: { rateLimit: { max: registerRateLimit, timeWindow: '1 hour' } } },
-    async (request) => {
-      if (registrationMode === 'closed') throw new DomainError('REGISTRATION_CLOSED');
-      const { email, password, code } = parseInputWith(registerSchema, request.body);
-      if (registrationMode === 'code' && !sameCode(code ?? '', registrationCode)) {
-        throw new DomainError('INVALID_CODE');
-      }
-      assertStrongPassword(password, email);
-      const user = {
-        _id: randomUUID(),
-        email,
-        passwordHash: await hash(password),
-        opSeq: 0,
-        sessionVersion: 0,
-        createdAt: new Date(),
-      };
-      try {
-        await users.insertOne(user);
-      } catch (error) {
-        // Unikátní index na e-mail; souběžná registrace stejného e-mailu skončí tady.
-        if (error?.code === 11000) throw new DomainError('EMAIL_TAKEN');
-        throw error;
-      }
-      signIn(request, user);
-      return { user: publicUser(user) };
-    },
-  );
+  app.post('/api/auth/register', async (request) => {
+    registrations.hit(clientKey(request.ip));
+    if (registrationMode === 'closed') throw new DomainError('REGISTRATION_CLOSED');
+    const { email, password, code } = parseInputWith(registerSchema, request.body);
+    if (registrationMode === 'code' && !sameCode(code ?? '', registrationCode)) {
+      throw new DomainError('INVALID_CODE');
+    }
+    assertStrongPassword(password, email);
+    const user = {
+      _id: randomUUID(),
+      email,
+      passwordHash: await hash(password),
+      opSeq: 0,
+      createdAt: new Date(),
+    };
+    try {
+      await users.insertOne(user);
+    } catch (error) {
+      // Unikátní index na e-mail; souběžná registrace stejného e-mailu skončí tady.
+      if (error?.code === 11000) throw new DomainError('EMAIL_TAKEN');
+      throw error;
+    }
+    await signIn(app, request, user);
+    return { user: publicUser(user) };
+  });
 
+  // TS7: odhlášení smaže i záznam přihlášení, kopie cookie pak nikde neplatí.
   app.post('/api/auth/logout', async (request, reply) => {
+    const sid = request.session.get('sid');
+    if (sid) await sessions.deleteOne({ _id: sid });
     request.session.delete();
     return reply.code(204).send();
   });
 
-  app.get('/api/auth/me', { preHandler: app.requireUser }, async (request) => {
+  app.get('/api/auth/me', guarded, async (request) => {
     const user = await users.findOne({ _id: request.userId });
     if (!user) throw new DomainError('UNAUTHORIZED');
     return { user: publicUser(user) };
   });
 
-  /** Změna hesla: ostatní zařízení se odhlásí (nová verze přihlášení), toto zůstane. */
-  app.post('/api/auth/password', perUserLimit, async (request) => {
+  /** Změna hesla: ostatní zařízení se odhlásí, toto zůstane. */
+  app.post('/api/auth/password', passwordCheck, async (request) => {
     const { currentPassword, newPassword } = parseInputWith(changePasswordSchema, request.body);
     const user = await verifyCurrentUser(request, currentPassword);
     assertStrongPassword(newPassword, user.email);
-    const updated = await users.findOneAndUpdate(
-      { _id: user._id },
-      { $set: { passwordHash: await hash(newPassword) }, $inc: { sessionVersion: 1 } },
-      { returnDocument: 'after' },
-    );
-    signIn(request, updated);
-    return { user: publicUser(updated) };
+    await users.updateOne({ _id: user._id }, { $set: { passwordHash: await hash(newPassword) } });
+    await revokeOtherSessions(request);
+    return { user: publicUser(user) };
+  });
+
+  /** TS7: přihlášená zařízení, toto první, ostatní od naposledy aktivního. */
+  app.get('/api/auth/sessions', guarded, async (request) => {
+    const found = await sessions
+      .find({ userId: request.userId })
+      .sort({ lastSeenAt: -1 })
+      .limit(200)
+      .toArray();
+    const list = found.map((session) => ({
+      id: session._id,
+      current: session._id === request.sessionId,
+      browser: session.browser ?? null,
+      os: session.os ?? null,
+      createdAt: session.createdAt.toISOString(),
+      lastSeenAt: session.lastSeenAt.toISOString(),
+    }));
+    return { sessions: list.sort((a, b) => Number(b.current) - Number(a.current)) };
+  });
+
+  /** TS7: odhlásí jedno zařízení. Vlastní přihlášení = odhlášení i tady. */
+  const sessionParams = z.object({ id: z.uuid() });
+  app.delete('/api/auth/sessions/:id', guarded, async (request, reply) => {
+    const { id } = parseInputWith(sessionParams, request.params);
+    const { deletedCount } = await sessions.deleteOne({ _id: id, userId: request.userId });
+    if (deletedCount === 0) throw new DomainError('NOT_FOUND');
+    if (id === request.sessionId) request.session.delete();
+    return reply.code(204).send();
   });
 
   /** Odhlásit ostatní zařízení (např. po přihlášení na cizím počítači); toto zůstane. */
-  app.post('/api/auth/sessions/revoke', { preHandler: app.requireUser }, async (request) => {
-    const updated = await users.findOneAndUpdate(
-      { _id: request.userId },
-      { $inc: { sessionVersion: 1 } },
-      { returnDocument: 'after' },
-    );
-    if (!updated) throw new DomainError('UNAUTHORIZED');
-    signIn(request, updated);
-    return { user: publicUser(updated) };
-  });
+  app.post('/api/auth/sessions/revoke', guarded, async (request) => ({
+    revoked: await revokeOtherSessions(request),
+  }));
 
   /** Smazání účtu i se všemi daty. Jedna transakce: buď zmizí všechno, nebo nic. */
-  app.delete('/api/auth/account', perUserLimit, async (request, reply) => {
+  app.delete('/api/auth/account', passwordCheck, async (request, reply) => {
     const { password } = parseInputWith(deleteAccountSchema, request.body);
     const user = await verifyCurrentUser(request, password);
     await client.withSession((session) =>
@@ -198,6 +221,7 @@ export default async function authRoutes(
         for (const name of OWNED_COLLECTIONS) {
           await db.collection(name).deleteMany({ ownerId: user._id }, { session });
         }
+        await sessions.deleteMany({ userId: user._id }, { session });
         await users.deleteOne({ _id: user._id }, { session });
       }),
     );

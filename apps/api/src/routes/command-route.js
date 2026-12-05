@@ -17,6 +17,7 @@ export function commandHandler(app, type, resolveScope) {
       type,
       ownerId: request.userId,
       input,
+      quotas: app.quotas,
       resolveScope: (parsed, session) => resolveScope(parsed, { ownerId: request.userId, session }),
     });
   };

@@ -4,6 +4,7 @@ import { PASSWORD_MIN_LENGTH, changePasswordSchema } from '@onward/domain';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { request } from '../../api/client.js';
+import { keys } from '../../api/keys.js';
 import { useAuthConfig, useMe } from '../../api/queries.js';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useUiStore } from '../../app/uiStore.js';
@@ -15,21 +16,13 @@ import { TextField } from '../../ui/TextField.jsx';
 import { showToast } from '../undo/store.js';
 import { finishSignOut } from '../auth/session.js';
 import styles from './AccountPage.module.css';
+import { Devices } from './Devices.jsx';
 
-/** N11: účet. Změna hesla a smazání účtu i se všemi daty. */
+/** N11: účet. Změna hesla, přihlášená zařízení (TS7) a smazání účtu i se všemi daty. */
 export function AccountPage() {
   const t = useT();
   const { data: user } = useMe();
   const [deleting, setDeleting] = useState(false);
-
-  async function revokeOtherSessions() {
-    try {
-      await request('POST', '/api/auth/sessions/revoke');
-      showToast({ message: t('account.sessions.done') });
-    } catch (e) {
-      showToast({ message: errorMessage(e), tone: 'error' });
-    }
-  }
 
   return (
     <>
@@ -39,17 +32,7 @@ export function AccountPage() {
       />
       <main className={styles.body}>
         <ChangePassword />
-        <section className={styles.card} aria-labelledby="account-sessions">
-          <h2 id="account-sessions" className={styles.heading}>
-            {t('account.sessions.title')}
-          </h2>
-          <p className={styles.text}>{t('account.sessions.text')}</p>
-          <div className={styles.actions}>
-            <Button icon="logout" onPress={revokeOtherSessions}>
-              {t('account.sessions.button')}
-            </Button>
-          </div>
-        </section>
+        <Devices />
         <section className={styles.card} aria-labelledby="account-delete">
           <h2 id="account-delete" className={styles.heading}>
             {t('account.delete.title')}
@@ -78,6 +61,7 @@ export function AccountPage() {
 
 function ChangePassword() {
   const t = useT();
+  const queryClient = useQueryClient();
   const [errors, setErrors] = useState({});
   const [pending, setPending] = useState(false);
 
@@ -105,6 +89,8 @@ function ChangePassword() {
       await request('POST', '/api/auth/password', { body: parsed.data });
       formElement.reset();
       showToast({ message: t('account.password.done') });
+      // Ostatní zařízení jsou odhlášená (TS7): seznam zařízení se změnil.
+      queryClient.invalidateQueries({ queryKey: keys.sessions });
     } catch (e) {
       setErrors(
         e?.code === 'WRONG_PASSWORD'

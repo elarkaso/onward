@@ -36,6 +36,32 @@
   gap: var(--space-2);
 }
 
+/* TS7: přihlášená zařízení */
+.devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.device:last-child {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.deviceText {
+  display: grid;
+  min-width: 0;
+}
+.deviceName {
+  font-weight: var(--font-weight-medium);
+}
+
 @media (max-width: 767px) {
   .body {
     padding: 0 var(--space-4) var(--space-6);

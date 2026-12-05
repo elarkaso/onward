@@ -35,11 +35,35 @@ function LoginStub() {
 /** TS5: stránka si načte i `/api/auth/config` (lhůta záloh u smazání účtu). */
 const CONFIG = { registration: 'closed', backupRetentionDays: 14 };
 
-/** Odeslané požadavky bez načtení konfigurace. */
-const sent = (fetchSpy) => fetchSpy.mock.calls.filter(([url]) => url !== '/api/auth/config');
+/** TS7: přihlášená zařízení (toto první). */
+const SESSIONS = [
+  {
+    id: 's1',
+    current: true,
+    browser: 'Firefox',
+    os: 'Linux',
+    createdAt: '2026-12-01T08:00:00.000Z',
+    lastSeenAt: '2026-12-05T08:00:00.000Z',
+  },
+  {
+    id: 's2',
+    current: false,
+    browser: 'Safari',
+    os: 'iOS',
+    createdAt: '2026-11-20T08:00:00.000Z',
+    lastSeenAt: '2026-12-04T17:30:00.000Z',
+  },
+];
+
+/** Odeslané změny (bez načtení konfigurace a seznamu zařízení). */
+const sent = (fetchSpy) => fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET');
 
 function renderPage(responses) {
-  const all = { 'GET /api/auth/config': () => json(200, CONFIG), ...responses };
+  const all = {
+    'GET /api/auth/config': () => json(200, CONFIG),
+    'GET /api/auth/sessions': () => json(200, { sessions: SESSIONS }),
+    ...responses,
+  };
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const respond = all[`${init?.method ?? 'GET'} ${url}`];
     if (!respond) throw new Error(`unexpected ${init?.method} ${url}`);
@@ -88,7 +112,7 @@ describe('Účet (N11)', () => {
       ),
     );
     expect(current).toHaveValue('');
-    const [, init] = fetchSpy.mock.calls.at(-1);
+    const [, init] = sent(fetchSpy).at(-1);
     expect(JSON.parse(init.body)).toEqual({
       currentPassword: 'spravne',
       newPassword: 'nove-heslo-123',
@@ -130,12 +154,37 @@ describe('Účet (N11)', () => {
 
   it('odhlášení ostatních zařízení', async () => {
     const { fetchSpy } = renderPage({
-      'POST /api/auth/sessions/revoke': () => json(200, { user: USER }),
+      'POST /api/auth/sessions/revoke': () => json(200, { revoked: 1 }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Odhlásit ostatní zařízení' }));
     expect(fetchSpy).toHaveBeenCalledWith('/api/auth/sessions/revoke', expect.anything());
     await waitFor(() =>
       expect(useUndoStore.getState().toast?.message).toBe('Ostatní zařízení jsou odhlášená.'),
     );
+  });
+
+  it('seznam zařízení (TS7): toto zařízení bez tlačítka, jiné jde odhlásit samostatně', async () => {
+    let sessions = SESSIONS;
+    const { fetchSpy } = renderPage({
+      'GET /api/auth/sessions': () => json(200, { sessions }),
+      'DELETE /api/auth/sessions/s2': () => {
+        sessions = SESSIONS.slice(0, 1);
+        return json(204);
+      },
+    });
+    const list = await screen.findByRole('list');
+    const [current, phone] = within(list).getAllByRole('listitem');
+    expect(current).toHaveTextContent('Firefox, LinuxToto zařízení');
+    expect(within(current).queryByRole('button')).toBeNull();
+    expect(phone).toHaveTextContent(
+      /Safari, iOSNaposledy aktivní 4\. 12\. 2026 .* · přihlášeno 20\. 11\. 2026/,
+    );
+
+    await userEvent.click(within(phone).getByRole('button', { name: 'Odhlásit Safari, iOS' }));
+    expect(fetchSpy).toHaveBeenCalledWith('/api/auth/sessions/s2', expect.anything());
+    await waitFor(() =>
+      expect(useUndoStore.getState().toast?.message).toBe('Zařízení Safari, iOS je odhlášené.'),
+    );
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1));
   });
 });

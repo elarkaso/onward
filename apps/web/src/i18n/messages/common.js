@@ -98,6 +98,10 @@ export default {
     'error.WRONG_PASSWORD': 'Současné heslo nesouhlasí. Zkontrolujte ho a zkuste to znovu.',
     'error.WEAK_PASSWORD':
       'Tohle heslo patří mezi nejčastější hesla, nebo je to váš e-mail. Zvolte jiné, nejlépe větu, kterou si zapamatujete.',
+    'error.QUOTA_EXCEEDED':
+      'Účet narazil na limit serveru (počet projektů, oddílů a úkolů nebo velikost poznámek). Smažte, co už nepotřebujete, nebo požádejte správce serveru o vyšší limit.',
+    'error.CROSS_SITE':
+      'Požadavek nepřišel ze stránky Onwardu, a proto byl odmítnut. Otevřete aplikaci přímo a zkuste to znovu.',
 
     // ---------- import (N2) ----------
     'import.reason.EMPTY': 'Soubor neobsahuje žádné projekty ani úkoly. Vyberte jiný soubor.',
@@ -196,6 +200,10 @@ export default {
     'error.WRONG_PASSWORD': 'The current password does not match. Check it and try again.',
     'error.WEAK_PASSWORD':
       'This password is one of the most common passwords or matches your email. Choose another one, ideally a sentence you will remember.',
+    'error.QUOTA_EXCEEDED':
+      'Your account has reached a server limit (number of projects, sections and tasks, or the size of notes). Delete what you no longer need, or ask the server administrator for a higher limit.',
+    'error.CROSS_SITE':
+      'The request did not come from the Onward page and was rejected. Open the app directly and try again.',
 
     'import.reason.EMPTY': 'The file contains no projects or tasks. Choose another file.',
     'import.reason.TOO_LARGE':

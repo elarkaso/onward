@@ -1,6 +1,6 @@
 # TS5: záloha MongoDB. mongodump / mongorestore z oficiálního image (stejná verze jako
 # server) + age (šifrování na veřejný klíč), rclone (kopie mimo server), curl (ping monitoringu).
-FROM mongo:8.0
+FROM mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
 RUN apt-get update \
   && apt-get install -y --no-install-recommends age rclone curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*

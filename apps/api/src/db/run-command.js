@@ -10,6 +10,7 @@ import {
 } from '@onward/domain';
 import { fromDb, toDb } from './mapping.js';
 import { loadProjectState } from './project-state.js';
+import { applyUsage, assertProjectTaskQuota, changedDocs, usageDelta } from './usage.js';
 
 /** Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu. */
 export const TX_OPTIONS = {
@@ -42,13 +43,15 @@ const CREATED_IN = {
  *   resolveScope: (input: any, session: import('mongodb').ClientSession) =>
  *     Promise<import('./project-state.js').Scope>,
  *   opFields?: Record<string, unknown>,
- *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void> }} params
+ *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void>,
+ *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
  *   `opFields` se přidají do záznamu operace, `afterWrite` běží ve stejné transakci po zápisu
  *   (koš: označí položku jako obnovenou; když hodí chybu, celá transakce se zruší).
+ *   `quotas` = kvóty účtu (TS6), ověří je `writeChanges`.
  */
 export async function runCommand(
   mongo,
-  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite },
+  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite, quotas },
 ) {
   const { client, db } = mongo;
   // Validace ještě před transakcí: neplatný vstup nemá smysl posílat do DB.
@@ -74,7 +77,7 @@ export async function runCommand(
       const affected = affectedProjects(state, changes);
       const before = beforeImage(state, changes, ownerId);
 
-      await writeChanges(db, ownerId, changes, session, state);
+      await writeChanges(db, ownerId, changes, session, state, quotas);
       const projects = await bumpRevisions(db, ownerId, affected.live, session);
       if (projects.length) {
         const removed = changes.projects?.remove ?? [];
@@ -142,8 +145,12 @@ export function beforeImage(state, changes, ownerId) {
  * Zapíše změny po kolekcích jedním `bulkWrite`. Nové dokumenty se vkládají
  * (`insertOne`), takže id, které už existuje jinde, skončí chybou duplicitního
  * klíče a nikdy nepřepíše cizí dokument.
+ *
+ * TS6: před zápisem kvóta úkolů v projektu, po zápisu využití účtu (`users.usage`)
+ * a jeho kvóty; překročení vyhodí QUOTA_EXCEEDED a zruší celou transakci.
  */
-export async function writeChanges(db, ownerId, changes, session, state) {
+export async function writeChanges(db, ownerId, changes, session, state, quotas) {
+  assertProjectTaskQuota(state, changes, quotas);
   for (const name of COLLECTIONS) {
     const change = changes[name];
     if (!change) continue;
@@ -157,6 +164,7 @@ export async function writeChanges(db, ownerId, changes, session, state) {
     ];
     await db.collection(name).bulkWrite(ops, { session, ordered: true });
   }
+  await applyUsage(db, ownerId, usageDelta(changedDocs(state, changes)), session, quotas);
 }
 
 /**
