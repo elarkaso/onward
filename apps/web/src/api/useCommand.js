@@ -232,7 +232,8 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
     },
     (error) => {
       observer.reset();
-      if (prepared) restoreSnapshot(queryClient, prepared.snapshot);
+      // TS3: po 401 jsou data z paměti i zařízení smazaná (signOutOnUnauthorized); snímek by je vrátil.
+      if (prepared && error?.status !== 401) restoreSnapshot(queryClient, prepared.snapshot);
       return { ok: false, error };
     },
   );

@@ -64,6 +64,48 @@ describe('projects and sections over HTTP', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it('rejects prototype poisoning and bodies that are not objects with 400 VALIDATION (TS2)', async () => {
+    const client = await ctx.signUp();
+    const { sectionId } = await client.createProject();
+    const send = (method, url, payload) =>
+      ctx.app.inject({
+        method,
+        url,
+        headers: { cookie: client.cookie, 'content-type': 'application/json' },
+        payload,
+      });
+
+    const fields = `"id":"${uuid()}","sectionId":"${uuid()}","name":"P"`;
+    for (const payload of [
+      `{${fields},"__proto__":{"ownerId":"someone-else"}}`,
+      `{${fields},"constructor":{"prototype":{"ownerId":"someone-else"}}}`,
+    ]) {
+      const res = await send('POST', '/api/projects', payload);
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body).code).toBe('VALIDATION');
+    }
+
+    // Dřív `'collapsed' in "x"` → TypeError → 500 INTERNAL.
+    for (const payload of ['"x"', '[]', '1', 'null']) {
+      const res = await send('PATCH', `/api/sections/${sectionId}`, payload);
+      expect(res.statusCode, payload).toBe(400);
+      expect(JSON.parse(res.body).code).toBe('VALIDATION');
+    }
+    const login = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: '["a@b.cz"]',
+    });
+    expect(login.statusCode).toBe(400);
+
+    // Platný objekt i prázdné tělo s Content-Type (= prázdný objekt) projdou dál.
+    const rename = await send('PATCH', `/api/sections/${sectionId}`, '{"name":"Jinak"}');
+    expect(rename.statusCode).toBe(200);
+    const taskId = await client.createTask(sectionId, 'Úkol');
+    expect((await send('POST', `/api/tasks/${taskId}/complete`, '')).statusCode).toBe(200);
+  });
+
   it('renames, moves, collapses and deletes sections; the last section cannot be deleted (I1)', async () => {
     const client = await ctx.signUp();
     const { id, sectionId } = await client.createProject();

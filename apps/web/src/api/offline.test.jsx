@@ -9,8 +9,11 @@ import {
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionStatus } from '../app/ConnectionStatus.jsx';
-import { persistOptions } from '../app/persist.js';
+import { persistOptions, persister } from '../app/persist.js';
+import { useUiStore } from '../app/uiStore.js';
+import { signOutOnUnauthorized } from '../features/auth/session.js';
 import { useUndoStore } from '../features/undo/store.js';
+import { setUnauthorizedHandler } from './client.js';
 import { keys } from './keys.js';
 import { registerCommandDefaults, retryDelay, runCommand, shouldRetry } from './useCommand.js';
 
@@ -135,6 +138,53 @@ describe('offline queue (N7)', () => {
     queryClient.setQueryData(keys.search('dlaz'), { tasks: [] });
     const saved = dehydrate(queryClient, persistOptions.dehydrateOptions);
     expect(saved.queries.map((q) => q.queryKey[0])).toEqual(['project']);
+  });
+});
+
+describe('revoked sign-in (TS3)', () => {
+  afterEach(() => {
+    setUnauthorizedHandler(() => {});
+    useUiStore.setState({ sessionRevoked: false });
+  });
+
+  it('a 401 deletes data and waiting changes from memory and the device; the failed change does not bring them back', async () => {
+    const removeClient = vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    const queryClient = client();
+    setUnauthorizedHandler((code) => signOutOnUnauthorized(queryClient, code));
+    queryClient.setQueryData(keys.me, { id: 'u1', email: 'u@test.cz' });
+    queryClient.setQueryData(keys.project(PROJECT), state());
+
+    // Změna z doby bez sítě čeká ve frontě; po připojení server odpoví 401 (odvolané přihlášení).
+    onlineManager.setOnline(false);
+    const queued = runCommand(queryClient, 'task.create', {
+      id: crypto.randomUUID(),
+      sectionId: SECTION,
+      title: 'Ve frontě',
+    });
+    await queued.applied;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ status: 401, code: 'SESSION_REVOKED' }), {
+            status: 401,
+            headers: { 'content-type': 'application/problem+json' },
+          }),
+      ),
+    );
+    onlineManager.setOnline(true);
+    await act(() => queryClient.resumePausedMutations());
+    expect(await queued).toMatchObject({ ok: false, error: { code: 'SESSION_REVOKED' } });
+
+    expect(queryClient.getQueryData(keys.me)).toBeNull(); // AuthGate → /login
+    expect(queryClient.getQueryData(keys.project(PROJECT))).toBeUndefined(); // snímek se nevrátil
+    expect(queryClient.getMutationCache().getAll()).toEqual([]);
+    expect(removeClient).toHaveBeenCalled();
+    // Co by se uložilo do zařízení při dalším zápisu: jen „nepřihlášen“.
+    const saved = dehydrate(queryClient, persistOptions.dehydrateOptions);
+    expect(saved.queries.map((q) => q.queryKey)).toEqual([keys.me]);
+    expect(saved.mutations).toEqual([]);
+    expect(useUiStore.getState().sessionRevoked).toBe(true);
   });
 });
 

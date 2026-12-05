@@ -23,13 +23,23 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY || false,
     /** Pokusů o přihlášení za 15 minut pro dvojici IP + e-mail. */
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 10),
-    /** N11: registrace `open` (výchozí) nebo `closed` (účty jen přes CLI). */
-    registration: env.REGISTRATION === 'closed' ? 'closed' : 'open',
-    /** N11: je-li nastavený, registrace vyžaduje tento kód (pozvánka pro rodinu a přátele). */
+    /**
+     * N11, TS4: `closed` (výchozí, účty jen přes CLI), `open`, nebo `code` = jen s kódem
+     * pozvánky (`REGISTRATION_CODE`), není-li registrace výslovně `closed`.
+     */
+    registration: registrationMode(env),
     registrationCode: env.REGISTRATION_CODE || null,
+    /** TS5: kolik dní drží zálohy data (i smazaného účtu); bez služby `backup` neznámé. */
+    backupRetentionDays: env.BACKUP_KEEP_DAYS ? Number(env.BACKUP_KEEP_DAYS) : null,
     /** Registrací za hodinu z jedné IP adresy. */
     registerRateLimit: Number(env.REGISTER_RATE_LIMIT ?? 5),
   };
+}
+
+function registrationMode({ REGISTRATION: mode, REGISTRATION_CODE: code }) {
+  if (mode === 'closed') return 'closed';
+  if (code) return 'code';
+  return mode === 'open' ? 'open' : 'closed';
 }
 
 /** Klíč session cookie: soubor (Docker secret) nebo hex v proměnné. Musí mít 32 bajtů. */

@@ -1,6 +1,8 @@
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { createStore, del, get, set } from 'idb-keyval';
-import { OFFLINE_MAX_AGE } from './queryClient.js';
+
+/** Jak dlouho drží zařízení data pro práci offline (N7). */
+export const OFFLINE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * N7: uložená cache v IndexedDB.

@@ -31,14 +31,18 @@ export async function registerAuth(app, { sessionKey, cookieSecure }) {
 
   const users = app.mongo.db.collection('users');
 
-  /** preHandler pro chráněné trasy: bez platného přihlášení 401. */
+  /**
+   * preHandler pro chráněné trasy: bez platného přihlášení 401. Odvolané přihlášení (TS3)
+   * má vlastní kód `SESSION_REVOKED`: klient podle něj smaže data uložená v zařízení
+   * stejně jako u jiné 401, jen na přihlášení vysvětlí proč.
+   */
   app.decorate('requireUser', async (request) => {
     const userId = request.session.get('userId');
     if (!userId) throw new DomainError('UNAUTHORIZED');
     const user = await users.findOne({ _id: userId }, { projection: { sessionVersion: 1 } });
     if (!user || (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)) {
       request.session.delete();
-      throw new DomainError('UNAUTHORIZED', 'session revoked');
+      throw new DomainError('SESSION_REVOKED', 'session revoked');
     }
     request.userId = userId;
   });

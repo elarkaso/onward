@@ -62,6 +62,8 @@ export default {
     // ---------- chyby podle `code` (každá s řešením) ----------
     'error.VALIDATION': 'Zadaná hodnota není platná. Zkontrolujte ji a zkuste to znovu.',
     'error.UNAUTHORIZED': 'Přihlášení vypršelo. Přihlaste se prosím znovu.',
+    'error.SESSION_REVOKED':
+      'Přihlášení na tomto zařízení bylo ukončeno na jiném zařízení. Přihlaste se prosím znovu.',
     'error.NOT_FOUND':
       'Položka už neexistuje, možná byla smazána na jiném zařízení. Obnovte stránku a zkuste to znovu.',
     'error.PROJECT_ARCHIVED':
@@ -85,6 +87,8 @@ export default {
       'Registrace je na tomto serveru vypnutá. Účet vám může založit správce.',
     'error.INVALID_CODE': 'Kód pozvánky nesouhlasí. Zkontrolujte ho u toho, kdo vás pozval.',
     'error.WRONG_PASSWORD': 'Současné heslo nesouhlasí. Zkontrolujte ho a zkuste to znovu.',
+    'error.WEAK_PASSWORD':
+      'Tohle heslo patří mezi nejčastější hesla, nebo je to váš e-mail. Zvolte jiné, nejlépe větu, kterou si zapamatujete.',
 
     // ---------- import (N2) ----------
     'import.reason.EMPTY': 'Soubor neobsahuje žádné projekty ani úkoly. Vyberte jiný soubor.',
@@ -153,6 +157,8 @@ export default {
 
     'error.VALIDATION': 'The value is not valid. Check it and try again.',
     'error.UNAUTHORIZED': 'Your session has expired. Please sign in again.',
+    'error.SESSION_REVOKED':
+      'You were signed out on this device from another device. Please sign in again.',
     'error.NOT_FOUND':
       'The item no longer exists; it may have been deleted on another device. Reload the page and try again.',
     'error.PROJECT_ARCHIVED':
@@ -175,6 +181,8 @@ export default {
       'Registration is turned off on this server. The administrator can create an account for you.',
     'error.INVALID_CODE': 'The invitation code does not match. Check it with whoever invited you.',
     'error.WRONG_PASSWORD': 'The current password does not match. Check it and try again.',
+    'error.WEAK_PASSWORD':
+      'This password is one of the most common passwords or matches your email. Choose another one, ideally a sentence you will remember.',
 
     'import.reason.EMPTY': 'The file contains no projects or tasks. Choose another file.',
     'import.reason.TOO_LARGE':

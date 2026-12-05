@@ -9,6 +9,7 @@ import {
 import { attemptLimiter } from '../http/attempts.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 import { signIn } from '../plugins/auth.js';
+import { isWeakPassword } from '../security/passwords.js';
 
 /** Hash pro neexistující účet: ověření trvá stejně dlouho, takže čas neprozradí, zda e-mail existuje. */
 const DUMMY_HASH = await hash('onward-dummy-password');
@@ -25,25 +26,36 @@ const sameCode = (a, b) =>
     createHash('sha256').update(String(b)).digest(),
   );
 
+/** TS4: běžné heslo nebo e-mail účtu jako heslo → 400 WEAK_PASSWORD. */
+function assertStrongPassword(password, email) {
+  if (isWeakPassword(password, email)) throw new DomainError('WEAK_PASSWORD');
+}
+
 /**
  * UC-15: přihlášení a odhlášení. N11: registrace, změna hesla, smazání účtu.
  * @param {import('fastify').FastifyInstance} app
  * @param {{ loginRateLimit?: number, registerRateLimit?: number,
- *   registration?: 'open' | 'closed', registrationCode?: string | null }} options
+ *   registration?: 'open' | 'code' | 'closed', registrationCode?: string | null,
+ *   backupRetentionDays?: number | null }} options
+ *   TS4: bez výslovné volby je registrace zavřená
  */
 export default async function authRoutes(
   app,
   {
     loginRateLimit = 10,
     registerRateLimit = 5,
-    registration = 'open',
+    registration = 'closed',
     registrationCode = null,
+    backupRetentionDays = null,
   } = {},
 ) {
   const { client, db } = app.mongo;
   const users = db.collection('users');
+  // Neznámá hodnota nebo `code` bez kódu (pustil by každého s prázdným kódem) = zavřeno.
   const registrationMode =
-    registration === 'closed' ? 'closed' : registrationCode ? 'code' : 'open';
+    registration === 'open' || (registration === 'code' && registrationCode)
+      ? registration
+      : 'closed';
   // Jedno heslo zkoušené na mnoho e-mailů z jedné IP (limit IP + e-mail to nezachytí).
   const loginAttemptsPerIp = attemptLimiter({
     max: loginRateLimit * 5,
@@ -72,7 +84,11 @@ export default async function authRoutes(
     preHandler: app.requireUser,
   };
 
-  app.get('/api/auth/config', async () => ({ registration: registrationMode }));
+  // TS5: `backupRetentionDays` = jak dlouho zálohy drží data smazaného účtu (text u smazání účtu).
+  app.get('/api/auth/config', async () => ({
+    registration: registrationMode,
+    backupRetentionDays,
+  }));
 
   app.post(
     '/api/auth/login',
@@ -114,6 +130,7 @@ export default async function authRoutes(
       if (registrationMode === 'code' && !sameCode(code ?? '', registrationCode)) {
         throw new DomainError('INVALID_CODE');
       }
+      assertStrongPassword(password, email);
       const user = {
         _id: randomUUID(),
         email,
@@ -149,6 +166,7 @@ export default async function authRoutes(
   app.post('/api/auth/password', perUserLimit, async (request) => {
     const { currentPassword, newPassword } = parseInputWith(changePasswordSchema, request.body);
     const user = await verifyCurrentUser(request, currentPassword);
+    assertStrongPassword(newPassword, user.email);
     const updated = await users.findOneAndUpdate(
       { _id: user._id },
       { $set: { passwordHash: await hash(newPassword) }, $inc: { sessionVersion: 1 } },

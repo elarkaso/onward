@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMe } from '../api/queries.js';
 import { useT } from '../i18n/index.js';
 import { LoadingMessage } from './LoadingMessage.jsx';
+import { useUiStore } from './uiStore.js';
 
 /** Pustí dál jen přihlášeného uživatele. */
 export function AuthGate() {
@@ -9,6 +10,7 @@ export function AuthGate() {
   const query = useMe();
   const { data: user, isPending, isError, refetch } = query;
   const location = useLocation();
+  const revoked = useUiStore((s) => s.sessionRevoked);
 
   if (isPending) {
     return (
@@ -32,6 +34,10 @@ export function AuthGate() {
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) {
+    // TS3: odvolané přihlášení vysvětlí přihlašovací obrazovka (data v zařízení jsou smazaná).
+    const notice = revoked ? { notice: t('auth.revoked'), noticeTone: 'warning' } : {};
+    return <Navigate to="/login" replace state={{ from: location.pathname, ...notice }} />;
+  }
   return <Outlet />;
 }

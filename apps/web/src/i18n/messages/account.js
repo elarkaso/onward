@@ -26,6 +26,11 @@ export default {
     'account.delete.confirm': 'Smazat účet natrvalo',
     'account.delete.backup': 'Stáhnout zálohu',
     'account.delete.done': 'Účet byl smazán.',
+    'account.delete.retention': {
+      one: 'Ze záloh serveru data zmizí nejpozději za {count} den.',
+      few: 'Ze záloh serveru data zmizí nejpozději za {count} dny.',
+      other: 'Ze záloh serveru data zmizí nejpozději za {count} dní.',
+    },
     'account.cancel': 'Zrušit',
   },
   en: {
@@ -54,6 +59,10 @@ export default {
     'account.delete.confirm': 'Delete account permanently',
     'account.delete.backup': 'Download backup',
     'account.delete.done': 'The account has been deleted.',
+    'account.delete.retention': {
+      one: 'The data disappears from server backups within {count} day.',
+      other: 'The data disappears from server backups within {count} days.',
+    },
     'account.cancel': 'Cancel',
   },
 };

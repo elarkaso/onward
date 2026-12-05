@@ -1,6 +1,29 @@
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/**
+ * TS1: bezpečnostní hlavičky z bloku `header { … }` v Caddyfile. `vite preview` (E2E projekt
+ * `pwa`) je posílá taky, takže testy běží pod stejnou CSP jako produkce a hlavičky mají
+ * jediný zdroj. Vývojový server je neposílá (Vite v něm vkládá inline skripty a styly).
+ */
+function caddySecurityHeaders() {
+  const caddyfile = readFileSync(new URL('../../Caddyfile', import.meta.url), 'utf8');
+  const block = caddyfile.match(/^\s*header \{\n([\s\S]*?)^\s*\}/m);
+  if (!block) throw new Error('Caddyfile: header { … } block not found');
+  return Object.fromEntries(
+    block[1]
+      .trim()
+      .split('\n')
+      .map((line) =>
+        line
+          .trim()
+          .match(/^([\w-]+)\s+"(.*)"$/)
+          .slice(1),
+      ),
+  );
+}
 
 /**
  * N7: PWA. Service worker (Workbox) uloží aplikaci (HTML, JS, CSS, písmo, ikony),
@@ -41,15 +64,17 @@ const pwa = VitePWA({
   },
 });
 
-export default defineConfig({
+// Caddyfile se čte jen pro `vite preview`: build v Dockerfile ho v kontextu nemá.
+export default defineConfig(({ isPreview }) => ({
   plugins: [react(), pwa],
   server: {
     port: 5173,
     proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' },
   },
-  // `vite preview` (produkční build se service workerem) používá stejnou proxy.
+  // `vite preview` (produkční build se service workerem) používá stejnou proxy a hlavičky jako Caddy.
   preview: {
     proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' },
+    headers: isPreview ? caddySecurityHeaders() : undefined,
   },
   test: {
     environment: 'jsdom',
@@ -57,4 +82,4 @@ export default defineConfig({
     css: { modules: { classNameStrategy: 'non-scoped' } },
     restoreMocks: true,
   },
-});
+}));

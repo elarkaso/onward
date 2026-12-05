@@ -6,6 +6,8 @@ export const useUiStore = create((set) => ({
   shortcutsOpen: false,
   transferOpen: false,
   sidebarOpen: false,
+  /** TS3: přihlášení na tomto zařízení odvolala změna hesla nebo jiné zařízení (text na /login). */
+  sessionRevoked: false,
   openNewProject: () => set({ newProjectOpen: true }),
   closeNewProject: () => set({ newProjectOpen: false }),
   openShortcuts: () => set({ shortcutsOpen: true }),

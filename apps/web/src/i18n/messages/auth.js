@@ -20,6 +20,8 @@ export default {
       'Registrace je na tomto serveru vypnutá. Účet vám může založit správce.',
     'auth.hasAccount': 'Už máte účet?',
     'auth.toLogin': 'Přihlásit se',
+    'auth.revoked':
+      'Přihlášení na tomto zařízení bylo ukončeno (změna hesla nebo „Odhlásit ostatní zařízení“). Data uložená v zařízení jsme smazali. Přihlaste se znovu.',
   },
   en: {
     'auth.title': 'Sign in',
@@ -43,5 +45,7 @@ export default {
       'Registration is turned off on this server. The administrator can create an account for you.',
     'auth.hasAccount': 'Already have an account?',
     'auth.toLogin': 'Sign in',
+    'auth.revoked':
+      'You were signed out on this device (password change or “Sign out other devices”). Data stored on this device has been deleted. Sign in again.',
   },
 };

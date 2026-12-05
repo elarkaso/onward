@@ -5,29 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FAF8F7" />
     <title>Onward</title>
-    <script>
-      // N1: téma nastavit ještě před prvním vykreslením, jinak by tmavé téma „problesklo“ světlým.
-      // Stejná logika jako resolveTheme() v src/features/theme/theme.js.
-      try {
-        var saved = JSON.parse(localStorage.getItem('onward.theme') || '{}');
-        var pref = (saved.state && saved.state.preference) || 'system';
-        var dark =
-          pref === 'dark' ||
-          (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'onward-red-dark' : 'onward-red-light';
-        // N8: jazyk dokumentu podle volby; stejná logika jako resolveLocale() v src/i18n/index.js.
-        var locale = JSON.parse(localStorage.getItem('onward.locale') || '{}');
-        var lang = (locale.state && locale.state.preference) || 'system';
-        if (lang !== 'cs' && lang !== 'en') {
-          lang = Array.prototype.some.call(navigator.languages || [], function (l) {
-            return l.toLowerCase().indexOf('cs') === 0;
-          })
-            ? 'cs'
-            : 'en';
-        }
-        document.documentElement.lang = lang;
-      } catch (e) {}
-    </script>
+    <!-- Téma a jazyk před prvním vykreslením (N1, N8); samostatný soubor kvůli CSP (TS1). -->
+    <script src="/boot.js"></script>
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   </head>

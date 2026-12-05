@@ -56,7 +56,7 @@ flowchart LR
    ```
 
    Hook `useThemeSync()` ji volá při změně volby. Při „Systém“ navíc poslouchá `matchMedia('(prefers-color-scheme: dark)')`, takže když se počítač večer sám přepne do tmavého režimu, aplikace ho následuje bez obnovení stránky.
-3. **Žádné probliknutí** (`apps/web/index.html`): React se načte až po stažení JavaScriptu. Kdyby téma nastavoval jen React, uživatel tmavého tématu by při každém načtení na zlomek sekundy viděl bílou stránku. Proto malý inline skript v `<head>` přečte `localStorage` a nastaví `data-theme` ještě před prvním vykreslením. Je to jediné místo, kde se logika `resolveTheme` opakuje, a komentář na to upozorňuje.
+3. **Žádné probliknutí** (`apps/web/index.html`): React se načte až po stažení JavaScriptu. Kdyby téma nastavoval jen React, uživatel tmavého tématu by při každém načtení na zlomek sekundy viděl bílou stránku. Proto malý inline skript v `<head>` přečte `localStorage` a nastaví `data-theme` ještě před prvním vykreslením. Je to jediné místo, kde se logika `resolveTheme` opakuje, a komentář na to upozorňuje. **Aktualizace (TS1):** skript je kvůli CSP bez `'unsafe-inline'` v samostatném souboru `apps/web/public/boot.js` (blokující `<script src>` v `<head>`) a shodu s `resolveTheme()` / `resolveLocale()` hlídá test `src/boot.test.js`.
 
 ### 2.3 Přepínač a přístupnost
 
@@ -223,4 +223,4 @@ Sdílené pomocné funkce E2E testů (`login`, `createProject`, `scanA11y`, `toa
 | `apps/api/src/routes/transfer.js` | `/api/export`, `/api/projects/:id/export.csv`, `/api/import` |
 | `apps/web/src/features/theme/` | `theme.js` (store, `resolveTheme`, `useThemeSync`), `ThemeSwitcher.jsx` |
 | `apps/web/src/features/transfer/` | `prepare.js`, `TransferDialog.jsx` |
-| `apps/web/index.html` | inline skript proti probliknutí tématu |
+| `apps/web/index.html` | inline skript proti probliknutí tématu (**Aktualizace (TS1):** `apps/web/public/boot.js`) |

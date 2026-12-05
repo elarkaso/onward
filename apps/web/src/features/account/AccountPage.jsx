@@ -4,7 +4,7 @@ import { PASSWORD_MIN_LENGTH, changePasswordSchema } from '@onward/domain';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { request } from '../../api/client.js';
-import { useMe } from '../../api/queries.js';
+import { useAuthConfig, useMe } from '../../api/queries.js';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { useUiStore } from '../../app/uiStore.js';
 import { errorMessage } from '../../errors.js';
@@ -109,7 +109,9 @@ function ChangePassword() {
       setErrors(
         e?.code === 'WRONG_PASSWORD'
           ? { currentPassword: errorMessage(e) }
-          : { form: errorMessage(e) },
+          : e?.code === 'WEAK_PASSWORD'
+            ? { newPassword: errorMessage(e) }
+            : { form: errorMessage(e) },
       );
     } finally {
       setPending(false);
@@ -157,6 +159,8 @@ function DeleteAccountDialog({ email, open, onClose }) {
   const navigate = useNavigate();
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(false);
+  // TS5: data smazaného účtu zůstanou ještě v zálohách serveru (lhůtu zná API z BACKUP_KEEP_DAYS).
+  const retentionDays = useAuthConfig().data?.backupRetentionDays;
 
   async function submit(event) {
     event.preventDefault();
@@ -195,7 +199,10 @@ function DeleteAccountDialog({ email, open, onClose }) {
     >
       {({ close }) => (
         <form onSubmit={submit} noValidate className={styles.form}>
-          <p className={styles.text}>{t('account.delete.dialogText')}</p>
+          <p className={styles.text}>
+            {t('account.delete.dialogText')}
+            {retentionDays ? ` ${t('account.delete.retention', { count: retentionDays })}` : null}
+          </p>
           <TextField
             label={t('account.delete.password')}
             name="password"

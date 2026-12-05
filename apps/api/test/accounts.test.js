@@ -1,18 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
 import { Client, useApp, uuid } from './helpers.js';
 
-const ctx = useApp({ registerRateLimit: 100 });
+const ctx = useApp({ registration: 'open', registerRateLimit: 100 });
 
 const register = (client, email = `${uuid()}@test.cz`, password = 'dlouhe-heslo', extra = {}) =>
   client.post('/api/auth/register', { email, password, ...extra });
 
-/** Druhá instance API nad stejnou databází s jiným režimem registrace. */
+/** Druhá instance API nad stejnou databází s jiným režimem registrace (výchozí `open`). */
 async function appWith(config) {
   const app = await buildApp({
     mongo: ctx.mongo,
-    config: { sessionKey: randomBytes(32), cookieSecure: false, ...config },
+    config: { sessionKey: randomBytes(32), cookieSecure: false, registration: 'open', ...config },
   });
   return app;
 }
@@ -25,7 +26,10 @@ describe('registrace (N11)', () => {
     expect(res.data.user).toEqual({ id: expect.any(String), email: 'nova@onward.cz' });
     expect((await client.get('/api/auth/me')).data.user.email).toBe('nova@onward.cz');
     expect((await client.get('/api/projects')).data.projects).toEqual([]);
-    expect((await client.get('/api/auth/config')).data).toEqual({ registration: 'open' });
+    expect((await client.get('/api/auth/config')).data).toEqual({
+      registration: 'open',
+      backupRetentionDays: null,
+    });
 
     // a může se příště přihlásit heslem
     const again = await new Client(ctx.app).post('/api/auth/login', {
@@ -61,7 +65,7 @@ describe('registrace (N11)', () => {
 
   it('REGISTRATION=closed registraci odmítne, REGISTRATION_CODE vyžaduje kód', async () => {
     const closed = await appWith({ registration: 'closed' });
-    const coded = await appWith({ registrationCode: 'rodina-2026' });
+    const coded = await appWith({ registration: 'code', registrationCode: 'rodina-2026' });
     try {
       expect((await new Client(closed).get('/api/auth/config')).data.registration).toBe('closed');
       const refused = await register(new Client(closed));
@@ -92,6 +96,57 @@ describe('registrace (N11)', () => {
       await limited.close();
     }
   });
+
+  it('bez výslovné volby je registrace zavřená (TS4)', async () => {
+    const env = { SESSION_KEY: '00'.repeat(32) };
+    const mode = (extra) => loadConfig({ ...env, ...extra }).registration;
+    expect(mode({})).toBe('closed');
+    expect(mode({ REGISTRATION: 'open' })).toBe('open');
+    expect(mode({ REGISTRATION_CODE: 'rodina' })).toBe('code');
+    expect(mode({ REGISTRATION: 'open', REGISTRATION_CODE: 'rodina' })).toBe('code');
+    expect(mode({ REGISTRATION: 'closed', REGISTRATION_CODE: 'rodina' })).toBe('closed');
+
+    // Trasy bez volby (a `code` bez kódu) registraci také odmítnou.
+    const unset = await buildApp({
+      mongo: ctx.mongo,
+      config: { sessionKey: randomBytes(32), cookieSecure: false },
+    });
+    const codeWithoutCode = await appWith({ registration: 'code', registrationCode: null });
+    try {
+      for (const app of [unset, codeWithoutCode]) {
+        expect((await new Client(app).get('/api/auth/config')).data.registration).toBe('closed');
+        const res = await register(new Client(app), undefined, undefined, { code: '' });
+        expect(res.data.code).toBe('REGISTRATION_CLOSED');
+      }
+    } finally {
+      await unset.close();
+      await codeWithoutCode.close();
+    }
+  });
+
+  it('odmítne běžné heslo a e-mail jako heslo, i bez ohledu na velikost písmen (TS4)', async () => {
+    for (const [email, password] of [
+      [`${uuid()}@test.cz`, 'Password1'],
+      [`${uuid()}@test.cz`, 'qwertyuiop'],
+      ['jan.novak.2026@test.cz', 'Jan.Novak.2026'],
+    ]) {
+      const res = await register(new Client(ctx.app), email, password);
+      expect(res.statusCode, password).toBe(400);
+      expect(res.data.code).toBe('WEAK_PASSWORD');
+    }
+
+    const email = `${uuid()}@test.cz`;
+    const client = new Client(ctx.app);
+    await register(client, email, 'dlouhe-heslo');
+    const weak = await client.post('/api/auth/password', {
+      currentPassword: 'dlouhe-heslo',
+      newPassword: 'iloveyou123',
+    });
+    expect(weak.statusCode).toBe(400);
+    expect(weak.data.code).toBe('WEAK_PASSWORD');
+    // Heslo se nezměnilo a session platí dál.
+    expect((await client.get('/api/auth/me')).statusCode).toBe(200);
+  });
 });
 
 describe('účet (N11)', () => {
@@ -116,7 +171,11 @@ describe('účet (N11)', () => {
     });
     expect(changed.statusCode).toBe(200);
     expect((await laptop.get('/api/projects')).statusCode).toBe(200);
-    expect((await phone.get('/api/projects')).statusCode).toBe(401);
+    const revoked = await phone.get('/api/projects');
+    expect(revoked.statusCode).toBe(401);
+    // TS3: odvolané přihlášení má vlastní kód; cookie se tím smaže, další požadavek je obyčejná 401.
+    expect(revoked.data.code).toBe('SESSION_REVOKED');
+    expect((await phone.get('/api/projects')).data.code).toBe('UNAUTHORIZED');
 
     const old = await new Client(ctx.app).post('/api/auth/login', {
       email,
@@ -164,7 +223,9 @@ describe('účet (N11)', () => {
     const second = new Client(ctx.app);
     await second.post('/api/auth/login', { email, password: 'heslo-ke-smazani' });
     await first.delete('/api/auth/account', { password: 'heslo-ke-smazani' });
-    expect((await second.get('/api/projects')).statusCode).toBe(401);
+    const res = await second.get('/api/projects');
+    expect(res.statusCode).toBe(401);
+    expect(res.data.code).toBe('SESSION_REVOKED');
   });
 
   it('„Odhlásit ostatní zařízení“ zneplatní ostatní cookie, toto zařízení zůstane', async () => {
@@ -175,7 +236,9 @@ describe('účet (N11)', () => {
     await borrowed.post('/api/auth/login', { email, password: 'heslo-123456' });
     expect((await laptop.post('/api/auth/sessions/revoke')).statusCode).toBe(200);
     expect((await laptop.get('/api/projects')).statusCode).toBe(200);
-    expect((await borrowed.get('/api/projects')).statusCode).toBe(401);
+    const res = await borrowed.get('/api/projects');
+    expect(res.statusCode).toBe(401);
+    expect(res.data.code).toBe('SESSION_REVOKED');
   });
 
   it('starší session bez verze přihlášení dál platí (účty z doby před N11)', async () => {

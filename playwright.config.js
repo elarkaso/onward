@@ -55,6 +55,8 @@ export default defineConfig({
         LOG_LEVEL: 'warn',
         LOGIN_RATE_LIMIT: '1000',
         REGISTER_RATE_LIMIT: '1000',
+        // TS4: výchozí je zavřená registrace; E2E registraci testuje (accounts.spec.js).
+        REGISTRATION: 'open',
       },
       url: 'http://localhost:3100/api/health',
       reuseExistingServer: false,

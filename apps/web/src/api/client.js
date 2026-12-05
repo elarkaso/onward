@@ -17,7 +17,7 @@ export class ApiError extends Error {
 
 let unauthorizedHandler = () => {};
 
-/** Zaregistruje reakci na 401 mimo `/api/auth/*` (přesměrování na přihlášení). */
+/** Zaregistruje reakci na 401 mimo `/api/auth/*` (dostane `code`: `UNAUTHORIZED` / `SESSION_REVOKED`). */
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
@@ -52,7 +52,7 @@ export async function request(method, path, { body, signal } = {}) {
 
   if (!response.ok) {
     const code = data?.code ?? (response.status === 401 ? 'UNAUTHORIZED' : 'INTERNAL');
-    if (response.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler();
+    if (response.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler(code);
     throw new ApiError(response.status, code, data?.detail ?? data?.title, data?.issues);
   }
   return data;

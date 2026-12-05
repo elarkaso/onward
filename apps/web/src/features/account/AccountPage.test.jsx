@@ -32,9 +32,16 @@ function LoginStub() {
   );
 }
 
+/** TS5: stránka si načte i `/api/auth/config` (lhůta záloh u smazání účtu). */
+const CONFIG = { registration: 'closed', backupRetentionDays: 14 };
+
+/** Odeslané požadavky bez načtení konfigurace. */
+const sent = (fetchSpy) => fetchSpy.mock.calls.filter(([url]) => url !== '/api/auth/config');
+
 function renderPage(responses) {
+  const all = { 'GET /api/auth/config': () => json(200, CONFIG), ...responses };
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    const respond = responses[`${init?.method ?? 'GET'} ${url}`];
+    const respond = all[`${init?.method ?? 'GET'} ${url}`];
     if (!respond) throw new Error(`unexpected ${init?.method} ${url}`);
     return respond(init);
   });
@@ -93,7 +100,7 @@ describe('Účet (N11)', () => {
     await userEvent.type(screen.getByLabelText('Současné heslo'), 'cokoli');
     await userEvent.type(screen.getByLabelText('Nové heslo'), 'kratke{Enter}');
     expect(screen.getByLabelText('Nové heslo')).toHaveAttribute('aria-invalid', 'true');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(sent(fetchSpy)).toEqual([]);
   });
 
   it('smazání účtu: potvrzení heslem, pak odhlášení a cache pryč', async () => {
@@ -106,6 +113,9 @@ describe('Účet (N11)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Smazat účet…' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Smazat účet ja@onward.cz?' });
     const password = within(dialog).getByLabelText('Heslo');
+    expect(
+      await within(dialog).findByText(/Ze záloh serveru data zmizí nejpozději za 14 dní\./),
+    ).toBeInTheDocument();
     expect(password).toHaveFocus();
     await userEvent.type(password, 'spatne{Enter}');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Současné heslo nesouhlasí');
@@ -115,7 +125,7 @@ describe('Účet (N11)', () => {
     expect(await screen.findByRole('heading', { name: 'Přihlášení' })).toBeInTheDocument();
     expect(queryClient.getQueryData(['me'])).toBeNull();
     expect(screen.getByText('Účet byl smazán.')).toBeInTheDocument();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(sent(fetchSpy)).toHaveLength(2);
   });
 
   it('odhlášení ostatních zařízení', async () => {

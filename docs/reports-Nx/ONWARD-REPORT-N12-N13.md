@@ -166,7 +166,7 @@ Axe během tažení hlásí nízký kontrast u taženého řádku. Ten je zámě
 
 - **Hloubka nad 3:** vizuální odsazení končí na 3. úrovni (MVP), takže hlubší úrovně tažením nejdou rozlišit podle pixelů. Hlubší zanoření jde dál přes `Ctrl+]`.
 - **Skupina „Dokončené“:** projekce funguje i v ní (dokončené pod-úkoly), ale dokončené úkoly nejvyšší úrovně táhnout nejde (MVP).
-- **Registrace je ve výchozím stavu otevřená** (N11). Na veřejně dostupném serveru s jedním uživatelem doporučuji `REGISTRATION=closed`.
+- **Registrace je ve výchozím stavu otevřená** (N11). Na veřejně dostupném serveru s jedním uživatelem doporučuji `REGISTRATION=closed`. **Aktualizace (TS4):** výchozí je nově `closed`.
 - **CI:** zatím neběželo na GitHubu (viz 2.3). Image se publikují pod jménem repozitáře, nasazení ze GHCR (`compose.yaml` s `image:` místo `build:`) zůstává ruční volbou.
 
 ## 7. Kudy do kódu

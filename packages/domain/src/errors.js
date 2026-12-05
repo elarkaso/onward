@@ -5,6 +5,9 @@
 export const ERROR_CODES = /** @type {const} */ ({
   VALIDATION: 'VALIDATION',
   UNAUTHORIZED: 'UNAUTHORIZED',
+  // TS3: cookie byla platná, ale přihlášení odvolala změna hesla, „Odhlásit ostatní zařízení“
+  // nebo smazání účtu (na rozdíl od chybějící nebo vypršelé cookie = UNAUTHORIZED).
+  SESSION_REVOKED: 'SESSION_REVOKED',
   NOT_FOUND: 'NOT_FOUND',
   PROJECT_ARCHIVED: 'PROJECT_ARCHIVED',
   LAST_SECTION: 'LAST_SECTION',
@@ -18,6 +21,8 @@ export const ERROR_CODES = /** @type {const} */ ({
   REGISTRATION_CLOSED: 'REGISTRATION_CLOSED',
   INVALID_CODE: 'INVALID_CODE',
   WRONG_PASSWORD: 'WRONG_PASSWORD',
+  // TS4: nové heslo je mezi nejčastějšími hesly z úniků nebo je to e-mail účtu.
+  WEAK_PASSWORD: 'WEAK_PASSWORD',
   RATE_LIMITED: 'RATE_LIMITED',
 });
 
@@ -25,6 +30,7 @@ export const ERROR_CODES = /** @type {const} */ ({
 export const HTTP_STATUS = {
   VALIDATION: 400,
   UNAUTHORIZED: 401,
+  SESSION_REVOKED: 401,
   NOT_FOUND: 404,
   PROJECT_ARCHIVED: 409,
   LAST_SECTION: 409,
@@ -38,6 +44,7 @@ export const HTTP_STATUS = {
   INVALID_CODE: 403,
   // Ne 401: špatné současné heslo u přihlášeného uživatele ho nesmí odhlásit.
   WRONG_PASSWORD: 403,
+  WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
 };
 

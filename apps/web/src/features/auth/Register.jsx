@@ -51,7 +51,9 @@ export function Register() {
       await finishSignIn(queryClient, data.user);
       navigate('/', { replace: true });
     } catch (e) {
-      setErrors({ form: errorMessage(e) });
+      setErrors(
+        e?.code === 'WEAK_PASSWORD' ? { password: errorMessage(e) } : { form: errorMessage(e) },
+      );
     } finally {
       setPending(false);
     }

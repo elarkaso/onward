@@ -3,6 +3,6 @@ dist/
 .notes/
 .env
 secrets/
-backup/
+/backup/
 test-results/
 playwright-report/

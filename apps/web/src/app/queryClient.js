@@ -1,10 +1,8 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query';
 import { setUnauthorizedHandler } from '../api/client.js';
-import { keys } from '../api/keys.js';
 import { registerCommandDefaults } from '../api/useCommand.js';
-
-/** Jak dlouho drží zařízení data pro práci offline (N7). */
-export const OFFLINE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+import { signOutOnUnauthorized } from '../features/auth/session.js';
+import { OFFLINE_MAX_AGE } from './persist.js';
 
 export function createQueryClient() {
   const queryClient = new QueryClient({
@@ -28,7 +26,5 @@ export const queryClient = createQueryClient();
 // by pak zbytečně zkoušela odesílat. Výchozí stav vezmeme z prohlížeče.
 if (typeof navigator !== 'undefined') onlineManager.setOnline(navigator.onLine);
 
-// 401 mimo přihlášení: zahodit data a nechat AuthGate přesměrovat na /login.
-setUnauthorizedHandler(() => {
-  queryClient.setQueryData(keys.me, null);
-});
+// 401 mimo přihlášení: smazat data z paměti i ze zařízení a nechat AuthGate přesměrovat na /login (TS3).
+setUnauthorizedHandler((code) => signOutOnUnauthorized(queryClient, code));

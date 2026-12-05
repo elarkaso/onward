@@ -194,7 +194,7 @@ Nový Playwright projekt `pwa` spouští produkční build se service workerem n
 
 ## 6. Omezení
 
-- **Vypršelé přihlášení během offline práce:** fronta po připojení dostane 401, změny se vrátí a po přihlášení je potřeba je udělat znovu.
+- **Vypršelé přihlášení během offline práce:** fronta po připojení dostane 401, změny se vrátí a po přihlášení je potřeba je udělat znovu. **Aktualizace (TS3):** po 401 se navíc smažou data i fronta uložené v zařízení (jako při odhlášení) a odvolané přihlášení (`SESSION_REVOKED`) vysvětlí přihlašovací obrazovka.
 - **Konflikt dvou zařízení** po dlouhé offline práci řeší server jako dřív: invarianty se vyhodnotí nad čerstvým stavem a atributy vyhrává poslední zápis. Sloučení s výběrem verze uživatelem MVP nemá.
 - **Bez sítě nefunguje:** „Zpět“, koš, import a export a hledání. Všechny potřebují server a říkají to.
 - **iOS Safari** může data webové aplikace po několika týdnech nepoužívání smazat. Na serveru je ale vše, co se stihlo odeslat.

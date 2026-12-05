@@ -62,8 +62,8 @@ export function Login() {
         </div>
         <h1 className={styles.title}>{t('auth.title')}</h1>
         {location.state?.notice ? (
-          <p className={styles.notice} role="status">
-            <Icon name="check-c" />
+          <p className={styles.notice} role="status" data-tone={location.state.noticeTone}>
+            <Icon name={location.state.noticeTone === 'warning' ? 'alert' : 'check-c'} />
             <span>{location.state.notice}</span>
           </p>
         ) : null}

@@ -8,5 +8,7 @@ import { MongoDBContainer } from '@testcontainers/mongodb';
 export default async function setup(project) {
   const container = await new MongoDBContainer('mongo:8.0').start();
   project.provide('mongoUrl', container.getConnectionString());
+  // TS5: test záloh pouští kontejner `ops/backup` ve stejné síti (localhost:27017 = tahle MongoDB).
+  project.provide('mongoContainerId', container.getId());
   return async () => container.stop();
 }

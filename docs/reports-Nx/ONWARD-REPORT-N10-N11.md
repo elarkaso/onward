@@ -68,9 +68,9 @@ GET  /api/auth/config                                 → { registration: 'open'
 | `REGISTRATION_CODE=…` | registrace jen s kódem pozvánky (403 `INVALID_CODE`), porovnání v konstantním čase |
 | `REGISTER_RATE_LIMIT` | registrací za hodinu z jedné IP (výchozí 5) |
 
-**Pozor při aktualizaci:** výchozí je `REGISTRATION=open`, i v `compose.yaml`. Po nasazení na existující instanci se tedy registrace otevře každému, kdo zná adresu. Kdo chce zůstat u jednoho účtu, nastaví v `.env` vedle `compose.yaml` `REGISTRATION=closed`.
+**Pozor při aktualizaci:** výchozí je `REGISTRATION=open`, i v `compose.yaml`. Po nasazení na existující instanci se tedy registrace otevře každému, kdo zná adresu. Kdo chce zůstat u jednoho účtu, nastaví v `.env` vedle `compose.yaml` `REGISTRATION=closed`. **Aktualizace (TS4):** výchozí je nově `closed` (API i compose); otevřít ji musí `REGISTRATION=open` nebo `REGISTRATION_CODE`, viz `docs/reports-TSx/ONWARD-REPORT-TS1-TS5.md`.
 
-- **Heslo:** jen délka (8–200 znaků), žádná pravidla o skladbě. Podle NIST SP 800-63B je dlouhá věta bezpečnější než „Heslo1!“. Formulář požadavek ukazuje předem, ne až v chybě.
+- **Heslo:** jen délka (8–200 znaků), žádná pravidla o skladbě. Podle NIST SP 800-63B je dlouhá věta bezpečnější než „Heslo1!“. Formulář požadavek ukazuje předem, ne až v chybě. **Aktualizace (TS4):** server navíc odmítne heslo ze seznamu nejčastějších hesel nebo shodné s e-mailem (400 `WEAK_PASSWORD`).
 - **Obsazený e-mail** vrací 409 `EMAIL_TAKEN`. Tím se dá zjistit, že e-mail existuje. U osobní aplikace dávám přednost srozumitelnosti („Přihlaste se, nebo použijte jiný e-mail“) před mlčením. Zneužití brzdí limit registrací na IP.
 - **Souběžná registrace** stejného e-mailu: rozhodne unikátní index `users.email`, druhá dostane 409.
 - Registrace i přihlášení sdílí `finishSignIn` (`features/auth/session.js`). Uložená offline cache (N7) jiného uživatele se při tom smaže.
@@ -144,7 +144,7 @@ Audit ale našel slabiny, které se otevřenou registrací stávají reálnými.
 - **Bez kvót na objem dat:** limity hlídají počet požadavků (import, hledání, přihlášení), ne kolik úkolů si kdo uloží. Pro server s cizími lidmi doporučuji `REGISTRATION_CODE`.
 - **Bez sdílení projektů:** „více uživatelů“ znamená oddělené účty, ne společné projekty.
 - **Odhlášení** odvolá jen cookie v prohlížeči. Zkopírovanou cookie odvolá až „Odhlásit ostatní zařízení“ nebo změna hesla.
-- **Zálohy** (`mongodump`, 14 dní) obsahují data smazaného účtu ještě 14 dní.
+- **Zálohy** (`mongodump`, 14 dní) obsahují data smazaného účtu ještě 14 dní. **Aktualizace (TS5):** lhůtu (`BACKUP_KEEP_DAYS`) teď uživateli uvádí dialog smazání účtu; zálohy jsou šifrované a mají kopii mimo server.
 - **Rychlé zadání** nerozpozná termín uprostřed věty ani zkratky dnů. Obojí je záměr, viz 2.1.
 - **Import CSV** rychlé zadání nepoužívá: slovní termíny z Todoistu se dál jen ohlásí (viz `ONWARD-REPORT-N1-N2.md`, kap. 6).
 

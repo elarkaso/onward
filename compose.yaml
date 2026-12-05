@@ -28,10 +28,13 @@ services:
       # API je dostupné jen přes Caddy v síti Dockeru: věřit jeho X-Forwarded-For,
       # jinak by všichni klienti měli pro limity pokusů jednu IP (Caddy).
       TRUST_PROXY: uniquelocal
-      REGISTRATION: ${REGISTRATION:-open}
+      # TS4: bez volby zavřená (účty přes CLI); `open` nebo REGISTRATION_CODE ji otevřou.
+      REGISTRATION: ${REGISTRATION:-closed}
       REGISTRATION_CODE: ${REGISTRATION_CODE:-}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
       REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
+      # TS5: lhůta záloh pro text u smazání účtu (stejná proměnná jako služba backup).
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     secrets: [session_key]
     depends_on:
       mongo: { condition: service_healthy }
@@ -58,19 +61,27 @@ services:
     restart: unless-stopped
 
   backup:
-    image: mongo:8.0
-    entrypoint: ['sh', '-c']
-    command:
-      - |
-        while true; do
-          mongodump --uri="mongodb://mongo:27017/onward?directConnection=true" --gzip --archive="/backup/onward-$$(date +%F).gz"
-          find /backup -name 'onward-*.gz' -mtime +14 -delete
-          sleep 86400
-        done
+    # TS5: šifrovaná záloha (age), kopie mimo server (rclone), healthcheck, obnova: ops/backup
+    build: { context: ops/backup }
+    environment:
+      MONGO_URL: mongodb://mongo:27017/onward?directConnection=true
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
+      BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+    # Přístup k úložišti pro rclone (RCLONE_CONFIG_<REMOTE>_…), mimo repozitář i .env.
+    env_file:
+      - path: ./secrets/backup.env
+        required: false
     volumes:
       - ./backup:/backup
     depends_on:
       mongo: { condition: service_healthy }
+    healthcheck:
+      # poslední úspěšná záloha (včetně kopie mimo server) mladší než 26 h
+      test: ['CMD', 'backup-healthcheck']
+      interval: 10m
+      start_period: 1h
     restart: unless-stopped
 
 secrets:

@@ -10,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { hash } from '@node-rs/argon2';
 import { PASSWORD_MIN_LENGTH, loginSchema } from '@onward/domain';
 import { connectMongo, ensureIndexes } from '../db/mongo.js';
+import { isWeakPassword } from '../security/passwords.js';
 
 const { values } = parseArgs({
   options: { email: { type: 'string' }, password: { type: 'string' } },
@@ -20,6 +21,11 @@ if (!parsed.success || parsed.data.password.length < PASSWORD_MIN_LENGTH) {
   process.exit(1);
 }
 const { email, password } = parsed.data;
+// TS4: stejné pravidlo jako registrace a změna hesla v aplikaci.
+if (isWeakPassword(password, email)) {
+  console.error('Heslo patří mezi nejčastější hesla (nebo je to e-mail účtu). Zvolte jiné.');
+  process.exit(1);
+}
 
 const mongo = await connectMongo(
   process.env.MONGO_URL ?? 'mongodb://localhost:27017/onward?directConnection=true',

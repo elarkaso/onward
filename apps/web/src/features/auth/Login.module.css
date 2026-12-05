@@ -82,3 +82,10 @@
   margin-top: 2px;
   color: var(--color-success);
 }
+/* TS3: odvolané přihlášení není úspěch, ale upozornění. */
+.notice[data-tone='warning'] {
+  background: var(--color-warning-subtle);
+}
+.notice[data-tone='warning'] svg {
+  color: var(--color-warning);
+}

@@ -70,7 +70,7 @@ Mimo komponenty (toasty z datové vrstvy, `errorMessage`, `completedMessage`) se
 
 Volba se ukládá v `localStorage` (`onward.locale`) jako motiv (N1):
 - „Podle systému“ = čeština pro prohlížeč s češtinou v `navigator.languages`, jinak angličtina.
-- `<html lang>` nastaví ještě před načtením Reactu skript v `index.html`, takže čtečka obrazovky čte správným hlasem od první vteřiny. Potom ho drží `useLocaleSync()`.
+- `<html lang>` nastaví ještě před načtením Reactu skript v `index.html` (**Aktualizace (TS1):** `public/boot.js`), takže čtečka obrazovky čte správným hlasem od první vteřiny. Potom ho drží `useLocaleSync()`.
 - Přepínač má popisek „Jazyk / Language“ a názvy jazyků jsou vždy ve vlastním jazyce. Kdo omylem přepne na jazyk, kterému nerozumí, najde cestu zpět.
 
 ### 2.4 Data: texty se přestěhovaly z domény do frontendu

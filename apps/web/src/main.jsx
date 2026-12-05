@@ -1,3 +1,4 @@
+import './zod-config.js'; // první: schémata domény se vytvoří až po vypnutí JIT (CSP, TS1)
 import '@fontsource-variable/inter';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { StrictMode } from 'react';

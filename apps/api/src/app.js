@@ -1,5 +1,6 @@
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { DomainError } from '@onward/domain';
 import Fastify from 'fastify';
 import { registerErrorHandling } from './http/errors.js';
 import { registerAuth } from './plugins/auth.js';
@@ -24,20 +25,25 @@ export async function buildApp({ mongo, config, logger = false }) {
   const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: config.trustProxy ?? false });
   app.decorate('mongo', mongo);
 
-  // Prázdné JSON tělo (např. POST …/complete s Content-Type) = prázdný objekt.
+  // Prázdné JSON tělo (např. POST …/complete s Content-Type) = prázdný objekt. Neprázdné čte
+  // výchozí parser Fastify (secure-json-parse): `__proto__` a `constructor.prototype` → 400 (TS2).
+  // Tělo musí být objekt: `commandHandler` a limity přihlášení čtou pole ještě před validací.
+  const parseJson = app.getDefaultJsonParser('error', 'error');
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
     if (body === '') return done(null, {});
-    try {
-      done(null, JSON.parse(body));
-    } catch (error) {
-      error.statusCode = 400;
-      done(error);
-    }
+    parseJson(request, body, (error, value) => {
+      if (error) return done(error);
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        return done(new DomainError('VALIDATION', 'JSON body must be an object'));
+      }
+      done(null, value);
+    });
   });
 
   registerErrorHandling(app);
-  await app.register(helmet);
+  // HSTS posílá Caddy (tam končí TLS) a jen pro skutečnou doménu, ne pro localhost (TS1).
+  await app.register(helmet, { strictTransportSecurity: false });
   await app.register(rateLimit, { global: false });
   await registerAuth(app, config);
 
@@ -46,6 +52,7 @@ export async function buildApp({ mongo, config, logger = false }) {
     registerRateLimit: config.registerRateLimit,
     registration: config.registration,
     registrationCode: config.registrationCode,
+    backupRetentionDays: config.backupRetentionDays,
   });
   await app.register(projectRoutes);
   await app.register(sectionRoutes);
