@@ -1,4 +1,5 @@
 import { runCommand } from '../db/run-command.js';
+import { clientIdOf } from '../http/client-id.js';
 import { projectIdOf } from '../db/project-state.js';
 
 /**
@@ -19,6 +20,8 @@ export function commandHandler(app, type, resolveScope) {
       input,
       requestId: request.headers['idempotency-key'],
       quotas: app.quotas,
+      events: app.events,
+      clientId: clientIdOf(request),
       resolveScope: (parsed, session) => resolveScope(parsed, { ownerId: request.userId, session }),
     });
   };

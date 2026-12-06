@@ -1,5 +1,8 @@
+import { useIsRestoring, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMe } from '../api/queries.js';
+import { subscribeLiveChanges } from '../api/liveSync.js';
 import { useT } from '../i18n/index.js';
 import { LoadingMessage } from './LoadingMessage.jsx';
 import { useUiStore } from './uiStore.js';
@@ -11,6 +14,12 @@ export function AuthGate() {
   const { data: user, isPending, isError, refetch } = query;
   const location = useLocation();
   const revoked = useUiStore((s) => s.sessionRevoked);
+  const queryClient = useQueryClient();
+  const restoring = useIsRestoring();
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId && !restoring) return subscribeLiveChanges(queryClient);
+  }, [queryClient, restoring, userId]);
 
   if (isPending) {
     return (

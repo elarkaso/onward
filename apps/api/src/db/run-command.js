@@ -50,15 +50,29 @@ const CREATED_IN = {
  *     Promise<import('./project-state.js').Scope>,
  *   opFields?: Record<string, unknown>,
  *   requestId?: string | string[],
+ *   events?: import('../events/hub.js').EventHub, clientId?: string | null,
  *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void>,
  *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
  *   `opFields` se přidají do záznamu operace, `afterWrite` běží ve stejné transakci po zápisu
  *   (koš: označí položku jako obnovenou; když hodí chybu, celá transakce se zruší).
  *   `quotas` = kvóty účtu (TS6), ověří je `writeChanges`.
+ *   N18: `events` + `clientId` = oznámení změny ostatním zařízením (až po potvrzení transakce;
+ *   opakování, replay potvrzení a idempotentní „vytvoř“ nic neoznamují).
  */
 export async function runCommand(
   mongo,
-  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite, quotas, requestId },
+  {
+    type,
+    ownerId,
+    input: rawInput,
+    resolveScope,
+    opFields,
+    afterWrite,
+    quotas,
+    requestId,
+    events,
+    clientId = null,
+  },
 ) {
   const { client, db } = mongo;
   // Validace ještě před transakcí: neplatný vstup nemá smysl posílat do DB.
@@ -66,9 +80,12 @@ export async function runCommand(
   const receipt = commandReceipt(ownerId, requestId, type, parsed);
   const receipts = db.collection('commandReceipts');
 
+  /** @type {import('../events/hub.js').ChangeEvent | null} */
+  let event = null;
   const transact = () =>
     client.withSession((session) =>
       session.withTransaction(async () => {
+        event = null;
         if (receipt) {
           const stored = await receipts.findOne({ _id: receipt._id }, { session });
           if (stored) return replayReceipt(receipt, stored);
@@ -129,15 +146,19 @@ export async function runCommand(
           });
         }
         await afterWrite?.(session);
-        return finish(
-          { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes },
-          affected.all,
-        );
+        const rev = Object.fromEntries(projects.map((p) => [p._id, p.rev]));
+        if (events && affected.all.length > 0) {
+          event = { ownerId, projectIds: affected.all, rev, opId, clientId };
+          await events.record(event, session);
+        }
+        return finish({ opId, rev, changes }, affected.all);
       }, TX_OPTIONS),
     );
 
   try {
-    return await transact();
+    const result = await transact();
+    if (event) events.publish(event);
+    return result;
   } catch (error) {
     // Při souběhu může vítěz zapsat stejný klíč dřív; poražená transakce se celá vrátí.
     if (receipt && error.code === 11000) {

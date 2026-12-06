@@ -43,6 +43,12 @@ describe('validace konfigurace při startu (TS27)', () => {
     expect(config({ COOKIE_SECURE: '' }).cookieSecure).toBe(false);
   });
 
+  it('chooses the live-sync event source (N18): memory by default, change stream on request', () => {
+    expect(config({}).events).toEqual({ backend: 'memory' });
+    expect(config({ EVENTS_BACKEND: 'changestream' }).events).toEqual({ backend: 'changestream' });
+    expect(() => config({ EVENTS_BACKEND: 'redis' })).toThrow('EVENTS_BACKEND');
+  });
+
   it('accepts explicit overrides, zero quotas and fractional MiB', () => {
     expect(
       config({

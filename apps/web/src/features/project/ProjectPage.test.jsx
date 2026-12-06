@@ -102,6 +102,45 @@ describe('ProjectPage', () => {
   });
 });
 
+describe('N17: opened from the command palette', () => {
+  it('focuses the requested section without adding anything', async () => {
+    const { router, fetch } = openProject(path);
+    await screen.findByRole('treeitem', { name: 'První úkol' });
+    await act(() =>
+      router.navigate(path, { state: { reveal: { sectionId: SECTION, add: false } } }),
+    );
+    const heading = screen.getByRole('heading', { name: 'Koupelna', level: 2 });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(router.state.location.state).toBeNull();
+    expect(useViewStore.getState().adding).toBeNull();
+    expect(fetch.mock.calls.filter(([, options]) => options?.method !== 'GET')).toEqual([]);
+  });
+
+  it('opens the new task field in the requested section', async () => {
+    const { router } = openProject(path);
+    await screen.findByRole('treeitem', { name: 'První úkol' });
+    await act(() =>
+      router.navigate(path, { state: { reveal: { sectionId: SECTION, add: true } } }),
+    );
+    const input = await screen.findByRole('textbox', {
+      name: 'Název nového úkolu v oddílu Koupelna',
+    });
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it('says so when the section is gone instead of doing nothing', async () => {
+    const { router } = openProject(path);
+    await screen.findByRole('treeitem', { name: 'První úkol' });
+    await act(() =>
+      router.navigate(path, { state: { reveal: { sectionId: 'zmizel', add: true } } }),
+    );
+    await waitFor(() =>
+      expect(useUndoStore.getState().toast?.message).toBe('Tento oddíl už v projektu není.'),
+    );
+    expect(useViewStore.getState().adding).toBeNull();
+  });
+});
+
 describe('SectionCard', () => {
   it('nests a quick-add draft under the last visible sibling and keeps the editor open', async () => {
     const user = userEvent.setup();

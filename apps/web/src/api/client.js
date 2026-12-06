@@ -1,3 +1,21 @@
+// N18: odpověď SSE může předběhnout odpověď HTTP i její opId. ID žije jen v této kartě.
+const liveClientId = crypto.randomUUID();
+const ownOperations = new Set();
+const MAX_OWN_OPERATIONS = 128;
+
+/** @param {{ clientId?: string | null, opId?: string | null }} change */
+export function isOwnChange({ clientId, opId }) {
+  return clientId === liveClientId || (clientId == null && ownOperations.has(opId));
+}
+
+function rememberOperation(opId) {
+  if (typeof opId !== 'string') return;
+  ownOperations.add(opId);
+  if (ownOperations.size > MAX_OWN_OPERATIONS) {
+    ownOperations.delete(ownOperations.values().next().value);
+  }
+}
+
 /** Chyba HTTP API (problem+json). `code` je strojový kód z kontraktu, `status` HTTP stav. */
 export class ApiError extends Error {
   /**
@@ -50,6 +68,7 @@ export async function request(
       headers: {
         ...(body === undefined ? {} : { 'content-type': contentType }),
         ...(requestId ? { 'idempotency-key': requestId } : {}),
+        ...(method === 'GET' ? {} : { 'x-onward-client-id': liveClientId }),
       },
       body:
         contentType === 'application/json' ? JSON.stringify(body) : /** @type {BodyInit} */ (body),
@@ -82,6 +101,7 @@ export async function request(
   if (requestId && (!data || typeof data.changes !== 'object' || !data.changes)) {
     throw new ApiError(0, 'NETWORK', 'command response incomplete');
   }
+  if (method !== 'GET' && !data?.replayed) rememberOperation(data?.opId);
   return data;
 }
 

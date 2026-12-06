@@ -66,6 +66,11 @@ export function loadConfig(env = process.env) {
       ),
       noteBytes: readNoteQuota(env.QUOTA_NOTES_MB),
     },
+    /**
+     * N18: zdroj živých změn. `memory` (výchozí): jedna instance API, událost jde z paměti.
+     * `changestream`: víc instancí API nad stejnou replica set (události přes change stream).
+     */
+    events: { backend: eventsBackend(env.EVENTS_BACKEND) },
     // Chybnou konfiguraci odmítnout dřív, než se začnou číst soubory s přihlašovacími údaji.
     mongoUrl: readMongoUrl(env),
     sessionKey: readSessionKey(env),
@@ -100,6 +105,14 @@ function readNoteQuota(raw) {
     );
   }
   return bytes;
+}
+
+function eventsBackend(value) {
+  if (!value) return 'memory';
+  if (value !== 'memory' && value !== 'changestream') {
+    throw new Error('EVENTS_BACKEND must be memory or changestream');
+  }
+  return value;
 }
 
 function readCookieSecure(value, fallback) {

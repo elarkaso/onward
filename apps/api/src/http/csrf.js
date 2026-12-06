@@ -18,10 +18,22 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export async function rejectCrossSite(request) {
   if (SAFE_METHODS.has(request.method)) return;
+  requireOwnOrigin(request);
+}
+
+/**
+ * Stejná kontrola původu jako u změnových požadavků, ale pro čtení, které drží spojení
+ * (N18 `GET /api/events`): cizí stránka ze stejného „site“ by s cookie jinak zabírala sloty.
+ * `strict`: i při `Sec-Fetch-Site: same-origin` musí případná hlavička `Origin` sedět na `Host`.
+ *
+ * @param {import('fastify').FastifyRequest} request
+ * @param {boolean} [strict]
+ */
+export function requireOwnOrigin(request, strict = false) {
   const site = request.headers['sec-fetch-site'];
   if (site !== undefined) {
-    if (site === 'same-origin' || site === 'none') return;
-    reject(request, { site });
+    if (site !== 'same-origin' && site !== 'none') reject(request, { site });
+    if (!strict) return;
   }
   const origin = request.headers.origin;
   if (origin === undefined) return;

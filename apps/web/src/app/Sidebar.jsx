@@ -69,6 +69,7 @@ export function Sidebar() {
     open,
     close,
     openNewProject,
+    openPalette,
     openShortcuts,
     openTransfer,
     logout,
@@ -140,6 +141,18 @@ export function Sidebar() {
               /
             </kbd>
           </NavLink>
+          <button
+            type="button"
+            className={styles.item}
+            onClick={openPalette}
+            aria-keyshortcuts="Control+K Meta+K"
+          >
+            <Icon name="command" />
+            <span className={styles.name}>{t('palette.open')}</span>
+            <kbd className={styles.kbd} aria-hidden="true">
+              Ctrl K
+            </kbd>
+          </button>
           <div className={styles.label}>
             <span id="nav-projects">{t('sidebar.projectsNav')}</span>
             <IconButton

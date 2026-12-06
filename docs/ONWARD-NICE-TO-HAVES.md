@@ -1,6 +1,6 @@
 # Nice-to-haves (po MVP)
 
-Verze 1.13 · 6. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
+Verze 1.14 · 6. 12. 2026 · navazuje na *Fáze 4 — Nice-to-haves (po MVP)* v rámci `ONWARD-IMPLEMENTACNI-PLAN-MVP.md`
 
 Seřazeno podle závislostí, jinak podle poměru přínos / náklad. Každá položka staví na hotovém MVP. Poznámky uvádějí, co lze převzít ze stávající aplikace a kde se mění API.
 
@@ -9,8 +9,6 @@ Seřazeno podle závislostí, jinak podle poměru přínos / náklad. Každá po
 | # | Položka | Náklad | Poznámka k realizaci |
 |---|---|---|---|
 | N24 | Hledání: filtr „Jen otevřené“ | S | Hledání zahrnuje i dokončené úkoly (`apps/api/src/read-models/views.js:65-83`). Přidat volitelný filtr do `apps/web/src/features/views/SearchPage.jsx` a API; aplikovat jej na serveru před výběrem výsledků, ne až na zobrazenou stránku. Volbu uložit do URL a klíče dotazu. Ověřit, že při stejném textu filtr najde otevřený úkol, vynechá hotový a zachová se po návratu z detailu. |
-| N17 | Paleta příkazů `Ctrl+K` | M | Princip „rychlost před funkcemi“. Jeden dialog: skok na projekt, oddíl (hledání jako v `MoveDialog`) a úkol (`/api/search`, N5) + akce (nový úkol, nový projekt, Dnes, Nadcházející, Koš, téma, jazyk). Zkratka `$mod+k` vedle `$mod+z` v `Shell.jsx` (funguje i při vypnutých jednoklávesových zkratkách). Offline jen projekty a oddíly z cache. |
-| N18 | Živá synchronizace mezi zařízeními | M | Dnes se data obnoví jen po fokusu okna (`refetchOnWindowFocus`, architektura riziko 7). API přidá SSE `GET /api/events`: po potvrzení transakce v `runCommand`, `undo`, importu a obnovení z koše pošle vlastníkovi `{ projectIds, rev }`; klient invaliduje dotčené dotazy (`invalidateDerived` + projekt), vlastní změny pozná podle `opId` a ignoruje, s rozpracovanými mutacemi (offline fronta, N7) čeká. Jedna instance API: emitter v paměti; víc instancí: change streams (replica set `rs0` už běží). Ověřit, že `encode` v `Caddyfile` stream nebufferuje. Odvolání přihlášení musí spojení ukončit: od TS7 je přihlášení záznam v kolekci `sessions` (`request.sessionId`), který mažou odhlášení, odvolání jednoho i ostatních zařízení, změna hesla a smazání účtu; spojení se zaregistruje pod id přihlášení a tyto cesty ho zavřou. Otevřené spojení je jeden požadavek, limit `USER_RATE_LIMIT` (TS6) ho nevyčerpá. |
 
 
 Instrukce pro AI Agenta:
@@ -54,3 +52,6 @@ přidány N20–N24: změna termínu z přehledů, nabídka přesunu s aktuáln�
 
 Úpravy v rámci verze 1.13:
 položky N19 (nabídka oddílů na mobilní nástěnce), N20 (rychlá změna termínu), N21 (výběr cíle přesunu), N22 (projekt podle vzoru) a N23 (rozsah Nadcházejících) hotové a odstraněny ze seznamu, viz [`ONWARD-REPORT-N19-N23.md`](reports-Nx/ONWARD-REPORT-N19-N23.md). N17, N18 a N24 zůstávají otevřené.
+
+Úpravy v rámci verze 1.14:
+položky N17 (paleta příkazů) a N18 (živá synchronizace) hotové a odstraněny ze seznamu, viz [`ONWARD-REPORT-N17-N18.md`](reports-Nx/ONWARD-REPORT-N17-N18.md). Zůstává N24.

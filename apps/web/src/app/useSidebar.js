@@ -17,7 +17,8 @@ export function useSidebar() {
   const { data: today } = useView('today');
   const { data: trash } = useTrash();
   const open = useUiStore((s) => s.sidebarOpen);
-  const { setSidebarOpen, openNewProject, openShortcuts, openTransfer } = useUiStore.getState();
+  const { setSidebarOpen, openNewProject, openPalette, openShortcuts, openTransfer } =
+    useUiStore.getState();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
@@ -64,6 +65,7 @@ export function useSidebar() {
     open,
     close: () => setSidebarOpen(false),
     openNewProject,
+    openPalette,
     openShortcuts,
     openTransfer,
     logout: beginLogout,

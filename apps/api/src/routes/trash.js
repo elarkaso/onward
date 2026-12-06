@@ -2,6 +2,7 @@ import { DELETE_OP_TYPES, DomainError, describeDeleted, idSchema } from '@onward
 import { z } from 'zod';
 import { deletedDocs, dropBeforeChunks, loadBefore } from '../db/op-before.js';
 import { runCommand } from '../db/run-command.js';
+import { clientIdOf } from '../http/client-id.js';
 import { parseInputWith } from '../http/parse.js';
 
 const params = z.object({ opId: idSchema });
@@ -74,6 +75,8 @@ export default async function trashRoutes(app) {
       type: 'trash.restore',
       ownerId,
       quotas: app.quotas,
+      events: app.events,
+      clientId: clientIdOf(request),
       input: { deleted },
       resolveScope: async () => ({ projectIds: [projectId] }),
       // Obnovení je samo operace: jde vrátit („Zpět“) a pamatuje si, odkud přišlo.
@@ -96,7 +99,7 @@ export default async function trashRoutes(app) {
    * TS13: smažou se i části v `opChunks`, ale jen u operací, které tenhle požadavek opravdu
    * označil (`purgedAt`); položku mezitím obnovenou jinde nechá být.
    */
-  async function purge(filter) {
+  async function purge(filter, clientId) {
     const purgedAt = new Date();
     const result = await ops.updateMany(filter, { $set: { before: [], purgedAt } });
     const chunked = await ops
@@ -106,18 +109,28 @@ export default async function trashRoutes(app) {
       )
       .toArray();
     await dropBeforeChunks(db, chunked);
+    // Koš se změnil i na ostatních zařízeních; žádný projekt se nezměnil (`projectIds: []`).
+    if (result.modifiedCount > 0) {
+      await app.events.emit({
+        ownerId: filter.ownerId,
+        projectIds: [],
+        rev: {},
+        opId: null,
+        clientId,
+      });
+    }
     return result;
   }
 
   app.delete('/api/trash/:opId', guarded, async (request, reply) => {
     const { opId } = parseInputWith(params, request.params);
-    const result = await purge({ _id: opId, ...inTrash(request.userId) });
+    const result = await purge({ _id: opId, ...inTrash(request.userId) }, clientIdOf(request));
     if (result.matchedCount === 0) throw new DomainError('NOT_FOUND');
     return reply.code(204).send();
   });
 
   app.delete('/api/trash', guarded, async (request) => {
-    const result = await purge(inTrash(request.userId));
+    const result = await purge(inTrash(request.userId), clientIdOf(request));
     return { purged: result.modifiedCount };
   });
 }

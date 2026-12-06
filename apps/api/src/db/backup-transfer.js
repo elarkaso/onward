@@ -274,9 +274,16 @@ async function* normalizeBackup(source, quotas, usage, signal) {
 /**
  * Nejprve ověřit celý stream, poté v jedné transakci přidat nové projekty po dávkách.
  * @param {{client: MongoClient, db: Db}} mongo
- * @param {{ownerId: string, source: Readable, quotas: Quotas, signal: AbortSignal}} options
+ * @param {{ownerId: string, source: Readable, quotas: Quotas, signal: AbortSignal,
+ *   events?: import('../events/hub.js').EventHub, clientId?: string | null}} options
+ *   N18: po potvrzení import oznámí nové projekty ostatním zařízením.
  */
-export async function importBackup({ client, db }, { ownerId, source, quotas, signal }) {
+export async function importBackup(
+  { client, db },
+  { ownerId, source, quotas, signal, events, clientId = null },
+) {
+  /** @type {import('../events/hub.js').ChangeEvent | null} */
+  let event = null;
   const dir = await mkdtemp(join(tmpdir(), 'onward-backup-'));
   const path = join(dir, 'records');
   const usage = { projects: 0, sections: 0, tasks: 0, noteBytes: 0 };
@@ -286,8 +293,9 @@ export async function importBackup({ client, db }, { ownerId, source, quotas, si
       createWriteStream(path, { mode: 0o600 }),
       { signal },
     );
-    return await client.withSession((session) =>
+    const result = await client.withSession((session) =>
       session.withTransaction(async () => {
+        event = null;
         await applyUsage(db, ownerId, usage, session, quotas);
         const last = await db
           .collection('projects')
@@ -325,6 +333,15 @@ export async function importBackup({ client, db }, { ownerId, source, quotas, si
           before: [],
           backupImport: true,
         });
+        // Projekty se vkládají s `rev: 1`.
+        event = {
+          ownerId,
+          projectIds,
+          rev: Object.fromEntries(projectIds.map((id) => [id, 1])),
+          opId,
+          clientId,
+        };
+        await events?.record(event, session);
         return {
           opId,
           projectIds,
@@ -332,6 +349,8 @@ export async function importBackup({ client, db }, { ownerId, source, quotas, si
         };
       }, TX_OPTIONS),
     );
+    if (event) events?.publish(event);
+    return result;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

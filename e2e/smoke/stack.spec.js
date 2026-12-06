@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import https from 'node:https';
 import { expect, test } from '@playwright/test';
 
 /**
@@ -134,6 +136,100 @@ test('TRUST_PROXY: API vidí adresu klienta, ne adresu Caddy (auditní log TS12)
   expect(failed.ip).toBeTruthy();
   expect(caddyIps).not.toContain(failed.ip.replace(/^::ffff:/, ''));
   expect(JSON.stringify(failed)).not.toContain('nikdo@onward.local');
+});
+
+/**
+ * Otevře `GET /api/events` přes Caddy čistým Node HTTPS (Playwright `request` odpověď celou
+ * bufferuje, stream by nikdy nedokončil). Vrací hlavičky a průběžně skládané SSE zprávy.
+ */
+async function openEvents(request, headers = {}) {
+  const base = new URL(test.info().project.use.baseURL ?? 'https://localhost');
+  const { cookies } = await request.storageState();
+  const cookie = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+  const stream = { raw: '', ended: false, frames: [] };
+  const response = await new Promise((resolve, reject) => {
+    const req = https.get(
+      {
+        host: base.hostname,
+        port: base.port || 443,
+        path: '/api/events',
+        rejectUnauthorized: false,
+        // Bez automatické komprese Node: odpověď se čte přesně tak, jak ji Caddy poslal.
+        headers: {
+          cookie,
+          accept: 'text/event-stream',
+          'accept-encoding': 'gzip, zstd',
+          ...headers,
+        },
+      },
+      resolve,
+    );
+    req.on('error', reject);
+    stream.destroy = () => req.destroy();
+  });
+  stream.response = response;
+  response.setEncoding('utf8');
+  response.on('data', (chunk) => {
+    stream.raw += chunk;
+    stream.frames = stream.raw
+      .split('\n\n')
+      // Poslední úsek je nedokončená zpráva.
+      .slice(0, -1)
+      .map((block) => ({
+        event: /^event: (.*)$/m.exec(block)?.[1],
+        data: /^data: (.*)$/m.exec(block)?.[1],
+      }))
+      .filter((frame) => frame.event)
+      .map((frame) => ({ event: frame.event, data: JSON.parse(frame.data) }));
+  });
+  response.on('close', () => {
+    stream.ended = true;
+  });
+  return stream;
+}
+
+test('N18 za Caddy: SSE se nekomprimuje ani nebufferuje, změna dorazí hned, odhlášení stream ukončí', async ({
+  request,
+}) => {
+  const login = await request.post('/api/auth/login', {
+    data: { email: EMAIL, password: PASSWORD },
+  });
+  expect(login.ok()).toBe(true);
+  const stream = await openEvents(request);
+  try {
+    expect(stream.response.statusCode).toBe(200);
+    expect(stream.response.headers['content-type']).toBe('text/event-stream');
+    expect(stream.response.headers['cache-control']).toBe('no-store');
+    // I s `Accept-Encoding: gzip` bez komprese (encode by zprávy držel v bufferu).
+    expect(stream.response.headers['content-encoding']).toBeUndefined();
+    await expect.poll(() => stream.raw, { timeout: 5000 }).toContain('retry:');
+
+    const clientId = randomUUID();
+    const projectId = randomUUID();
+    const created = await request.post('/api/projects', {
+      headers: { 'x-onward-client-id': clientId },
+      data: { id: projectId, name: 'Smoke N18', sections: [{ id: randomUUID(), name: 'Úkoly' }] },
+    });
+    expect(created.ok()).toBe(true);
+    const { opId, rev } = await created.json();
+    // Zpráva dorazí průběžně (ne až se spojení zavře): rychle, mnohem dřív než srdeční tep.
+    await expect.poll(() => stream.frames.length, { timeout: 5000 }).toBeGreaterThan(0);
+    expect(stream.frames[0]).toEqual({
+      event: 'change',
+      data: { projectIds: [projectId], rev, opId, clientId },
+    });
+
+    expect((await request.delete(`/api/projects/${projectId}`)).ok()).toBe(true);
+    await expect.poll(() => stream.frames.length, { timeout: 5000 }).toBe(2);
+    expect(stream.frames[1].data.projectIds).toEqual([projectId]);
+
+    // Odvolání přihlášení spojení ukončí: zpráva a konec odpovědi.
+    expect((await request.post('/api/auth/logout')).status()).toBe(204);
+    await expect.poll(() => stream.frames.at(-1)?.event, { timeout: 5000 }).toBe('session-revoked');
+    await expect.poll(() => stream.ended, { timeout: 5000 }).toBe(true);
+  } finally {
+    stream.destroy();
+  }
 });
 
 test('přihlášení v prohlížeči, CSP bez porušení a start aplikace bez sítě', async ({

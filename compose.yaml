@@ -46,6 +46,7 @@ services:
       SESSION_KEY_FILE: /run/secrets/session_key
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SESSION_COOKIE_MIGRATE_UNTIL: ${SESSION_COOKIE_MIGRATE_UNTIL:-}
+      EVENTS_BACKEND: ${EVENTS_BACKEND:-memory}
       # API je dostupné jen přes Caddy v síti Dockeru: věřit jeho X-Forwarded-For,
       # jinak by všichni klienti měli pro limity pokusů jednu IP (Caddy).
       TRUST_PROXY: uniquelocal

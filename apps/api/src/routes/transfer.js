@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { importBackup, streamBackup } from '../db/backup-transfer.js';
 import { loadProjectState } from '../db/project-state.js';
 import { importPlan, streamExport } from '../db/transfer.js';
+import { clientIdOf } from '../http/client-id.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 
 // `locale` (N8): v jakém jazyce pojmenovat to, co import doplní sám („Úkoly“ / „Tasks“).
@@ -112,6 +113,8 @@ export default async function transferRoutes(app) {
         plan,
         names,
         quotas: app.quotas,
+        events: app.events,
+        clientId: clientIdOf(request),
       });
       return { ...result, warnings: [...warnings, ...result.warnings] };
     },
@@ -139,6 +142,8 @@ export default async function transferRoutes(app) {
           source: addAbortSignal(signal, request.body),
           quotas: app.quotas,
           signal,
+          events: app.events,
+          clientId: clientIdOf(request),
         });
       } catch (error) {
         reply.header('connection', 'close');

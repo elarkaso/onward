@@ -47,11 +47,19 @@ export async function* streamExport({ client, db }, ownerId, exportedAt, signal)
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
  * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan, names?: any,
- *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
+ *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS,
+ *   events?: import('../events/hub.js').EventHub, clientId?: string | null }} params
+ *   N18: po potvrzení import oznámí nové projekty ostatním zařízením.
  */
-export async function importPlan({ client, db }, { ownerId, plan, names, quotas }) {
-  return client.withSession((session) =>
+export async function importPlan(
+  { client, db },
+  { ownerId, plan, names, quotas, events, clientId = null },
+) {
+  /** @type {import('../events/hub.js').ChangeEvent | null} */
+  let event = null;
+  const result = await client.withSession((session) =>
     session.withTransaction(async () => {
+      event = null;
       const now = new Date();
       const existingProjects = (
         await db
@@ -70,7 +78,7 @@ export async function importPlan({ client, db }, { ownerId, plan, names, quotas 
       const empty = createState();
       const before = beforeImage(empty, changes, ownerId);
       await writeChanges(db, ownerId, changes, session, empty, quotas);
-      await bumpRevisions(db, ownerId, projectIds, session);
+      const projects = await bumpRevisions(db, ownerId, projectIds, session);
       const opId = await recordOperation(db, session, {
         ownerId,
         type: 'data.import',
@@ -78,7 +86,17 @@ export async function importPlan({ client, db }, { ownerId, plan, names, quotas 
         projectIds,
         before,
       });
+      event = {
+        ownerId,
+        projectIds,
+        rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])),
+        opId,
+        clientId,
+      };
+      await events?.record(event, session);
       return { opId, projectIds, warnings };
     }, TX_OPTIONS),
   );
+  if (event) events?.publish(event);
+  return result;
 }

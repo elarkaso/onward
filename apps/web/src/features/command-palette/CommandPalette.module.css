@@ -1,0 +1,116 @@
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+}
+.search:focus-within {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  outline: none;
+  height: 100%;
+}
+.mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-accent);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.back:hover {
+  background: var(--color-bg-selected);
+}
+.mode .modeTitle {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+.picker {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: auto;
+  max-height: min(48dvh, 420px);
+  font-size: var(--font-size-sm);
+}
+.group {
+  padding: 8px 12px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-sunken);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.option {
+  padding: 8px 12px;
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--color-text);
+}
+.option svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+.option:hover,
+.active {
+  background: var(--color-bg-selected);
+}
+.active {
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-semibold);
+}
+.active svg {
+  color: inherit;
+}
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hint {
+  margin-left: auto;
+  padding-left: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: normal;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.none {
+  padding: var(--space-4);
+  text-align: center;
+}
+.status {
+  min-height: var(--line-height-sm);
+}
+.keys {
+  font-size: var(--font-size-xs);
+}

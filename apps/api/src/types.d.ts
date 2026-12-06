@@ -2,11 +2,14 @@
 // MongoDB.
 import type { Collection, CollectionOptions, Db, MongoClient } from 'mongodb';
 import type { DEFAULT_QUOTAS } from './db/usage.js';
+import type { EventHub } from './events/hub.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
     mongo: { client: MongoClient; db: Db };
     quotas: typeof DEFAULT_QUOTAS;
+    /** N18: spojení SSE a rozesílání změn. */
+    events: EventHub;
     requireUser: (request: FastifyRequest) => Promise<void>;
     userLimit: (options: {
       name: string;

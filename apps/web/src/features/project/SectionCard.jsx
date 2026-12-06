@@ -65,6 +65,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
         <button
           type="button"
           className={styles.stripButton}
+          data-section-title=""
           aria-expanded={false}
           onClick={toggleCollapsed}
         >
@@ -104,7 +105,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
           aria-expanded={!collapsed}
           onPress={toggleCollapsed}
         />
-        <h2 id={headingId} className={styles.name}>
+        <h2 id={headingId} className={styles.name} tabIndex={-1} data-section-title="">
           {section.name}
         </h2>
         <span className={styles.count} aria-label={countLabel}>

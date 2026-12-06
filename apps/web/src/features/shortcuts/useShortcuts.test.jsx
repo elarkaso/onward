@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShortcutSettings } from './settings.js';
 import { useShortcuts } from './useShortcuts.js';
 
-function Probe({ handlers }) {
-  useShortcuts(handlers);
+function Probe({ handlers, options = undefined }) {
+  useShortcuts(handlers, options);
   return <input aria-label="pole" />;
 }
 
@@ -47,5 +47,31 @@ describe('useShortcuts', () => {
       ['x', false],
       ['j', true],
     ]);
+  });
+
+  it('inFields shortcuts work while typing but still wait for an open dialog', async () => {
+    const onPalette = vi.fn();
+    const onNew = vi.fn();
+    render(
+      <Probe handlers={{ '$mod+k': onPalette, n: onNew }} options={{ inFields: ['$mod+k'] }} />,
+    );
+    await userEvent.click(document.querySelector('input'));
+    await userEvent.keyboard('n{Control>}k{/Control}');
+    expect(onPalette).toHaveBeenCalledTimes(1);
+    expect(onNew).not.toHaveBeenCalled();
+
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    dialog.remove();
+    expect(onPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('a $mod shortcut ignores single-key shortcuts being turned off', async () => {
+    useShortcutSettings.setState({ singleKeys: false });
+    const onPalette = vi.fn();
+    render(<Probe handlers={{ '$mod+k': onPalette }} />);
+    await userEvent.keyboard('{Control>}k{/Control}');
+    expect(onPalette).toHaveBeenCalledTimes(1);
   });
 });

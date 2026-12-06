@@ -12,11 +12,27 @@ import { applyUsage, usageDelta } from './usage.js';
  * už vrátit nejde (409 UNDO_STALE). Opakování (redo) MVP nemá.
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
- * @param {{ ownerId: string, opId: string, quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
+ * @param {{ ownerId: string, opId: string, quotas: typeof import('./usage.js').DEFAULT_QUOTAS,
+ *   events?: import('../events/hub.js').EventHub, clientId?: string | null }} params
+ *   N18: událost „Zpět“ má `opId: null`. Původní `opId` zná zařízení, které operaci provedlo,
+ *   a jeho vlastní dedup by změnu z jiného zařízení ignoroval.
  */
-export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
-  return client.withSession((session) =>
+export async function undoOperation(
+  { client, db },
+  { ownerId, opId, quotas, events, clientId = null },
+) {
+  /** @type {import('../events/hub.js').ChangeEvent | null} */
+  let event = null;
+  const result = await client.withSession((session) =>
     session.withTransaction(async () => {
+      event = null;
+      const announce = (projectIds, projects) => ({
+        ownerId,
+        projectIds,
+        rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])),
+        opId: null,
+        clientId,
+      });
       const ops = db.collection('ops');
       const [latest] = await ops
         .find({ ownerId }, { session })
@@ -69,6 +85,8 @@ export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
           { $set: { undoneAt: new Date() } },
           { session },
         );
+        event = announce(projectIds, []);
+        await events?.record(event, session);
         return { projectIds, changes: { projects: { upsert: [], remove: projectIds } } };
       }
 
@@ -124,7 +142,11 @@ export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
           { session },
         );
       }
+      event = announce(latest.projectIds, projects);
+      await events?.record(event, session);
       return { changes, projectIds: latest.projectIds };
     }, TX_OPTIONS),
   );
+  if (event) events?.publish(event);
+  return result;
 }

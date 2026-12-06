@@ -17,8 +17,16 @@ import { isWeakPassword } from '../security/passwords.js';
 /** Hash pro neexistující účet: ověření trvá stejně dlouho, takže čas neprozradí, zda e-mail existuje. */
 const DUMMY_HASH = await hash('onward-dummy-password');
 
-/** Kolekce s daty uživatele (`ownerId`), které smazání účtu odstraní. */
-const OWNED_COLLECTIONS = ['projects', 'sections', 'tasks', 'ops', 'opChunks', 'commandReceipts'];
+/** Kolekce s daty uživatele (`ownerId`), které smazání účtu odstraní (N18: i výstupní fronta změn). */
+const OWNED_COLLECTIONS = [
+  'projects',
+  'sections',
+  'tasks',
+  'ops',
+  'opChunks',
+  'commandReceipts',
+  'changeEvents',
+];
 
 const publicUser = (user) => ({ id: user._id, email: user.email });
 
@@ -115,7 +123,7 @@ export default async function authRoutes(
   /** Přepne účet a zachované zařízení atomicky. Reset ani jiná změna nemohou oživit relaci. */
   async function revokeOtherSessions(request, passwordHash = undefined) {
     const version = request.credentialVersion ?? 0;
-    return client.withSession((session) =>
+    const revoked = await client.withSession((session) =>
       session.withTransaction(async () => {
         const changed = await users.updateOne(
           { _id: request.userId, credentialVersion: atVersion(version) },
@@ -139,6 +147,9 @@ export default async function authRoutes(
         return deletedCount;
       }),
     );
+    // N18: živá spojení odvolaných zařízení skončí hned, ne až při další kontrole.
+    app.events.revokeOwner(request.userId, request.sessionId);
+    return revoked;
   }
 
   // TS5: `backupRetentionDays` = jak dlouho zálohy drží data smazaného účtu (text u smazání účtu).
@@ -220,6 +231,7 @@ export default async function authRoutes(
   app.post('/api/auth/logout', async (request, reply) => {
     const sid = request.session.get('sid');
     const ended = sid ? await sessions.findOneAndDelete({ _id: sid }) : null;
+    if (sid) app.events.revokeSession(sid);
     if (ended) audit(request, 'auth.logout', { userId: ended.userId });
     request.session.delete();
     return reply.code(204).send();
@@ -268,6 +280,7 @@ export default async function authRoutes(
     const { id } = parseInputWith(sessionParams, request.params);
     const { deletedCount } = await sessions.deleteOne({ _id: id, userId: request.userId });
     if (deletedCount === 0) throw new DomainError('NOT_FOUND');
+    app.events.revokeSession(id);
     audit(request, 'auth.sessions_revoked', {
       revokedSessions: 1,
       current: id === request.sessionId,
@@ -297,6 +310,7 @@ export default async function authRoutes(
         await users.deleteOne({ _id: user._id }, { session });
       }),
     );
+    app.events.revokeOwner(user._id);
     audit(request, 'auth.account_deleted');
     request.session.delete();
     return reply.code(204).send();

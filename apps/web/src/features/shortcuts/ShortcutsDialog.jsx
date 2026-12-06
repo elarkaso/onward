@@ -31,6 +31,7 @@ export const SHORTCUT_ROWS = [
   [['M'], 'shortcuts.row.moveTo'],
   [['Del'], 'shortcuts.row.delete'],
   [['Ctrl', 'Z'], 'shortcuts.row.undo'],
+  [['Ctrl', 'K'], 'shortcuts.row.palette'],
   [['?'], 'shortcuts.row.help'],
 ];
 

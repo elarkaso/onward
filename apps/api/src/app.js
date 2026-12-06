@@ -2,11 +2,13 @@ import helmet from '@fastify/helmet';
 import { DomainError } from '@onward/domain';
 import Fastify from 'fastify';
 import { DEFAULT_QUOTAS } from './db/usage.js';
+import { EventHub } from './events/hub.js';
 import { emailHasher } from './http/audit.js';
 import { rejectCrossSite } from './http/csrf.js';
 import { registerErrorHandling } from './http/errors.js';
 import { registerAuth } from './plugins/auth.js';
 import authRoutes from './routes/auth.js';
+import eventRoutes from './routes/events.js';
 import opsRoutes from './routes/ops.js';
 import projectRoutes from './routes/projects.js';
 import sectionRoutes from './routes/sections.js';
@@ -20,7 +22,8 @@ import viewRoutes from './routes/views.js';
  * podstrčit vlastní MongoDB (Testcontainers) a volat `app.inject()` bez sítě.
  *
  * @param {{ mongo: { client: import('mongodb').MongoClient, db: import('mongodb').Db },
- *   config: Omit<Partial<ReturnType<typeof import('./config.js').loadConfig>>, 'sessionKey'> &
+ *   config: Omit<Partial<ReturnType<typeof import('./config.js').loadConfig>>, 'sessionKey' | 'events'> &
+ *     { events?: Partial<typeof import('./events/hub.js').EVENT_DEFAULTS> } &
  *     { sessionKey: Buffer | Buffer[] }, logger?: any }} deps
  *   `config`: testy předávají jen to, co potřebují (ostatní má výchozí hodnotu)
  */
@@ -51,6 +54,11 @@ export async function buildApp({ mongo, config, logger = false }) {
   app.decorate('mongo', mongo);
   // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“).
   app.decorate('quotas', config.quotas ?? DEFAULT_QUOTAS);
+  // N18: živá synchronizace (SSE). Konec aplikace spojení ukončí dřív, než server čeká na ně.
+  const events = new EventHub(mongo.db, { ...config.events, log: app.log });
+  app.decorate('events', events);
+  app.addHook('preClose', () => events.close());
+  app.addHook('onClose', () => events.close());
 
   // TS9: jediný formát těla je JSON. Výchozí parser `text/plain` by z formuláře cizí stránky
   // udělal „simple request“ bez preflightu; jiný Content-Type teď vrací 415.
@@ -96,5 +104,7 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(transferRoutes);
   await app.register(viewRoutes);
   await app.register(trashRoutes);
+  await app.register(eventRoutes);
+  await events.start();
   return app;
 }

@@ -5,14 +5,16 @@ import {
   sectionsOf,
   stepListTarget,
 } from '@onward/domain';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useMatch, useNavigate } from 'react-router';
 import { useCommand } from '../../api/useCommand.js';
 import { useUiStore } from '../../app/uiStore.js';
 import { useIsDesktop, useIsMobile } from '../../app/useMediaQuery.js';
 import { useT } from '../../i18n/index.js';
 import { downloadFile } from '../transfer/prepare.js';
+import { showToast } from '../undo/store.js';
 import { useProjectDialogs } from './ProjectDialogs.jsx';
+import { revealSection } from './revealSection.js';
 import { ROW, firstRow } from './rowDom.js';
 import { useProjectRows } from './useProjectRows.js';
 import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
@@ -202,6 +204,23 @@ export function useProjectView(projectId, state) {
     },
     [actions, projectId, lastSectionId, run],
   );
+
+  // N17: paleta příkazů otevřela tento projekt na oddílu (posun a fokus) nebo v něm s novým úkolem.
+  const handledReveal = useRef(/** @type {string | null} */ (null));
+  useEffect(() => {
+    const reveal = location.state?.reveal;
+    if (!reveal || handledReveal.current === location.key) return;
+    handledReveal.current = location.key;
+    navigate(location.pathname, { replace: true, state: null });
+    const section = state.sections.get(reveal.sectionId);
+    if (!section || section.archivedAt || section.projectId !== projectId) {
+      showToast({ message: t('palette.sectionGone'), tone: 'error' });
+      return;
+    }
+    const adding = reveal.add && !readOnly && reveal.sectionId !== doneSectionId;
+    revealSection(reveal.sectionId, { board, focus: !adding });
+    if (adding) newTask(reveal.sectionId);
+  }, [location, navigate, state.sections, projectId, readOnly, doneSectionId, board, newTask, t]);
 
   useProjectShortcuts({
     projectId,

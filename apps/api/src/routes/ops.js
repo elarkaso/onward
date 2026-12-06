@@ -1,6 +1,7 @@
 import { idSchema } from '@onward/domain';
 import { z } from 'zod';
 import { undoOperation } from '../db/undo.js';
+import { clientIdOf } from '../http/client-id.js';
 import { parseInputWith } from '../http/parse.js';
 
 const params = z.object({ opId: idSchema });
@@ -9,7 +10,13 @@ const params = z.object({ opId: idSchema });
 export default async function opsRoutes(app) {
   app.post('/api/ops/:opId/undo', { preHandler: app.requireUser }, async (request) => {
     const { opId } = parseInputWith(params, request.params);
-    return undoOperation(app.mongo, { ownerId: request.userId, opId, quotas: app.quotas });
+    return undoOperation(app.mongo, {
+      ownerId: request.userId,
+      opId,
+      quotas: app.quotas,
+      events: app.events,
+      clientId: clientIdOf(request),
+    });
   });
 
   // Healthcheck kontejneru: odpoví 200, jen když odpovídá i databáze.

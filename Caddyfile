@@ -1,6 +1,11 @@
 # Caddyfile — statika SPA a /api na stejném původu (žádné CORS, cookie SameSite=Strict)
 {$DOMAIN} {
-	encode zstd gzip
+	# N18: SSE (`/api/events`) se nekomprimuje. `encode` by odpověď držel v bufferu kompresoru
+	# a zprávy by klient dostal se zpožděním nebo vůbec. Bez `flush_interval -1`: `reverse_proxy`
+	# posílá `text/event-stream` hned sám a při zavření spojení klientem zruší požadavek na API
+	# (se záporným intervalem by se zrušení nepřeneslo a API by drželo spojení dál).
+	@compressible not path /api/events
+	encode @compressible zstd gzip
 	# TS1: HSTS jen pro skutečnou doménu. Na localhost by prohlížeč HTTPS vynucoval i pro jiné
 	# vývojové servery. Platí i pro /api (helmet ho v API vypíná, TLS končí tady).
 	@hsts not host localhost 127.0.0.1
