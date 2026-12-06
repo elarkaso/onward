@@ -178,6 +178,11 @@ describe('zálohy (TS5)', () => {
     await run('rm -rf /backup/* /backup/.[!.]*');
     await run("touch -d '15 days ago' /backup/onward-2000-01-01T000000Z.archive.gz");
 
+    const invalidRetention = await run('backup --once', { BACKUP_KEEP_DAYS: '00' });
+    expect(invalidRetention.exitCode).toBe(2);
+    expect(invalidRetention.stderr).toContain('BACKUP_KEEP_DAYS');
+    expect(await files()).toEqual(['onward-2000-01-01T000000Z.archive.gz']);
+
     const failed = await run('backup --once', {
       MONGO_URL: 'mongodb://localhost:1/onward?directConnection=true&serverSelectionTimeoutMS=1000',
     });

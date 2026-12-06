@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_QUOTAS } from './db/usage.js';
+import { LOGIN_CLIENT_MULTIPLIER } from './http/attempts.js';
+
+// Počítadlo limitu i databázová kvóta potřebují reprezentovat také hodnotu limit + 1.
+const MAX_COUNT = Number.MAX_SAFE_INTEGER - 1;
+const MAX_RETENTION_DAYS = 106_751; // nejvíc celých dnů v časové hodnotě rclone; viz backup.sh
+const MEBIBYTE = 1024 * 1024;
+const quotaRange = { min: 0 };
 
 /**
  * Konfigurace z proměnných prostředí. Ve vývoji je načte `node --env-file` z `.env`.
@@ -18,11 +25,9 @@ export function loadConfig(env = process.env) {
   }
   return {
     production,
-    port: Number(env.PORT ?? 3000),
+    port: integer(env, 'PORT', 3000, { min: 0, max: 65_535 }),
     host: env.HOST ?? (production ? '0.0.0.0' : '127.0.0.1'),
-    mongoUrl: readMongoUrl(env),
-    sessionKey: readSessionKey(env),
-    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
+    cookieSecure: readCookieSecure(env.COOKIE_SECURE, production),
     cookieMigrationUntil,
     logLevel: env.LOG_LEVEL ?? (production ? 'info' : 'debug'),
     /**
@@ -33,7 +38,9 @@ export function loadConfig(env = process.env) {
      */
     trustProxy: env.TRUST_PROXY || false,
     /** Pokusů o přihlášení za 15 minut pro dvojici klient + e-mail (TS6: IPv6 po sítích /64). */
-    loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 10),
+    loginRateLimit: integer(env, 'LOGIN_RATE_LIMIT', 10, {
+      max: Math.floor(MAX_COUNT / LOGIN_CLIENT_MULTIPLIER),
+    }),
     /**
      * N11, TS4: `closed` (výchozí, účty jen přes CLI), `open`, nebo `code` = jen s kódem
      * pozvánky (`REGISTRATION_CODE`), není-li registrace výslovně `closed`.
@@ -41,24 +48,65 @@ export function loadConfig(env = process.env) {
     registration: registrationMode(env),
     registrationCode: env.REGISTRATION_CODE || null,
     /** TS5: kolik dní drží zálohy data (i smazaného účtu); bez služby `backup` neznámé. */
-    backupRetentionDays: env.BACKUP_KEEP_DAYS ? Number(env.BACKUP_KEEP_DAYS) : null,
+    backupRetentionDays: integer(env, 'BACKUP_KEEP_DAYS', null, { max: MAX_RETENTION_DAYS }),
     /** Registrací za hodinu z jedné IP adresy (IPv6 síť /64). */
-    registerRateLimit: Number(env.REGISTER_RATE_LIMIT ?? 5),
+    registerRateLimit: integer(env, 'REGISTER_RATE_LIMIT', 5),
     /** TS6: požadavků za minutu na přihlášeného uživatele (všechny trasy s přihlášením). */
-    userRateLimit: number(env.USER_RATE_LIMIT, 600),
+    userRateLimit: integer(env, 'USER_RATE_LIMIT', 600),
     /** TS6: kvóty na objem dat jednoho účtu (`QUOTA_NOTES_MB` v MiB). */
     quotas: {
-      projects: number(env.QUOTA_PROJECTS, DEFAULT_QUOTAS.projects),
-      sections: number(env.QUOTA_SECTIONS, DEFAULT_QUOTAS.sections),
-      tasks: number(env.QUOTA_TASKS, DEFAULT_QUOTAS.tasks),
-      tasksPerProject: number(env.QUOTA_TASKS_PER_PROJECT, DEFAULT_QUOTAS.tasksPerProject),
-      noteBytes: number(env.QUOTA_NOTES_MB, DEFAULT_QUOTAS.noteBytes / 1024 / 1024) * 1024 * 1024,
+      projects: integer(env, 'QUOTA_PROJECTS', DEFAULT_QUOTAS.projects, quotaRange),
+      sections: integer(env, 'QUOTA_SECTIONS', DEFAULT_QUOTAS.sections, quotaRange),
+      tasks: integer(env, 'QUOTA_TASKS', DEFAULT_QUOTAS.tasks, quotaRange),
+      tasksPerProject: integer(
+        env,
+        'QUOTA_TASKS_PER_PROJECT',
+        DEFAULT_QUOTAS.tasksPerProject,
+        quotaRange,
+      ),
+      noteBytes: readNoteQuota(env.QUOTA_NOTES_MB),
     },
+    // Chybnou konfiguraci odmítnout dřív, než se začnou číst soubory s přihlašovacími údaji.
+    mongoUrl: readMongoUrl(env),
+    sessionKey: readSessionKey(env),
   };
 }
 
-/** Číslo z proměnné; prázdná hodnota (`${QUOTA_TASKS:-}` v compose) = výchozí. */
-const number = (value, fallback) => (value ? Number(value) : fallback);
+/**
+ * Prázdná hodnota znamená výchozí. Jinak jen desítkový zápis bez znaménka,
+ * mezer nebo úvodních nul (stejný význam v Node i v zálohovacím Bash skriptu).
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} name
+ * @param {number | null} fallback
+ * @param {{ min?: number, max?: number }} [range]
+ */
+function integer(env, name, fallback, { min = 1, max = MAX_COUNT } = {}) {
+  const raw = env[name];
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!/^(?:0|[1-9]\d*)$/.test(raw) || !Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be a decimal integer between ${min} and ${max}`);
+  }
+  return value;
+}
+
+function readNoteQuota(raw) {
+  if (!raw) return DEFAULT_QUOTAS.noteBytes;
+  // Kvóta se porovnává s celými bajty; zaokrouhlení dolů zachová význam i u zlomku MiB.
+  const bytes = Math.floor(Number(raw) * MEBIBYTE);
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) || !Number.isSafeInteger(bytes)) {
+    throw new Error(
+      'QUOTA_NOTES_MB must be a non-negative decimal MiB value within safe byte range',
+    );
+  }
+  return bytes;
+}
+
+function readCookieSecure(value, fallback) {
+  if (!value) return fallback;
+  if (value !== 'true' && value !== 'false') throw new Error('COOKIE_SECURE must be true or false');
+  return value === 'true';
+}
 
 /**
  * @param {NodeJS.ProcessEnv} env

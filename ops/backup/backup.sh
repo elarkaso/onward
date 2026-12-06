@@ -31,6 +31,12 @@ PING=${BACKUP_PING_URL:-}
 
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
+# Stejné meze jako API (TS27): rclone převádí dny do časové hodnoty s omezeným rozsahem.
+if [[ ! $KEEP_DAYS =~ ^[1-9][0-9]{0,5}$ ]] || (( KEEP_DAYS > 106751 )); then
+  log 'BACKUP_KEEP_DAYS must be a decimal integer between 1 and 106751'
+  exit 2
+fi
+
 ping_monitor() {
   [ -n "$PING" ] || return 0
   curl -fsS -m 10 --retry 3 -o /dev/null "$PING$1" || log "ping $PING$1 failed"

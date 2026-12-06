@@ -7,7 +7,7 @@ import {
   registerSchema,
 } from '@onward/domain';
 import { z } from 'zod';
-import { attemptLimiter, clientKey } from '../http/attempts.js';
+import { LOGIN_CLIENT_MULTIPLIER, attemptLimiter, clientKey } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 import { signIn } from '../plugins/auth.js';
@@ -74,7 +74,7 @@ export default async function authRoutes(
   // Jedno heslo zkoušené na mnoho e-mailů z jednoho klienta (limit výše to nezachytí).
   const loginAttemptsPerClient = attemptLimiter({
     name: 'login_client',
-    max: loginRateLimit * 5,
+    max: loginRateLimit * LOGIN_CLIENT_MULTIPLIER,
     windowMs: FIFTEEN_MINUTES,
   });
   // Málo registrací z jednoho klienta: brzdí hromadné zakládání účtů i zjišťování e-mailů.

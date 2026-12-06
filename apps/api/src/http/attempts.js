@@ -1,6 +1,8 @@
 import { isIPv6 } from 'node:net';
 import { DomainError } from '@onward/domain';
 
+export const LOGIN_CLIENT_MULTIPLIER = 5;
+
 /**
  * Počítadlo pokusů v pevném okně, v paměti procesu (API běží v jedné instanci).
  * Všechny limity API (přihlášení, registrace, požadavky přihlášeného uživatele) jdou tudy.
