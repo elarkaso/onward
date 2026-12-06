@@ -6,18 +6,41 @@
 #
 #   npm run secrets && npm run smoke
 #
-# Potřebuje volné porty 80 a 443. SMOKE_KEEP=1 nechá stack běžet (ladění), jiný název
-# projektu přes SMOKE_PROJECT. Vývojová databáze (`npm run db:up`, projekt `onward`) zůstane.
+# Potřebuje volné porty 80 a 443. SMOKE_KEEP=1 nechá jedinečný stack běžet k ladění.
 set -eu
 cd "$(dirname "$0")/.."
 
-project=${SMOKE_PROJECT:-onward-smoke}
-export SMOKE_PROJECT="$project"
-export SMOKE_EMAIL="${SMOKE_EMAIL:-smoke@onward.local}"
-export SMOKE_PASSWORD="${SMOKE_PASSWORD:-smoke-onward-2026}"
-export DOMAIN=localhost
+if [ "${SMOKE_PROJECT+x}" ]; then
+  echo 'SMOKE_PROJECT nelze zadat; smoke si vytváří vlastní Compose projekt.' >&2
+  exit 1
+fi
 
-dc() { docker compose -p "$project" "$@"; }
+project=onward-smoke-$(node --input-type=module -e 'import { randomBytes } from "node:crypto"; console.log(randomBytes(16).toString("hex"))')
+email=${SMOKE_EMAIL:-smoke@onward.local}
+password=${SMOKE_PASSWORD:-smoke-onward-2026}
+unset SMOKE_EMAIL SMOKE_PASSWORD
+export DOMAIN=localhost COOKIE_SECURE=true SESSION_COOKIE_MIGRATE_UNTIL='' COMPOSE_REMOVE_ORPHANS=false
+
+dc() { docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"; }
+
+check_empty() {
+  resources=$(docker "$@")
+  if [ -n "$resources" ]; then
+    echo "Compose projekt $project už má prostředky; smoke nic nespustí ani nesmaže." >&2
+    exit 1
+  fi
+}
+
+# Kontrolovat i samostatné svazky a sítě, které mohou zůstat bez kontejneru.
+label="label=com.docker.compose.project=$project"
+check_empty ps -aq --filter "$label"
+check_empty volume ls -q --filter "$label"
+check_empty network ls -q --filter "$label"
+# Compose může převzít i prostředky očekávaného názvu bez svého štítku.
+check_empty volume ls -q --filter "name=${project}_"
+check_empty network ls -q --filter "name=${project}_default"
+check_empty image ls -q --filter "reference=${project}-*"
+echo "Smoke Compose projekt: $project"
 
 finish() {
   status=$?
@@ -25,16 +48,25 @@ finish() {
     echo "Smoke test selhal (kód $status), logy služeb:" >&2
     dc logs --tail 200 mongo api web >&2 || true
   fi
-  if [ "${SMOKE_KEEP:-}" != 1 ]; then dc down --volumes --remove-orphans >/dev/null 2>&1 || true; fi
+  if [ "${SMOKE_KEEP:-}" = 1 ]; then
+    echo "Stack ponechán. Úklid: docker compose --env-file /dev/null -f compose.yaml -p $project down --volumes --rmi local"
+  elif ! dc down --volumes --rmi local; then
+    echo "Úklid Compose projektu $project selhal." >&2
+    if [ "$status" -eq 0 ]; then status=1; fi
+  fi
   exit "$status"
 }
 trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Healthcheck mongo zakládá uživatele (TS8), api čeká na zdravou mongo, web na zdravé api.
 dc up --detach --build --wait --wait-timeout 300 mongo api web
-dc exec -T api node apps/api/src/cli/create-user.js --email "$SMOKE_EMAIL" --password "$SMOKE_PASSWORD"
+printf '%s\n' "$password" |
+  dc exec -T api node apps/api/src/cli/create-user.js --email "$email"
 
-npx playwright test --config playwright.smoke.config.js
+SMOKE_PROJECT="$project" SMOKE_EMAIL="$email" SMOKE_PASSWORD="$password" \
+  npx playwright test --config playwright.smoke.config.js "$@"
 
 # TS21: restart stejného kontejneru (soubor s klíčem v /tmp zůstává) a znovu zdravý stack.
 dc restart mongo

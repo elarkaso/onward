@@ -138,6 +138,57 @@ describe('přihlášená zařízení (TS7)', () => {
   });
 });
 
+describe('host-only session cookie (TS30)', () => {
+  it('přepne platnou relaci bez nového přihlášení a odhlášení zneplatní obě jména', async () => {
+    const { email, password } = await account();
+    const key = randomBytes(32);
+    const makeApp = (cookieSecure, cookieMigrationUntil = 0) =>
+      buildApp({
+        mongo: ctx.mongo,
+        config: { sessionKey: key, cookieSecure, cookieMigrationUntil },
+      });
+    const before = await makeApp(false);
+    const after = await makeApp(true);
+    const migrating = await makeApp(true, Date.now() + 60_000);
+    try {
+      const client = await device(email, password, FIREFOX_LINUX, before);
+      const legacyCookie = client.cookie;
+      const currentSession = async () =>
+        (await client.get('/api/auth/sessions')).data.sessions.find((session) => session.current)
+          .id;
+      const sid = await currentSession();
+      const withoutMigration = Object.assign(new Client(after), { cookie: legacyCookie });
+      expect((await withoutMigration.get('/api/auth/me')).data.code).toBe('UNAUTHORIZED');
+
+      client.app = migrating;
+      const upgraded = await client.get('/api/auth/me');
+      expect(upgraded.statusCode).toBe(200);
+      const hostCookie = upgraded.cookies.find((cookie) => cookie.name === '__Host-onward_session');
+      expect(hostCookie).toMatchObject({
+        secure: true,
+        path: '/',
+        sameSite: 'Strict',
+        httpOnly: true,
+      });
+      expect(hostCookie.domain).toBeUndefined();
+      expect(upgraded.cookies.find((cookie) => cookie.name === 'onward_session')?.maxAge).toBe(0);
+      expect(await currentSession()).toBe(sid);
+
+      client.app = after;
+      expect((await client.post('/api/auth/logout')).statusCode).toBe(204);
+      const revoked = Object.assign(new Client(migrating), { cookie: legacyCookie });
+      expect((await revoked.get('/api/auth/me')).data.code).toBe('SESSION_REVOKED');
+
+      expect((await client.post('/api/auth/login', { email, password })).statusCode).toBe(200);
+      client.app = migrating;
+      client.cookie = `${legacyCookie}; ${client.cookie}`;
+      expect((await client.get('/api/auth/me')).data.user.email).toBe(email);
+    } finally {
+      await Promise.all([before.close(), after.close(), migrating.close()]);
+    }
+  });
+});
+
 describe('popis zařízení (TS7)', () => {
   it.each([
     [FIREFOX_LINUX, 'Firefox', 'Linux'],

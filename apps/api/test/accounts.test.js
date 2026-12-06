@@ -98,7 +98,7 @@ describe('registrace (N11)', () => {
   });
 
   it('bez výslovné volby je registrace zavřená (TS4)', async () => {
-    const env = { SESSION_KEY: '00'.repeat(32) };
+    const env = { SESSION_KEY: '00'.repeat(32), MONGO_URL: 'mongodb://127.0.0.1/onward' };
     const mode = (extra) => loadConfig({ ...env, ...extra }).registration;
     expect(mode({})).toBe('closed');
     expect(mode({ REGISTRATION: 'open' })).toBe('open');

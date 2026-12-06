@@ -26,7 +26,28 @@ import viewRoutes from './routes/views.js';
  */
 export async function buildApp({ mongo, config, logger = false }) {
   // trustProxy: request.ip = skutečný klient za Caddy (limity pokusů podle IP, N11).
-  const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: config.trustProxy ?? false });
+  const app = Fastify({
+    logger: logger && {
+      ...logger,
+      serializers: {
+        ...logger.serializers,
+        // URL může obsahovat uživatelská data (např. hledaný text); do logu patří jen cesta.
+        req(request) {
+          const end = request.url.search(/[?#]/);
+          return {
+            method: request.method,
+            url: end === -1 ? request.url : request.url.slice(0, end),
+            version: request.headers['accept-version'],
+            host: request.host,
+            remoteAddress: request.ip,
+            remotePort: request.socket?.remotePort,
+          };
+        },
+      },
+    },
+    bodyLimit: 256 * 1024,
+    trustProxy: config.trustProxy ?? false,
+  });
   app.decorate('mongo', mongo);
   // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“).
   app.decorate('quotas', config.quotas ?? DEFAULT_QUOTAS);

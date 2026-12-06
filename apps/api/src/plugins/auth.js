@@ -6,6 +6,8 @@ import { audit } from '../http/audit.js';
 import { describeDevice } from '../security/device.js';
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
+const LEGACY_COOKIE = 'onward_session';
+const HOST_COOKIE = '__Host-onward_session';
 /** Jak často se zapisuje „naposledy aktivní“ (zápis při každém požadavku by byl zbytečný). */
 const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
 
@@ -26,12 +28,16 @@ const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
  * a cookie se starým klíčem dostane v odpovědi novou podobu (rotace klíče, config.js).
  *
  * @param {import('fastify').FastifyInstance} app
- * @param {{ sessionKey: Buffer | Buffer[], cookieSecure?: boolean, userRateLimit?: number }} options
+ * @param {{ sessionKey: Buffer | Buffer[], cookieSecure?: boolean, cookieMigrationUntil?: number,
+ *   userRateLimit?: number }} options
  */
-export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimit = 600 }) {
+export async function registerAuth(
+  app,
+  { sessionKey, cookieSecure, cookieMigrationUntil = 0, userRateLimit = 600 },
+) {
   await app.register(secureSession, {
     key: sessionKey,
-    cookieName: 'onward_session',
+    cookieName: cookieSecure ? HOST_COOKIE : LEGACY_COOKIE,
     expiry: THIRTY_DAYS,
     cookie: {
       path: '/',
@@ -41,6 +47,29 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
       maxAge: THIRTY_DAYS,
     },
   });
+
+  if (cookieSecure && cookieMigrationUntil > Date.now()) {
+    // Při přechodu upřednostnit nové jméno i tehdy, když jeho cookie už neplatí.
+    app.addHook('onRequest', (request, reply, done) => {
+      const oldCookie = request.cookies[LEGACY_COOKIE];
+      if (oldCookie !== undefined && Date.now() < cookieMigrationUntil) {
+        if (request.cookies[HOST_COOKIE] === undefined) {
+          const oldSession = app.decodeSecureSession(oldCookie, request.log);
+          if (oldSession?.get('sid') || oldSession?.get('userId')) {
+            oldSession.touch();
+            request.session = oldSession;
+          }
+        }
+        reply.clearCookie(LEGACY_COOKIE, {
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          sameSite: 'strict',
+        });
+      }
+      done();
+    });
+  }
 
   const { db } = app.mongo;
   const users = db.collection('users');

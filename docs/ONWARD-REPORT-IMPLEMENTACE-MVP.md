@@ -21,7 +21,7 @@ npm install                       # závislosti všech balíčků najednou (npm 
 cp .env.example .env              # konfigurace pro vývoj
 npm run session-key               # klíč pro šifrovanou cookie → secrets/session_key
 npm run db:up                     # MongoDB v Dockeru (replica set kvůli transakcím)
-npm run user:create -w apps/api -- --email ja@example.cz --password 'aspon-8-znaku'
+npm run user:create -w apps/api -- --email ja@example.cz # heslo zadáš bez echa
 npm run dev                       # API na :3000 + Vite na :5173 → otevři http://localhost:5173
 ```
 
@@ -640,7 +640,7 @@ Za zmínku stojí krok 4: přidání atributu nevyžaduje migraci databáze (Mon
 | `npm run db:up` | MongoDB v Dockeru pro vývoj |
 | `npm run tokens` | `tokens/*.json` → `tokens.css` + kontrola kontrastu |
 | `npm run session-key` | klíč šifrované cookie |
-| `npm run user:create -w apps/api -- --email … --password …` | založí účet nebo změní heslo |
+| `npm run user:create -w apps/api -- --email …` | založí účet nebo změní heslo; heslo čte z terminálu bez echa nebo ze stdin |
 | `npm test` | unit + integrační + komponentové testy |
 | `npm run e2e` | Playwright E2E (běží MongoDB) |
 | `npm run lint` / `npm run format` | ESLint / Prettier |

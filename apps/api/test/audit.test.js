@@ -16,6 +16,19 @@ const WARN = 40;
 const INFO = 30;
 
 describe('auditní log (TS12)', () => {
+  it('request log keeps the path and request ID, but not the search term', async () => {
+    const client = await ctx.signUp();
+    const from = lines.length;
+    expect((await client.get('/api/search?q=private-search-term')).statusCode).toBe(200);
+    const found = lines.slice(from);
+    const incoming = found.find((line) => line.req?.url === '/api/search');
+    expect(incoming).toMatchObject({ reqId: expect.any(String), req: { method: 'GET' } });
+    expect(found).toContainEqual(
+      expect.objectContaining({ reqId: incoming.reqId, res: { statusCode: 200 } }),
+    );
+    expect(JSON.stringify(found)).not.toContain('private-search-term');
+  });
+
   it('přihlášení: neúspěch s pseudonymem e-mailu, jedno 429 na okno, úspěch se zařízením', async () => {
     const email = `${uuid()}@test.cz`;
     const client = await ctx.signUp(email, 'heslo-123');

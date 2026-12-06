@@ -9,6 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const E2E_MONGO =
   'mongodb://onward@localhost:27017/onward_e2e?directConnection=true&authSource=admin';
+const E2E_API = 'http://127.0.0.1:3100';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -56,6 +57,7 @@ export default defineConfig({
       // Testy se přihlašují opakovaně ze stejné IP a všechny sdílí jeden účet, limity se proto zvedají.
       env: {
         MONGO_URL: E2E_MONGO,
+        HOST: '127.0.0.1',
         PORT: '3100',
         LOG_LEVEL: 'warn',
         LOGIN_RATE_LIMIT: '1000',
@@ -64,20 +66,21 @@ export default defineConfig({
         // TS4: výchozí je zavřená registrace; E2E registraci testuje (accounts.spec.js).
         REGISTRATION: 'open',
       },
-      url: 'http://localhost:3100/api/health',
+      url: `${E2E_API}/api/health`,
       reuseExistingServer: false,
     },
     {
-      command: 'npm run dev -w apps/web -- --port 5174 --strictPort --bypass-lock',
-      env: { API_URL: 'http://localhost:3100' },
-      url: 'http://localhost:5174',
+      // TS32: `localhost` může Node vyhodnotit jako ::1, ale bezpečnostní test potřebuje i IPv4.
+      command: 'npm run dev -w apps/web -- --host 127.0.0.1 --port 5174 --strictPort --bypass-lock',
+      env: { API_URL: E2E_API },
+      url: 'http://127.0.0.1:5174',
       reuseExistingServer: false,
     },
     {
       command:
-        'npm run build -w apps/web && npm run preview -w apps/web -- --port 5175 --strictPort',
-      env: { API_URL: 'http://localhost:3100' },
-      url: 'http://localhost:5175',
+        'npm run build -w apps/web && npm run preview -w apps/web -- --host 127.0.0.1 --port 5175 --strictPort',
+      env: { API_URL: E2E_API },
+      url: 'http://127.0.0.1:5175',
       reuseExistingServer: false,
       timeout: 120_000,
     },

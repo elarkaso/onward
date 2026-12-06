@@ -76,9 +76,11 @@ export class Client {
       payload,
       headers: this.cookie ? { cookie: this.cookie } : {},
     });
-    const setCookie = res.cookies.find((c) => c.name === 'onward_session');
+    const setCookie =
+      res.cookies.find((c) => c.name === '__Host-onward_session') ??
+      res.cookies.find((c) => c.name === 'onward_session');
     // `res.cookies` vrací dekódovanou hodnotu (obsahuje `;`), prohlížeč posílá zakódovanou.
-    if (setCookie) this.cookie = `onward_session=${encodeURIComponent(setCookie.value)}`;
+    if (setCookie) this.cookie = `${setCookie.name}=${encodeURIComponent(setCookie.value)}`;
     return Object.assign(res, { data: res.body ? safeJson(res.body) : undefined });
   }
 

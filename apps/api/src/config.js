@@ -7,6 +7,15 @@ import { DEFAULT_QUOTAS } from './db/usage.js';
  */
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
+  const cookieMigrationUntil = env.SESSION_COOKIE_MIGRATE_UNTIL
+    ? Date.parse(env.SESSION_COOKIE_MIGRATE_UNTIL)
+    : 0;
+  if (
+    !Number.isFinite(cookieMigrationUntil) ||
+    cookieMigrationUntil > Date.now() + 30 * 86_400_000
+  ) {
+    throw new Error('SESSION_COOKIE_MIGRATE_UNTIL must be a date at most 30 days ahead');
+  }
   return {
     production,
     port: Number(env.PORT ?? 3000),
@@ -14,6 +23,7 @@ export function loadConfig(env = process.env) {
     mongoUrl: readMongoUrl(env),
     sessionKey: readSessionKey(env),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
+    cookieMigrationUntil,
     logLevel: env.LOG_LEVEL ?? (production ? 'info' : 'debug'),
     /**
      * Adresy proxy, kterým API věří hlavičku `X-Forwarded-For` (formát proxy-addr:

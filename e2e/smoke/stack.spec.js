@@ -9,11 +9,17 @@ import { expect, test } from '@playwright/test';
  */
 const EMAIL = process.env.SMOKE_EMAIL ?? 'smoke@onward.local';
 const PASSWORD = process.env.SMOKE_PASSWORD ?? 'smoke-onward-2026';
-const PROJECT = process.env.SMOKE_PROJECT ?? 'onward-smoke';
+const PROJECT = process.env.SMOKE_PROJECT;
 
 /** `docker compose` stacku, který spustil scripts/smoke.sh. */
-const compose = (...args) =>
-  execFileSync('docker', ['compose', '-p', PROJECT, ...args], { encoding: 'utf8' });
+const compose = (...args) => {
+  if (!PROJECT) throw new Error('Spusťte test přes npm run smoke.');
+  return execFileSync(
+    'docker',
+    ['compose', '--env-file', '/dev/null', '-f', 'compose.yaml', '-p', PROJECT, ...args],
+    { encoding: 'utf8' },
+  );
+};
 
 async function login(page) {
   await page.goto('/login');
@@ -118,6 +124,16 @@ test('přihlášení v prohlížeči, CSP bez porušení a start aplikace bez s�
     if (/Content Security Policy|Refused to/i.test(message.text())) violations.push(message.text());
   });
   await login(page);
+  expect(await context.cookies()).toContainEqual(
+    expect.objectContaining({
+      name: '__Host-onward_session',
+      domain: 'localhost',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Strict',
+    }),
+  );
 
   // Service worker převezme stránku po prvním obnovení; cache se uloží s krátkým zpožděním.
   await page.reload();

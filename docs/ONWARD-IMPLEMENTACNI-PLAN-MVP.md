@@ -87,7 +87,7 @@ Výstup každého příkazu: `{projects?, sections?, tasks?}` kde každá polož
 | 1.3.8 | `plugins/auth.js` | `@fastify/secure-session`, `requireUser` hook, `@fastify/rate-limit` na přihlášení |
 | 1.3.9 | `routes/*.js` | `auth`, `projects`, `sections`, `tasks`, `ops`, `health` (tabulka 4.3 architektury) |
 | 1.3.10 | `app.js`, `server.js` | `buildApp(deps)` pro testy (`app.inject`), `server.js` pro běh |
-| 1.3.11 | `cli/create-user.js` | `npm run user:create -w apps/api -- --email … --password …` (argon2id) |
+| 1.3.11 | `cli/create-user.js` | `npm run user:create -w apps/api -- --email …` (heslo ze vstupu, argon2id) |
 | 1.3.12 | `Dockerfile` | `node:24-alpine`, jen produkční závislosti |
 
 Hotovo když: `curl` projde přihlášením, založením projektu, úkolu, dokončením a `undo`; `GET /api/health` vrací 200.
