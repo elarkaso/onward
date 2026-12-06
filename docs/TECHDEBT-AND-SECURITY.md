@@ -1,6 +1,6 @@
 # Technické dluhy a bezpečnostní rizika
 
-Verze 1.9 · 6. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
+Verze 1.10 · 6. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
 
 Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny podle závažnosti, při shodě podle poměru přínos / náklad. Závažnost předpokládá nasazení podle `compose.yaml` na veřejně dostupném serveru. Omezení, která reporty už popisují jako záměr (např. žádné sdílení projektů), tu nejsou. Výjimkou jsou ta, která na veřejném serveru znamenají riziko; položka pak na report odkazuje.
 
@@ -13,7 +13,6 @@ Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny po
 | TS34 | Větší platný účet nelze obnovit z vlastního JSON exportu | D | střední | M | Kvóty účtu v `apps/api/src/db/usage.js` dovolují více dat než limity jednoho importu v `packages/domain/src/transfer/plan.js` a `apps/api/src/routes/transfer.js`. Export stáhne celý účet, ale při zpětném importu do prázdného účtu může server tentýž soubor odmítnout. Sjednotit smlouvu exportu a importu, např. dělenou zálohou s omezenými částmi; ověřit obnovu nad nynějším limitem souboru bez zvýšení paměťové zátěže API. |
 | TS35 | Veřejná doména se při znovuvytvoření webu může přepnout na `localhost` | D | střední | S | Instalační příkaz v `docs/ONWARD-ARCHITEKTURA.md` předává `DOMAIN` jen do jednoho spuštění Compose; `.env.example` nastavení neuvádí. Při pozdějším znovuvytvoření `web` bez proměnné nastaví `compose.yaml` Caddy na `localhost` a veřejná adresa přestane fungovat. Popsat trvalé nastavení, pro veřejné nasazení vyžadovat explicitní doménu a ověřovat dostupnost pod ní; `localhost` ponechat jako výslovnou volbu pro smoke. |
 | TS36 | Offline testy čekají pevnou dobu místo potvrzení zápisu | D | nízká | S | `e2e/trash-offline.spec.js` a `e2e/smoke/stack.spec.js` před obnovením stránky čekají 1,5 s na uložení cache či fronty. Pod zátěží může být zápis ještě nedokončený a na rychlém stroji čekání zbytečně prodlužuje test. Před obnovením čekat na konkrétní záznam v perzistenci a po obnovení dál ověřovat chování z pohledu uživatele. |
-| TS20 | Velké komponenty webu | D | nízká | M | `task-detail/TaskDetail.jsx` (486 řádků), `project/ProjectPage.jsx` (479), `project/dnd.jsx` (390), `project/SectionCard.jsx` (329) a `app/Sidebar.jsx` (281) míchají načítání dat, obsluhu kláves, tažení a vykreslení. N14 z `ProjectPage.jsx` (dřív 622 ř.) oddělilo tělo stránky (`ProjectBody.jsx`: seznam a nástěnka) a dialogy (`ProjectDialogs.jsx`); stav, zkratky a menu projektu v něm zůstaly. Dál: hooky pro data a akce (vzor `useTaskActions.js`, `useProjectShortcuts.js`) oddělit od prezentačních komponent a ke každé části přidat komponentový test. |
 
 
 Instrukce pro AI Agenta:
@@ -48,3 +47,6 @@ položky TS28 (HTTP logy), TS29 (heslo pro CLI), TS30 (produkční cookie), TS31
 
 Úpravy v rámci verze 1.9:
 položky TS22 (přihlášení po obnově), TS23 (kontroly před čtením importu), TS24 (validace JSON zálohy), TS25 (potvrzení odhlášení) a TS26 (souběh a paměť exportu) hotové a odstraněny ze seznamu, viz `docs/reports-TSx/ONWARD-REPORT-TS22-TS26.md`. Při obnově na novou databázi musí správce uživatelům nastavit nová hesla; do stávající instance se hesla ze zálohy nepřenášejí.
+
+Úpravy v rámci verze 1.10:
+položka TS20 (velké komponenty webu) hotová a odstraněna ze seznamu, viz `docs/reports-TSx/ONWARD-REPORT-TS20.md`. Stav, klávesnice, příkazy a logika tažení mají vlastní hooky; všech pět částí má komponentové scénáře.

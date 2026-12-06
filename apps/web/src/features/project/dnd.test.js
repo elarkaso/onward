@@ -1,6 +1,6 @@
 import { createState } from '@onward/domain';
 import { describe, expect, it } from 'vitest';
-import { dropFor } from './dnd.jsx';
+import { dropFor } from './dragGeometry.js';
 import { sectionRows } from './model.js';
 
 const task = (id, rank, parentId = null) => ({

@@ -1,5 +1,5 @@
 import { useViewStore } from './viewStore.js';
-import { useRowDnd } from './dnd.jsx';
+import { useRowDnd } from './useProjectDnd.js';
 import { useProjectContext } from './ProjectContext.js';
 import { TaskRow } from './TaskRow.jsx';
 

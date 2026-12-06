@@ -1,0 +1,327 @@
+import {
+  deleteCounts,
+  doneSectionOf,
+  localDateString,
+  sectionsOf,
+  stepListTarget,
+} from '@onward/domain';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useLocation, useMatch, useNavigate } from 'react-router';
+import { useCommand } from '../../api/useCommand.js';
+import { useUiStore } from '../../app/uiStore.js';
+import { useIsDesktop, useIsMobile } from '../../app/useMediaQuery.js';
+import { useT } from '../../i18n/index.js';
+import { downloadFile } from '../transfer/prepare.js';
+import { useProjectDialogs } from './ProjectDialogs.jsx';
+import { ROW, firstRow } from './rowDom.js';
+import { useProjectRows } from './useProjectRows.js';
+import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
+import { useTaskActions } from './useTaskActions.js';
+import { useViewPrefs } from './viewPrefs.js';
+import { useViewStore } from './viewStore.js';
+
+/** @param {string} projectId @param {ReturnType<typeof import('@onward/domain').createState>} state */
+export function useProjectView(projectId, state) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const run = useCommand();
+  const t = useT();
+  const actions = useTaskActions(projectId);
+  const mobile = useIsMobile();
+  const desktop = useIsDesktop();
+  const dialogs = useProjectDialogs();
+
+  const match = useMatch('/p/:projectId/u/:taskId');
+  const taskId = match?.params.taskId ?? null;
+  const project = state.projects.get(projectId);
+  const readOnly = project.status === 'archived';
+  /** @type {'board' | 'list'} */
+  const layout = project.view === 'board' ? 'board' : 'list';
+  const board = layout === 'board';
+  const doneSectionId = doneSectionOf(state, projectId);
+  const today = localDateString();
+
+  const lastSectionId = useViewStore((s) => s.lastSectionId);
+  const { sort, hideDone } = useViewPrefs(projectId);
+
+  const {
+    sections,
+    sectionIds,
+    archivedCount,
+    rowsBySection,
+    lingering,
+    tabbableId,
+    setRovingTask,
+  } = useProjectRows(state, projectId, { board, mobile, doneSectionId, sort, hideDone });
+  const addSection = () => useViewStore.getState().setAddingSection(true);
+
+  // Nový projekt (D1): fokus na „Přidat úkol“ prvního oddílu.
+  useEffect(() => {
+    const sectionId = location.state?.focusAdd;
+    if (!sectionId || readOnly) return;
+    useViewStore.getState().startAdding(sectionId);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate, readOnly]);
+
+  // Úkol otevřený v detailu zmizel (smazán, přesunut do jiného projektu): detail se zavře.
+  useEffect(() => {
+    if (taskId && !state.tasks.has(taskId)) navigate(`/p/${projectId}`, { replace: true });
+  }, [taskId, state.tasks, projectId, navigate]);
+
+  // ----- navigace do detailu -----
+  const openTask = useCallback(
+    (task) => {
+      const switching = Boolean(taskId) && !mobile;
+      navigate(`/p/${projectId}/u/${task._id}`, {
+        replace: switching,
+        state: switching ? location.state : { pushed: true },
+      });
+    },
+    [navigate, projectId, taskId, mobile, location.state],
+  );
+
+  const closeDetail = useCallback(() => {
+    const id = taskId;
+    if (location.state?.pushed) navigate(-1);
+    else navigate(`/p/${projectId}`, { replace: true });
+    if (id) refocusLater(() => document.querySelector(`${ROW}[data-row-id="${id}"]`));
+  }, [navigate, location.state, projectId, taskId]);
+
+  const openShortcuts = useUiStore((s) => s.openShortcuts);
+  const { openMenu, setMoveTask: openMove, setRenameSection, setDeleteSection } = dialogs;
+  const removeTask = useCallback((task) => actions.remove(task), [actions]);
+
+  const archiveProject = useCallback(() => {
+    run('project.archive', { id: projectId }, { message: t('project.toast.archived') });
+    navigate('/');
+  }, [run, projectId, t, navigate]);
+
+  const sectionActions = useMemo(
+    () => ({
+      rename: setRenameSection,
+      remove(section) {
+        const counts = deleteCounts(actions.state(), { sectionId: section._id });
+        if (counts.tasks + counts.subtasks === 0) {
+          run(
+            'section.delete',
+            { id: section._id },
+            { message: t('project.toast.sectionDeleted') },
+          );
+        } else {
+          setDeleteSection(section);
+        }
+      },
+      move(section, direction) {
+        const current = actions.state();
+        const target = stepListTarget(sectionsOf(current, projectId), section._id, direction);
+        if (target) run('section.move', target);
+      },
+      toggleCollapsed(section) {
+        run('section.collapse', { id: section._id, collapsed: !section.collapsed });
+      },
+      // N16
+      archive(section) {
+        run(
+          'section.archive',
+          { id: section._id },
+          { message: t('project.toast.sectionArchived', { name: section.name }) },
+        );
+      },
+      setDone(section) {
+        run(
+          'project.doneSection',
+          { id: projectId, sectionId: section?._id ?? null },
+          {
+            message: section
+              ? t('project.toast.doneSectionSet', { name: section.name })
+              : t('project.toast.doneSectionUnset'),
+          },
+        );
+      },
+    }),
+    [actions, run, projectId, t, setRenameSection, setDeleteSection],
+  );
+
+  const projectCounts = useMemo(() => deleteCounts(state, { projectId }), [state, projectId]);
+  const projectEmpty = projectCounts.tasks + projectCounts.subtasks === 0;
+
+  const ctx = useMemo(
+    () => ({
+      projectId,
+      readOnly,
+      projectEmpty,
+      mobile,
+      layout,
+      doneSectionId,
+      today,
+      sort,
+      hideDone,
+      selectedId: taskId,
+      tabbableId,
+      actions,
+      lingering,
+      openTask,
+      openMenu,
+      openMove,
+      setRoving: setRovingTask,
+      sectionActions,
+    }),
+    [
+      projectId,
+      readOnly,
+      projectEmpty,
+      mobile,
+      layout,
+      doneSectionId,
+      today,
+      sort,
+      hideDone,
+      taskId,
+      tabbableId,
+      actions,
+      lingering,
+      openTask,
+      openMenu,
+      openMove,
+      setRovingTask,
+      sectionActions,
+    ],
+  );
+
+  const newTask = useCallback(
+    (sectionId) => {
+      const current = actions.state();
+      const all = sectionsOf(current, projectId);
+      const id =
+        sectionId ??
+        (all.some((s) => s._id === lastSectionId) ? lastSectionId : (all[0]?._id ?? null));
+      if (!id) return;
+      const section = current.sections.get(id);
+      if (section?.collapsed) run('section.collapse', { id, collapsed: false });
+      useViewStore.getState().startAdding(id);
+    },
+    [actions, projectId, lastSectionId, run],
+  );
+
+  useProjectShortcuts({
+    projectId,
+    readOnly,
+    board,
+    detailOpen: Boolean(taskId),
+    actions,
+    getState: actions.state,
+    run,
+    closeDetail,
+    openTask,
+    openMove,
+    newTask,
+    setExpanded: useViewStore.getState().setExpanded,
+    isExpanded: (id) => useViewStore.getState().expanded.has(id),
+    requestDelete: removeTask,
+    focusFirstRow: () => {
+      /** @type {HTMLElement | null} */
+      const tabbable = tabbableId
+        ? document.querySelector(`${ROW}[data-row-id="${tabbableId}"]`)
+        : null;
+      const row = tabbable || firstRow();
+      row?.focus();
+      return row;
+    },
+  });
+
+  const openFromLongPress = useCallback(
+    (id) => {
+      const row = document.querySelector(`${ROW}[data-row-id="${id}"]`);
+      const task = state.tasks.get(id);
+      if (row && task && !readOnly) openMenu(task, row);
+    },
+    [state.tasks, readOnly, openMenu],
+  );
+
+  // ----- menu projektu -----
+  const restore = () =>
+    run('project.restore', { id: projectId }, { message: t('project.toast.restored') });
+  const common = [
+    {
+      id: 'export-csv',
+      label: t('project.menu.exportCsv'),
+      icon: 'download',
+      separatorBefore: true,
+      onAction: () => downloadFile(`/api/projects/${projectId}/export.csv`),
+    },
+    ...(archivedCount > 0
+      ? [
+          {
+            id: 'archived-sections',
+            label: t('project.menu.archivedSections', { count: archivedCount }),
+            icon: 'archive',
+            onAction: () => dialogs.setArchivedSections(true),
+          },
+        ]
+      : []),
+    { id: 'keys', label: t('project.menu.keys'), icon: 'keyboard', onAction: openShortcuts },
+  ];
+  const projectItems = readOnly
+    ? [
+        { id: 'restore', label: t('project.menu.restore'), icon: 'restore', onAction: restore },
+        {
+          id: 'delete',
+          label: t('project.menu.deleteEllipsis'),
+          icon: 'trash',
+          danger: true,
+          onAction: () => dialogs.setDeleteProject(true),
+        },
+        ...common,
+      ]
+    : [
+        {
+          id: 'rename',
+          label: t('project.menu.rename'),
+          icon: 'edit',
+          onAction: () => dialogs.setRenameProject(true),
+        },
+        {
+          id: 'section',
+          label: t('project.addSection'),
+          icon: 'plus',
+          onAction: addSection,
+        },
+        {
+          id: 'archive',
+          label: t('project.menu.archive'),
+          icon: 'archive',
+          onAction: archiveProject,
+        },
+        {
+          id: 'delete',
+          label: t('project.menu.deleteEllipsis'),
+          icon: 'trash',
+          danger: true,
+          onAction: () => dialogs.setDeleteProject(true),
+        },
+        ...common,
+      ];
+
+  const detailOverlay = Boolean(taskId) && !desktop;
+  const detailTask = taskId ? state.tasks.get(taskId) : null;
+  // N16: úkol z archivovaného oddílu (otevřený z hledání) je jen pro čtení.
+  const detailReadOnly = readOnly || Boolean(state.sections.get(detailTask?.sectionId)?.archivedAt);
+
+  return {
+    ctx,
+    project,
+    sections,
+    sectionIds,
+    rowsBySection,
+    dialogs,
+    menu: { items: projectItems, restore, addSection },
+    detail: {
+      overlay: detailOverlay,
+      readOnly: detailReadOnly,
+      close: closeDetail,
+      remove: removeTask,
+    },
+    onArchiveProject: archiveProject,
+    onLongPress: openFromLongPress,
+  };
+}

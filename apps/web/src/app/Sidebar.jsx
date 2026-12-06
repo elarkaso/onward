@@ -1,32 +1,14 @@
-import {
-  DndContext,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { DndContext, closestCenter } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { stepListTarget } from '@onward/domain';
-import { useEffect } from 'react';
-import { NavLink, useLocation } from 'react-router';
-import { useCommand } from '../api/useCommand.js';
-import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
+import { NavLink } from 'react-router';
 import { count, initial } from '../format.js';
 import { useT } from '../i18n/index.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
 import styles from './Sidebar.module.css';
-import { useUiStore } from './uiStore.js';
-import { beginLogout } from './logoutIntent.js';
+import { useSidebar } from './useSidebar.js';
 
 function ProjectNavItem({ project, onKeyDown }) {
   const t = useT();
@@ -78,64 +60,27 @@ function ProjectNavItem({ project, onKeyDown }) {
 
 export function Sidebar() {
   const t = useT();
-  const location = useLocation();
-  const run = useCommand();
-  const { data: active = [] } = useProjects('active');
-  const { data: archived } = useProjects('archived');
-  const { data: user } = useMe();
-  const { data: todayView } = useView('today');
-  const todayCount = todayView?.tasks.length ?? 0;
-  const { data: trash } = useTrash();
-  const open = useUiStore((s) => s.sidebarOpen);
-  const setOpen = useUiStore((s) => s.setSidebarOpen);
-  const openNewProject = useUiStore((s) => s.openNewProject);
-
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  // Výsuvný panel se po přechodu na jinou stránku zavře.
-  useEffect(() => setOpen(false), [location.pathname, setOpen]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => event.key === 'Escape' && setOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
-
-  /** @param {string} id */
-  const refocus = (id) =>
-    requestAnimationFrame(() => {
-      /** @type {HTMLElement | null} */
-      const item = document.querySelector(`[data-nav-id="${id}"]`);
-      item?.focus();
-    });
-
-  function onItemKeyDown(event, id) {
-    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-    event.preventDefault();
-    const target = stepListTarget(active, id, event.key === 'ArrowUp' ? 'up' : 'down');
-    if (!target) return;
-    run('project.move', target);
-    refocus(id);
-  }
-
-  function onDragEnd({ active: dragged, over }) {
-    if (!over || dragged.id === over.id) return;
-    const ids = active.map((p) => p._id);
-    const from = ids.indexOf(dragged.id);
-    const to = ids.indexOf(over.id);
-    const afterId = to > from ? ids[to] : to > 0 ? ids[to - 1] : null;
-    run('project.move', { id: dragged.id, afterId });
-  }
+  const {
+    active,
+    archivedCount,
+    email,
+    todayCount,
+    trashCount,
+    open,
+    close,
+    openNewProject,
+    openShortcuts,
+    openTransfer,
+    logout,
+    sensors,
+    projectIds,
+    onItemKeyDown,
+    onDragEnd,
+  } = useSidebar();
 
   return (
     <>
-      {open ? (
-        <div className={styles.scrim} onClick={() => setOpen(false)} aria-hidden="true" />
-      ) : null}
+      {open ? <div className={styles.scrim} onClick={close} aria-hidden="true" /> : null}
       <aside
         className={cx(styles.sidebar, open && styles.open)}
         aria-label={t('sidebar.navigation')}
@@ -151,7 +96,7 @@ export function Sidebar() {
             label={t('sidebar.close')}
             icon="x"
             className={styles.close}
-            onPress={() => setOpen(false)}
+            onPress={close}
           />
         </div>
         <nav className={styles.nav} aria-label={t('sidebar.projectsNav')}>
@@ -206,10 +151,7 @@ export function Sidebar() {
             />
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext
-              items={active.map((p) => p._id)}
-              strategy={verticalListSortingStrategy}
-            >
+            <SortableContext items={projectIds} strategy={verticalListSortingStrategy}>
               <ul className={styles.list} aria-labelledby="nav-projects">
                 {active.map((project) => (
                   <ProjectNavItem key={project._id} project={project} onKeyDown={onItemKeyDown} />
@@ -225,7 +167,9 @@ export function Sidebar() {
           >
             <Icon name="archive" />
             <span className={styles.name}>{t('sidebar.archive')}</span>
-            {archived ? <span className={styles.count}>{archived.length}</span> : null}
+            {archivedCount !== undefined ? (
+              <span className={styles.count}>{archivedCount}</span>
+            ) : null}
           </NavLink>
           <NavLink
             to="/kos"
@@ -233,35 +177,25 @@ export function Sidebar() {
           >
             <Icon name="trash" />
             <span className={styles.name}>{t('sidebar.trash')}</span>
-            {trash?.items.length ? (
-              <span className={styles.count}>{trash.items.length}</span>
-            ) : null}
+            {trashCount ? <span className={styles.count}>{trashCount}</span> : null}
           </NavLink>
-          <button
-            type="button"
-            className={styles.item}
-            onClick={() => useUiStore.getState().openShortcuts()}
-          >
+          <button type="button" className={styles.item} onClick={openShortcuts}>
             <Icon name="sun" />
             <span className={styles.name}>{t('sidebar.appearance')}</span>
           </button>
-          <button
-            type="button"
-            className={styles.item}
-            onClick={() => useUiStore.getState().openTransfer()}
-          >
+          <button type="button" className={styles.item} onClick={openTransfer}>
             <Icon name="transfer" />
             <span className={styles.name}>{t('sidebar.transfer')}</span>
           </button>
           <NavLink
             to="/ucet"
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
-            title={user?.email}
+            title={email}
           >
             <Icon name="user" />
             <span className={styles.name}>{t('sidebar.account')}</span>
           </NavLink>
-          <button type="button" className={styles.item} onClick={beginLogout} title={user?.email}>
+          <button type="button" className={styles.item} onClick={logout} title={email}>
             <Icon name="logout" />
             <span className={styles.name}>{t('sidebar.logout')}</span>
           </button>
