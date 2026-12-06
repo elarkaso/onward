@@ -1,6 +1,6 @@
 # Onward — report z implementace N8 (angličtina) a N9 (řazení, skrytí dokončených)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.4) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`)
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.4) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`)
 
 Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném kódu. N8 se dotkla skoro každého souboru frontendu, ale principem je jednoduchá. N9 je malá změna nad stromem z domény.
 

@@ -1,6 +1,6 @@
 # Onward — report z implementace N4 (pohledy „Dnes“ a „Nadcházející“) a N5 (vyhledávání)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.2), `ONWARD-REPORT-IMPLEMENTACE-MVP.md` a `ONWARD-REPORT-N1-N2.md`
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.2), `ONWARD-REPORT-IMPLEMENTACE-MVP.md` a `ONWARD-REPORT-N1-N2.md`
 
 Stejný styl jako předchozí reporty: nejdřív „proč“, potom „jak“ na skutečném kódu.
 
@@ -29,7 +29,7 @@ Seznam nice-to-haves navrhoval *„MongoDB text index nad `title` a `note`“*. 
 1. **Textový index nezná češtinu.** Stemming (převod slov na základní tvar) podporuje jen asi 15 jazyků, čeština mezi nimi není ([seznam jazyků](https://www.mongodb.com/docs/manual/reference/text-search-languages/)).
 2. **Hledá jen celá slova.** Dotaz „dlažba“ by nenašel „dlažbu“ a „dlaž“ by nenašel nic. V češtině se slova skloňují, takže by hledání selhávalo na většině běžných dotazů.
 
-**Zvolené řešení:** regulární výraz, který ignoruje diakritiku a velikost písmen. Hledá v úkolech jednoho vlastníka a používá k tomu existující index začínající `ownerId`. Pro osobní měřítko (stovky až tisíce úkolů) je to rychlé a hledání najde i část slova. Kdyby dat výrazně přibylo, další krok je předpočítané pole bez diakritiky s vlastním indexem nebo specializovaný vyhledávač. Odchylka je zapsaná i v seznamu `ONWARD-NICE-TO-HAVES.md` (úpravy verze 1.3).
+**Zvolené řešení:** regulární výraz, který ignoruje diakritiku a velikost písmen. Hledá v úkolech jednoho vlastníka a používá k tomu existující index začínající `ownerId`. Pro osobní měřítko (stovky až tisíce úkolů) je to rychlé a hledání najde i část slova. Kdyby dat výrazně přibylo, další krok je předpočítané pole bez diakritiky s vlastním indexem nebo specializovaný vyhledávač. Odchylka je zapsaná i v seznamu `NICE-TO-HAVES.md` (úpravy verze 1.3).
 
 ## 3. N4 — pohledy napříč projekty
 

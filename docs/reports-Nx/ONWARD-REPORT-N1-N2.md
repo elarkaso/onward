@@ -1,6 +1,6 @@
 # Onward — report z implementace N1 (tmavé téma) a N2 (export / import JSON + CSV)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.1) a `ONWARD-REPORT-IMPLEMENTACE-MVP.md`
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.1) a `ONWARD-REPORT-IMPLEMENTACE-MVP.md`
 
 Report je psaný stejně jako report MVP: nejdřív „proč“, potom „jak“ na skutečném kódu. Předpokládá, že znáš kapitoly 3–6 reportu MVP (doména, příkazy, transakce, optimistická cache).
 

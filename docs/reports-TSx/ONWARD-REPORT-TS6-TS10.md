@@ -131,7 +131,7 @@ Při podezření na únik klíče stačí rotace s okamžitým `--drop-previous-
 
 Karta „Přihlášená zařízení“ (`features/account/Devices.jsx`) ukazuje seznam: „Firefox, Linux · Toto zařízení“, u ostatních „Naposledy aktivní 5. 12. 2026 22:42 · přihlášeno 1. 12. 2026“ a tlačítko „Odhlásit“ (přístupný název „Odhlásit Safari, iOS“). Tlačítko „Odhlásit ostatní zařízení“ zůstalo. Seznam se po odhlášení zařízení i po změně hesla načte znovu. Odhlášené zařízení se při dalším požadavku dozví `SESSION_REVOKED` a smaže svá data (TS3).
 
-N18 (živá synchronizace) zatím neexistuje. Její položka v `ONWARD-NICE-TO-HAVES.md` teď říká, že spojení se zaregistruje pod id přihlášení a smazání záznamu ho ukončí.
+N18 (živá synchronizace) zatím neexistuje. Její položka v `NICE-TO-HAVES.md` teď říká, že spojení se zaregistruje pod id přihlášení a smazání záznamu ho ukončí.
 
 ## 4. TS9 — CSRF
 

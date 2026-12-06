@@ -4,7 +4,7 @@ Verze 1.14 · 6. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v 
 
 Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny podle závažnosti, při shodě podle poměru přínos / náklad. Závažnost předpokládá nasazení podle `compose.yaml` na veřejně dostupném serveru. Omezení, která reporty už popisují jako záměr (např. žádné sdílení projektů), tu nejsou. Výjimkou jsou ta, která na veřejném serveru znamenají riziko; položka pak na report odkazuje.
 
-Číslování: TS1, TS2, …; čísla se po dokončení položky znovu nepoužijí (jako N3 v `ONWARD-NICE-TO-HAVES.md`).
+Číslování: TS1, TS2, …; čísla se po dokončení položky znovu nepoužijí (jako N3 v `NICE-TO-HAVES.md`).
 
 | # | Položka | Typ | Závažnost | Náklad | Poznámka k realizaci |
 |---|---|---|---|---|---|

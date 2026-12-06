@@ -1,6 +1,6 @@
 # Onward — report z implementace N6 (koš) a N7 (offline / PWA)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.3) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`)
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.3) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`)
 
 Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném kódu. N7 je největší změna od MVP. Mění to, kdy a jak se příkazy odesílají na server, proto mu report věnuje víc prostoru.
 

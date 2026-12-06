@@ -1,6 +1,6 @@
 # Onward — report z implementace N12 (CI) a N13 (zanoření tažením)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.6) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`, `…-N8-N9`, `…-N10-N11`)
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.6) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`, `…-N8-N9`, `…-N10-N11`)
 
 Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném kódu. Tímto párem je seznam nice-to-haves prázdný. Kapitola 4 shrnuje kontrolu reportů N1–N13 a co se podle ní opravilo.
 

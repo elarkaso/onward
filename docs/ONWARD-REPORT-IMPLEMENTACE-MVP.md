@@ -37,7 +37,7 @@ Produkce: trvale zapiš `DOMAIN=onward.example.cz` do `.env` vedle `compose.yaml
 | Fáze 4 — nice-to-haves | sepsané a seřazené v plánu (kap. 4), neimplementované |
 | Fáze 5 — aplikační model | kap. 9 tohoto dokumentu |
 
-> **Aktualizace:** fáze 4 se vede v `ONWARD-NICE-TO-HAVES.md` (číslování N1, N2, N4–N13, jiné než v tabulce plánu). Všechny položky jsou hotové, viz `ONWARD-REPORT-N1-N2.md` až `ONWARD-REPORT-N12-N13.md`.
+> **Aktualizace:** fáze 4 se vede v `NICE-TO-HAVES.md` (číslování N1, N2, N4–N13, jiné než v tabulce plánu). Všechny položky jsou hotové, viz `ONWARD-REPORT-N1-N2.md` až `ONWARD-REPORT-N12-N13.md`.
 
 ---
 

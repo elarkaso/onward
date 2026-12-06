@@ -1,6 +1,6 @@
 # Onward — report z implementace N14 (nástěnka), N15 (šablony oddílů) a N16 (oddíl pro dokončené, archivace oddílu)
 
-Verze 1.0 · 5. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.8) a předchozí reporty (`…-MVP`, `…-N1-N2` … `…-N12-N13`, `docs/reports-TSx/…-TS1-TS5`)
+Verze 1.0 · 5. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.8) a předchozí reporty (`…-MVP`, `…-N1-N2` … `…-N12-N13`, `docs/reports-TSx/…-TS1-TS5`)
 
 Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném kódu. Tři položky tvoří jeden celek: N14 přidává nástěnku, N15 projekt, který se na ní rovnou otevře, a N16 sloupec „Hotovo“, který se plní sám. Doména se proto měnila jen jednou a všechny tři položky z ní vycházejí.
 

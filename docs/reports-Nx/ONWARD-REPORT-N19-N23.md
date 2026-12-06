@@ -1,6 +1,6 @@
 # Onward — report z implementace N19–N23
 
-Verze 1.0 · 6. 12. 2026 · navazuje na [`ONWARD-NICE-TO-HAVES.md`](../ONWARD-NICE-TO-HAVES.md) (v1.12)
+Verze 1.0 · 6. 12. 2026 · navazuje na [`NICE-TO-HAVES.md`](../NICE-TO-HAVES.md) (v1.12)
 
 | Položka | Chování | Co ověřuje regrese |
 |---|---|---|

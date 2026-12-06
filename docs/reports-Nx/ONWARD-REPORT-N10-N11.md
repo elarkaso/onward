@@ -1,6 +1,6 @@
 # Onward — report z implementace N10 (rychlé zadání) a N11 (více uživatelů a registrace)
 
-Verze 1.0 · 4. 12. 2026 · navazuje na `ONWARD-NICE-TO-HAVES.md` (v1.5) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`, `…-N8-N9`)
+Verze 1.0 · 4. 12. 2026 · navazuje na `NICE-TO-HAVES.md` (v1.5) a předchozí reporty (`…-MVP`, `…-N1-N2`, `…-N4-N5`, `…-N6-N7`, `…-N8-N9`)
 
 Stejný styl jako dříve: nejdřív „proč“, potom „jak“ na skutečném kódu. N10 je čistá doménová funkce s malým rozhraním. U N11 byla registrace sama o sobě snadná, protože `ownerId` je všude od začátku. Víc práce dalo všechno, co se změní, když na jednom serveru žijí lidé, kteří si navzájem nevěří.
 
