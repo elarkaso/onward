@@ -12,7 +12,7 @@ x-logging: &logging
 services:
   mongo:
     # TS10: připnuto digestem (aktualizuje Dependabot, ekosystém docker-compose).
-    image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+    image: mongo:9.0@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
     # TS8: přístup jen s heslem. `--keyFile` (i pro jediný uzel) zapíná autentizaci, klíč vytvoří
     # entrypoint z hesla root (ops/mongo/entrypoint.sh).
     entrypoint: ['sh', '/ops/mongo/entrypoint.sh']
