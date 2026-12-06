@@ -20,6 +20,8 @@ export function ProjectsCrumb() {
 
 /**
  * Hlavička obrazovky: hamburger (tablet a mobil), drobeček, nadpis, podnadpis a akce.
+ * @param {{ title: React.ReactNode, subtitle?: React.ReactNode, crumb?: React.ReactNode,
+ *   actions?: React.ReactNode, titleExtra?: React.ReactNode }} props
  */
 export function PageHeader({ title, subtitle, crumb, actions, titleExtra }) {
   return (

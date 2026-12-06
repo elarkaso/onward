@@ -50,6 +50,10 @@ export function loadConfig(env = process.env) {
 /** Číslo z proměnné; prázdná hodnota (`${QUOTA_TASKS:-}` v compose) = výchozí. */
 const number = (value, fallback) => (value ? Number(value) : fallback);
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {'closed' | 'code' | 'open'}
+ */
 function registrationMode({ REGISTRATION: mode, REGISTRATION_CODE: code }) {
   if (mode === 'closed') return 'closed';
   if (code) return 'code';

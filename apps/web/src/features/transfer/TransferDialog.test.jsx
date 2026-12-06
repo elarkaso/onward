@@ -98,7 +98,10 @@ describe('TransferDialog (D5)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${projectId}`));
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('/api/import');
-    expect(JSON.parse(init.body)).toMatchObject({ format: 'csv', name: 'Cesta do Japonska' });
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      format: 'csv',
+      name: 'Cesta do Japonska',
+    });
     expect(useUndoStore.getState().lastOpId).toBe(opId);
     expect(useUndoStore.getState().toast).toMatchObject({
       message: 'Importováno: 1 projekt, 2 oddíly a 3 úkoly',

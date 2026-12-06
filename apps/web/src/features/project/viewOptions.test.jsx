@@ -24,21 +24,26 @@ const task = (id, rank, fields = {}) => ({
   ...fields,
 });
 
-const state = createState({
-  sections: [{ _id: 's', projectId: 'p', name: 'Backlog', rank: 'a0' }],
-  tasks: [
-    task('Bez termínu', 'a0', { priority: 'high' }),
-    task('Pozdě', 'a1', { due: '2026-12-20' }),
-    task('Brzy', 'a2', { due: '2026-12-05', priority: 'low' }),
-    task('Hotový', 'a3', { done: true, doneAt: '2026-12-01T10:00:00.000Z' }),
-    task('Dítě hotové', 'a0', {
-      parentId: 'Pozdě',
-      done: true,
-      doneAt: '2026-12-01T10:00:00.000Z',
-    }),
-    task('Dítě otevřené', 'a1', { parentId: 'Pozdě' }),
-  ],
-});
+// Zkrácené fixtury (bez časových značek): přetypování přes `unknown`.
+const state = createState(
+  /** @type {Parameters<typeof createState>[0]} */ (
+    /** @type {unknown} */ ({
+      sections: [{ _id: 's', projectId: 'p', name: 'Backlog', rank: 'a0' }],
+      tasks: [
+        task('Bez termínu', 'a0', { priority: 'high' }),
+        task('Pozdě', 'a1', { due: '2026-12-20' }),
+        task('Brzy', 'a2', { due: '2026-12-05', priority: 'low' }),
+        task('Hotový', 'a3', { done: true, doneAt: '2026-12-01T10:00:00.000Z' }),
+        task('Dítě hotové', 'a0', {
+          parentId: 'Pozdě',
+          done: true,
+          doneAt: '2026-12-01T10:00:00.000Z',
+        }),
+        task('Dítě otevřené', 'a1', { parentId: 'Pozdě' }),
+      ],
+    })
+  ),
+);
 
 const view = (options) =>
   sectionRows(state, 's', {
@@ -112,6 +117,10 @@ describe('sectionRows: nástěnka a oddíl pro dokončené (N14, N16)', () => {
 });
 
 /** Menu nad QueryClientem, který zná projekt ze seznamu projektů (N14: rozvržení je příkaz). */
+/**
+ * @param {string} projectId
+ * @param {'list' | 'board'} [view]
+ */
 function renderMenu(projectId, view = 'list') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   registerCommandDefaults(queryClient);
@@ -186,7 +195,7 @@ describe('ViewOptionsMenu', () => {
     );
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     const [url, init] = fetchSpy.mock.calls[0];
-    expect([url, init.method, JSON.parse(init.body)]).toEqual([
+    expect([url, init.method, JSON.parse(String(init.body))]).toEqual([
       `/api/projects/${id}`,
       'PATCH',
       { view: 'board' },

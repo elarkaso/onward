@@ -12,7 +12,7 @@ export async function connectMongo(url) {
 
 /**
  * Indexy z architektury (kap. 3.2). `createIndexes` je idempotentní,
- * takže se volá při každém startu API.
+ * takže se volá při každém startu API (po migracích dat, `migrations.js`).
  * @param {import('mongodb').Db} db
  */
 export async function ensureIndexes(db) {
@@ -31,27 +31,12 @@ export async function ensureIndexes(db) {
     db.collection('ops').createIndex({ ownerId: 1, seq: -1 }),
     // N6: seznam koše (smazání vlastníka od nejnovějšího).
     db.collection('ops').createIndex({ ownerId: 1, type: 1, at: -1 }),
+    // N6: úklid operací podle `expiresAt` (smazání 30 dní kvůli koši, ostatní 24 h).
+    db.collection('ops').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // TS13: části velkých před-obrazů vyprší samy (o hodinu později než jejich operace).
     db.collection('opChunks').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // TS7: přihlášení uživatele (seznam zařízení, odhlášení ostatních) a jejich vypršení.
     db.collection('sessions').createIndex({ userId: 1, lastSeenAt: -1 }),
     db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
-  await migrateOpsTtl(db);
-}
-
-/**
- * N6: TTL operací se řídí polem `expiresAt` (smazání 30 dní kvůli koši, ostatní 24 h).
- * Starší verze mazala podle `at` po 24 h; jednorázový převod je idempotentní.
- * @param {import('mongodb').Db} db
- */
-async function migrateOpsTtl(db) {
-  const ops = db.collection('ops');
-  const indexes = await ops.indexes().catch(() => []);
-  if (indexes.some((index) => index.name === 'at_1')) await ops.dropIndex('at_1');
-  // Operace bez `expiresAt` (z doby před N6) vyprší jako dřív, 24 h po vzniku.
-  await ops.updateMany({ expiresAt: { $exists: false } }, [
-    { $set: { expiresAt: { $add: ['$at', 86_400_000] } } },
-  ]);
-  await ops.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 }

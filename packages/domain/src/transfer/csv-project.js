@@ -148,6 +148,7 @@ export function parseDue(value) {
  * @param {string} text
  * @param {{ projectName: string, names?: typeof DEFAULT_NAMES.cs }} options
  *   `names` = výchozí názvy v jazyce uživatele (oddíl pro úkoly bez oddílu)
+ * @returns {{ plan: import('./plan.js').ImportPlan, warnings: import('./plan.js').ImportWarning[] }}
  */
 export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
   const rows = parseCsv(text);

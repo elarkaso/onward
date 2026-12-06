@@ -37,10 +37,12 @@ export async function importPlan({ client, db }, { ownerId, plan, names, quotas 
   return client.withSession((session) =>
     session.withTransaction(async () => {
       const now = new Date();
-      const existingProjects = await db
-        .collection('projects')
-        .find({ ownerId }, { session, projection: { rank: 1 } })
-        .toArray();
+      const existingProjects = (
+        await db
+          .collection('projects')
+          .find({ ownerId }, { session, projection: { rank: 1 } })
+          .toArray()
+      ).map((project) => ({ _id: project._id, rank: String(project.rank) }));
       const { changes, projectIds, warnings } = materializePlan(plan, {
         existingProjects,
         newId: randomUUID,

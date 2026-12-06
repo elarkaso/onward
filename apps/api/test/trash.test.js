@@ -136,24 +136,6 @@ describe('trash (N6)', () => {
     expect((await other.post(`/api/trash/${item.opId}/restore`)).statusCode).toBe(404);
     expect((await other.delete(`/api/trash/${item.opId}`)).statusCode).toBe(404);
   });
-
-  it('migrates old operations to the expiresAt TTL (24 h after `at`)', async () => {
-    const ops = ctx.mongo.db.collection('ops');
-    const at = new Date('2026-12-01T10:00:00Z');
-    await ops.insertOne({
-      _id: 'legacy',
-      ownerId: 'x',
-      seq: 1,
-      type: 'task.complete',
-      at,
-      before: [],
-    });
-    const { ensureIndexes } = await import('../src/db/mongo.js');
-    await ensureIndexes(ctx.mongo.db);
-    expect((await ops.findOne({ _id: 'legacy' })).expiresAt).toEqual(new Date(at.getTime() + DAY));
-    const indexes = await ops.indexes();
-    expect(indexes.find((i) => i.name === 'expiresAt_1').expireAfterSeconds).toBe(0);
-  });
 });
 
 describe('velký před-obraz (TS13)', () => {
@@ -241,21 +223,11 @@ describe('velký před-obraz (TS13)', () => {
     expect(await chunks.countDocuments({ ownerId })).toBe(0);
   });
 
-  it('malý před-obraz zůstává v operaci; koš ukáže i smazání z doby před TS13 bez popisu', async () => {
+  it('malý před-obraz zůstává v operaci', async () => {
     const { client, parent } = await seed();
     const del = await client.delete(`/api/tasks/${parent}`);
-    const ops = ctx.mongo.db.collection('ops');
-    const op = await ops.findOne({ _id: del.data.opId });
+    const op = await ctx.mongo.db.collection('ops').findOne({ _id: del.data.opId });
     expect(op.beforeChunks).toBeUndefined();
     expect(op.before).toHaveLength(2);
-    await ops.updateOne({ _id: op._id }, { $unset: { trash: '' } });
-    const [item] = await trash(client);
-    expect(item).toMatchObject({
-      opId: op._id,
-      kind: 'task',
-      title: 'Dlažba',
-      counts: { tasks: 1, subtasks: 1 },
-      sectionName: 'Úkoly',
-    });
   });
 });

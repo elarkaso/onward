@@ -29,6 +29,7 @@ export function ToastRegion({ toast, onAction, onClose }) {
   );
 }
 
+/** @param {{ toast: NonNullable<Parameters<typeof ToastRegion>[0]['toast']>, onAction: () => void, onClose: () => void }} props */
 function ToastItem({ toast, onAction, onClose }) {
   const t = useT();
   const [paused, setPaused] = useState(false);

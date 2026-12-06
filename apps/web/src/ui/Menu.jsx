@@ -48,7 +48,11 @@ function MenuList({ items, label, autoFocus }) {
   );
 }
 
-/** Menu s ikonovým tlačítkem ⋯ (React Aria). */
+/**
+ * Menu s ikonovým tlačítkem ⋯ (React Aria).
+ * @param {{ label: string, items: MenuEntry[], icon?: string, placement?: import('react-aria-components').Placement,
+ *   size?: 'sm' | 'md', onOpenChange?: (open: boolean) => void }} props
+ */
 export function ActionMenu({
   label,
   items,

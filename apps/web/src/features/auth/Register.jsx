@@ -20,7 +20,9 @@ export function Register() {
   const navigate = useNavigate();
   const { data: user } = useMe();
   const { data: authConfig } = useAuthConfig();
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState(
+    /** @type {{ email?: string | null, password?: string | null, form?: string }} */ ({}),
+  );
   const [pending, setPending] = useState(false);
 
   if (user) return <Navigate to="/" replace />;

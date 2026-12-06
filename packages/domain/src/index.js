@@ -1,3 +1,16 @@
+/**
+ * Typy pro JSDoc mimo doménu (`import('@onward/domain').Task`), TS17.
+ * @typedef {import('./state.js').Project} Project
+ * @typedef {import('./state.js').Section} Section
+ * @typedef {import('./state.js').Task} Task
+ * @typedef {import('./state.js').ProjectState} ProjectState
+ * @typedef {import('./state.js').Changes} Changes
+ * @typedef {import('./state.js').CollectionChanges} CollectionChanges
+ * @typedef {import('./transfer/plan.js').ImportPlan} ImportPlan
+ * @typedef {import('./transfer/plan.js').ImportWarning} ImportWarning
+ * @typedef {import('./commands/reads.js').Reads} Reads
+ */
+
 export { DomainError, ERROR_CODES, HTTP_STATUS } from './errors.js';
 export {
   LIMITS,
@@ -39,6 +52,7 @@ export {
   visibleRows,
 } from './tree.js';
 export { COMMANDS, executeCommand, parseInput } from './commands/index.js';
+export { COMMAND_HTTP, SERVER_ONLY_COMMANDS } from './commands/http.js';
 export { SIBLING_FIELDS, commandReads } from './commands/reads.js';
 export {
   DEFAULT_NAMES,

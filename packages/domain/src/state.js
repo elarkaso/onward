@@ -1,12 +1,16 @@
 /**
  * @typedef {{ _id: string, name: string, rank: string, status: 'active' | 'archived',
- *   archivedAt: string | null, rev: number, createdAt: string, updatedAt: string }} Project
+ *   archivedAt: string | null, rev: number, createdAt: string, updatedAt: string,
+ *   view?: 'list' | 'board', doneSectionId?: string | null }} Project
+ *   `view` N14, `doneSectionId` N16 (chybí u dokumentů z doby před nimi)
  * @typedef {{ _id: string, projectId: string, name: string, rank: string, collapsed: boolean,
- *   createdAt: string, updatedAt: string }} Section
+ *   archivedAt?: string | null, createdAt: string, updatedAt: string }} Section
+ *   `archivedAt` N16
  * @typedef {{ _id: string, projectId: string, sectionId: string, parentId: string | null,
  *   rank: string, title: string, done: boolean, doneAt: string | null,
  *   priority: 'none' | 'low' | 'medium' | 'high', due: string | null, note: string,
- *   createdAt: string, updatedAt: string }} Task
+ *   doneFromSectionId?: string | null, createdAt: string, updatedAt: string }} Task
+ *   `doneFromSectionId` N16
  *
  * Stav, nad kterým běží příkazy: jeden nebo víc projektů s oddíly a úkoly.
  * Mapy jsou neměnné: změna vždy vytvoří nový objekt stavu.
@@ -41,16 +45,17 @@ export function createState({ projects = [], sections = [], tasks = [] } = {}) {
  * @returns {ProjectState}
  */
 export function applyChanges(state, changes) {
+  /** @type {Record<string, Map<string, Project | Section | Task>>} kolekce mají různé dokumenty */
   const next = { ...state };
   for (const name of COLLECTIONS) {
     const change = changes[name];
     if (!change || (change.upsert.length === 0 && change.remove.length === 0)) continue;
-    const map = new Map(state[name]);
+    const map = new Map(/** @type {Map<string, Project | Section | Task>} */ (state[name]));
     for (const id of change.remove) map.delete(id);
     for (const doc of change.upsert) map.set(doc._id, doc);
     next[name] = map;
   }
-  return next;
+  return /** @type {ProjectState} */ (/** @type {unknown} */ (next));
 }
 
 /**

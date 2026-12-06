@@ -4,7 +4,7 @@ import { cx } from './cx.js';
 
 /**
  * Kruhový checkbox (`role=checkbox`). Fajfka je CSS maska v barvě `--color-text-on-primary`.
- * @param {{ checked: boolean, title: string, onChange: (next: boolean) => void, disabled?: boolean, tabIndex?: number }} props
+ * @param {{ checked: boolean, title: string, onChange: (next: boolean) => void, disabled?: boolean, tabIndex?: number, className?: string }} props
  */
 export function Checkbox({ checked, title, onChange, disabled = false, tabIndex, className }) {
   const t = useT();

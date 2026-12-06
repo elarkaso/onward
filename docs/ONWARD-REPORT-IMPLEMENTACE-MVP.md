@@ -623,7 +623,7 @@ Příklad: chceme u úkolu nové pole **„odhad v minutách“** (`estimate`). 
 3. **Unit test** (`packages/domain/test/tasks.test.js`): ověř výchozí `null` a že `task.update` mění jen `estimate`.
 4. **API**: nic. Trasa jen předává tělo příkazu, validaci dělá doména. Tohle je výhoda architektury s příkazy.
 5. **Integrační test** (`apps/api/test/commands.test.js`): `PATCH /api/tasks/:id {estimate: 30}` → `GET` vrátí 30.
-6. **FE mapování** (`apps/web/src/api/http.js`): v `task.create` přidej `estimate: i.estimate` do těla (`task.update` posílá všechna pole).
+6. **FE mapování** (`apps/web/src/api/http.js`; **od TS18** `packages/domain/src/commands/http.js`, `COMMAND_HTTP`): v `task.create` přidej `estimate: i.estimate` do těla (`task.update` posílá všechna pole). Zapomenuté pole odhalí test kontraktu `apps/api/test/contract.test.js`, když do jeho kroku `task.create` přidáš `estimate`.
 7. **UI** (`features/task-detail/TaskDetail.jsx`): pole s `<label>` a uložením přes `actions.update(id, { estimate })`. Štítek v `TaskMeta`.
 8. **Komponentový test**: štítek se zobrazí a má čitelné jméno.
 9. Spusť `npm test` a `npm run e2e`.

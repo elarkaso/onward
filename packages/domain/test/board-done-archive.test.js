@@ -71,10 +71,10 @@ describe('N15 project.create with sections and templates', () => {
     ['en', 'kanban', ['Backlog', 'This week', 'Done'], 'board', 'Done'],
   ])('template %s/%s', (locale, template, sectionNames, view, doneName) => {
     let n = 0;
-    const input = projectFromTemplate(template, {
+    const input = projectFromTemplate(/** @type {'empty' | 'kanban'} */ (template), {
       id: id('T'),
       name: 'T',
-      locale,
+      locale: /** @type {'cs' | 'en'} */ (locale),
       newId: () => id(`s${n++}`),
     });
     const w = new World();
@@ -227,6 +227,7 @@ describe('N16 archived sections', () => {
     const w = new World().project('P', { sections: ['B'] });
     w.task('t', 'B').task('jinde', 'P/Úkoly');
     w.run('section.archive', { id: id('B') });
+    /** @type {Array<[string, object]>} */
     const blocked = [
       ['task.complete', { id: id('t') }],
       ['task.update', { id: id('t'), title: 'x' }],
@@ -294,6 +295,7 @@ describe('N14–N16 in the JSON backup', () => {
   });
 
   it('a project whose sections are all archived gets an active default section (I1)', () => {
+    /** @type {import('../src/index.js').ImportPlan} */
     const plan = {
       projects: [
         {

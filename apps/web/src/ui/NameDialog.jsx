@@ -6,11 +6,16 @@ import { Button } from './Button.jsx';
 import { AppDialog, DialogButtons } from './Dialog.jsx';
 import { TextField } from './TextField.jsx';
 
+/**
+ * @param {{ label: string, initial: string, submitLabel: string, onSubmit: (name: string) => unknown,
+ *   onClose: () => void, children?: React.ReactNode }} props
+ */
 function NameForm({ label, initial, submitLabel, onSubmit, onClose, children }) {
   const t = useT();
   const [value, setValue] = useState(initial);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(/** @type {string | null} */ (null));
 
+  /** @param {React.FormEvent} event */
   function submit(event) {
     event.preventDefault();
     const problem = nameError(value);
@@ -53,6 +58,9 @@ function NameForm({ label, initial, submitLabel, onSubmit, onClose, children }) 
  * Dialog s jedním polem názvu (D1 nový projekt, přejmenování projektu a oddílu).
  * Enter potvrdí. Na mobilu je to spodní panel. `children` = další volby pod polem
  * (D1: šablona oddílů, N15).
+ * @param {{ isOpen: boolean, onClose: () => void, title: string, label: string, initial?: string,
+ *   submitLabel: string, icon?: string, onSubmit: (name: string) => unknown,
+ *   children?: React.ReactNode }} props
  */
 export function NameDialog({
   isOpen,

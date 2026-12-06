@@ -29,8 +29,10 @@ export function registerErrorHandling(app) {
       const status = HTTP_STATUS[error.code] ?? 400;
       // TS6: limit pokusů říká, za kolik sekund se okno uvolní. TS12: do logu jen první
       // odmítnutí v okně, záplava požadavků log nezahltí.
-      if (error.retryAfter) reply.header('retry-after', String(error.retryAfter));
-      if (error.firstOverLimit) audit(request, 'rate_limited', { limit: error.limit });
+      /** @type {import('./attempts.js').LimitError} */
+      const limited = error;
+      if (limited.retryAfter) reply.header('retry-after', String(limited.retryAfter));
+      if (limited.firstOverLimit) audit(request, 'rate_limited', { limit: limited.limit });
       return sendProblem(reply, status, error.code, error.issues ? { issues: error.issues } : {});
     }
     // Duplicitní klíč: klientem zvolené id už existuje u jiného dokumentu.

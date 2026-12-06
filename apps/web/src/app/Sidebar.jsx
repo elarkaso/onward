@@ -109,8 +109,13 @@ export function Sidebar() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, setOpen]);
 
+  /** @param {string} id */
   const refocus = (id) =>
-    requestAnimationFrame(() => document.querySelector(`[data-nav-id="${id}"]`)?.focus());
+    requestAnimationFrame(() => {
+      /** @type {HTMLElement | null} */
+      const item = document.querySelector(`[data-nav-id="${id}"]`);
+      item?.focus();
+    });
 
   function onItemKeyDown(event, id) {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;

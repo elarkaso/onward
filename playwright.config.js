@@ -12,6 +12,8 @@ const E2E_MONGO =
 
 export default defineConfig({
   testDir: 'e2e',
+  // TS16: smoke test produkčního stacku má vlastní konfiguraci (playwright.smoke.config.js).
+  testIgnore: 'smoke/**',
   fullyParallel: false,
   workers: 1,
   retries: 0,

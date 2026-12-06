@@ -8,7 +8,12 @@ import { errorMessage } from '../../errors.js';
 import { t } from '../../i18n/index.js';
 import { showToast, useUndoStore } from './store.js';
 
-/** Počká, až doběhnou všechny rozdělané mutace (Zpět se nesmí předběhnout se zápisem). */
+/**
+ * Počká, až doběhnou všechny rozdělané mutace (Zpět se nesmí předběhnout se zápisem).
+ * @param {import('@tanstack/react-query').QueryClient} queryClient
+ * @param {number} [timeoutMs]
+ * @returns {Promise<void>}
+ */
 export function whenMutationsIdle(queryClient, timeoutMs = 10_000) {
   return new Promise((resolve) => {
     if (!queryClient.isMutating()) {
@@ -30,6 +35,8 @@ export function whenMutationsIdle(queryClient, timeoutMs = 10_000) {
 
 /**
  * Vrátí operaci (`POST /api/ops/:opId/undo`) a promítne změny do cachí dotčených projektů.
+ * @param {import('@tanstack/react-query').QueryClient} queryClient
+ * @param {string | null | undefined} opId
  * @returns {Promise<boolean>} podařilo se?
  */
 export async function undoOperation(queryClient, opId) {
@@ -72,7 +79,10 @@ export async function undoOperation(queryClient, opId) {
   }
 }
 
-/** `undo(opId?)`: bez argumentu vrací poslední operaci (`lastOpId`). */
+/**
+ * `undo(opId?)`: bez argumentu vrací poslední operaci (`lastOpId`).
+ * @returns {(opId?: string | null) => Promise<boolean>}
+ */
 export function useUndo() {
   const queryClient = useQueryClient();
   return useCallback(

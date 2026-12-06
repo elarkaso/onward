@@ -101,7 +101,9 @@ describe('TrashPage', () => {
     );
     expect(useUndoStore.getState().lastOpId).toBe('op-restore');
     expect(
-      fetchSpy.mock.calls.some(([url, init]) => url.endsWith('/restore') && init.method === 'POST'),
+      fetchSpy.mock.calls.some(
+        ([url, init]) => String(url).endsWith('/restore') && init.method === 'POST',
+      ),
     ).toBe(true);
   });
 
@@ -129,7 +131,7 @@ describe('TrashPage', () => {
 
   it('explains why a section cannot be restored while its project is deleted', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
-      url.endsWith('/restore')
+      String(url).endsWith('/restore')
         ? json({ status: 409, code: 'TRASH_TARGET_MISSING' }, 409)
         : json({ items }),
     );

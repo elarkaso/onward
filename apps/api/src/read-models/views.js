@@ -96,7 +96,7 @@ export async function searchTasks(db, { ownerId, query }) {
   const noteById = new Map(notes.map((t) => [t._id, t.note]));
   const tasks = shown.map((task) => {
     const note = noteById.get(task._id);
-    return { ...task, noteSnippet: note ? snippet(note, terms) : null };
+    return { ...task, noteSnippet: typeof note === 'string' && note ? snippet(note, terms) : null };
   });
   return { terms, tasks, total: found.length };
 }

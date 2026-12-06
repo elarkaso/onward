@@ -13,7 +13,10 @@ import { TaskMeta } from '../project/TaskRow.jsx';
 import { showToast } from '../undo/store.js';
 import styles from './ViewTaskRow.module.css';
 
-/** Text se zvýrazněnými shodami hledání (`<mark>`). */
+/**
+ * Text se zvýrazněnými shodami hledání (`<mark>`).
+ * @param {{ text: string, terms?: string[] }} props
+ */
 export function Highlighted({ text, terms }) {
   if (!terms?.length) return text;
   return highlight(text, terms).map((part, index) =>
@@ -95,7 +98,11 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
   );
 }
 
-/** Skupina řádků (karta jako oddíl v S2): „Po termínu (2)“, „Zítra · so 5. 12.“… */
+/**
+ * Skupina řádků (karta jako oddíl v S2): „Po termínu (2)“, „Zítra · so 5. 12.“…
+ * @param {{ id: string, title: string, tone?: 'warning' | 'accent', tasks: Array<Parameters<typeof ViewTaskRow>[0]['task']>, today?: string,
+ *   terms?: string[] }} props
+ */
 export function TaskGroup({ id, title, tone, tasks, today, terms }) {
   const headingId = `group-${id}`;
   return (

@@ -225,7 +225,11 @@ describe('dueKind', () => {
 });
 
 describe('sortTasks (N9)', () => {
-  const task = (title, rank, priority, due) => ({ _id: title, title, rank, priority, due });
+  /** Úkol jen s poli, podle kterých se řadí (záměrně neúplný). */
+  const task = (title, rank, priority, due) =>
+    /** @type {import('../src/index.js').Task} */ (
+      /** @type {unknown} */ ({ _id: title, title, rank, priority, due })
+    );
   const list = [
     task('A', 'a0', 'none', null),
     task('B', 'a1', 'high', '2026-12-20'),
@@ -255,7 +259,10 @@ describe('sortTasks (N9)', () => {
 
 describe('applyChanges', () => {
   it('returns a new state and leaves the previous one untouched', () => {
-    const before = createState({ tasks: [{ _id: '1', title: 'a' }] });
+    const partial = /** @type {import('../src/index.js').Task} */ (
+      /** @type {unknown} */ ({ _id: '1', title: 'a' })
+    );
+    const before = createState({ tasks: [partial] });
     const after = applyChanges(before, {
       tasks: { upsert: [{ _id: '2', title: 'b' }], remove: ['1'] },
     });

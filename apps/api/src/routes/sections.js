@@ -8,8 +8,8 @@ export default async function sectionRoutes(app) {
   const collapse = commandHandler(app, 'section.collapse', scope.section('id'));
 
   // Jedna cesta, dva příkazy: `{collapsed}` je předvolba, `{name}` přejmenování.
-  app.patch('/api/sections/:id', guarded, (request, reply) =>
-    request.body && 'collapsed' in request.body ? collapse(request, reply) : rename(request, reply),
+  app.patch('/api/sections/:id', guarded, (request) =>
+    request.body && 'collapsed' in request.body ? collapse(request) : rename(request),
   );
   app.post(
     '/api/sections/:id/move',

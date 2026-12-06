@@ -2,8 +2,13 @@
   "name": "onward",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=24" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "tokens": "node scripts/build-tokens.js",
     "secrets": "node scripts/secrets.js",
@@ -11,6 +16,8 @@
     "dev": "npm run tokens && concurrently -n api,web -c blue,magenta \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
     "test": "npm test -w packages/domain && npm test -w apps/api && npm test -w apps/web",
     "e2e": "playwright test",
+    "smoke": "sh scripts/smoke.sh",
+    "typecheck": "tsc -p packages/domain/jsconfig.json && tsc -p apps/api/jsconfig.json && tsc -p apps/web/jsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
@@ -18,6 +25,9 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "concurrently": "^10.1.0",
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
@@ -25,6 +35,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
 }

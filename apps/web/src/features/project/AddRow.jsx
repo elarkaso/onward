@@ -70,7 +70,7 @@ function AddField({
   return (
     <div
       className={cx(styles.addRow, styles.adding, className)}
-      style={{ '--lvl': Math.min(depth, 3) }}
+      style={/** @type {React.CSSProperties} */ ({ '--lvl': Math.min(depth, 3) })}
     >
       <Icon name="plus" />
       <div className={styles.fieldWrap}>

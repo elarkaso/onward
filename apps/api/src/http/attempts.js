@@ -71,6 +71,11 @@ export function attemptLimiter({ name, max, windowMs, maxKeys = 10_000 }) {
 }
 
 /**
+ * Chyba 429 z `hit` (TS6, TS12). U ostatních doménových chyb pole chybí.
+ * @typedef {DomainError & { retryAfter?: number, limit?: string, firstOverLimit?: boolean }} LimitError
+ */
+
+/**
  * TS6: klíč klienta pro limity podle adresy. IPv6 se seskupí podle sítě /64: tu má
  * typicky celou jeden klient (2^64 adres), jednotlivá adresa by limit neomezila.
  * IPv4 zapsaná jako IPv6 (`::ffff:203.0.113.1`, dual-stack socket) zůstane IPv4 adresou,

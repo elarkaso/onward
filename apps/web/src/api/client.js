@@ -15,9 +15,13 @@ export class ApiError extends Error {
   }
 }
 
+/** @type {(code: string) => void} */
 let unauthorizedHandler = () => {};
 
-/** Zaregistruje reakci na 401 mimo `/api/auth/*` (dostane `code`: `UNAUTHORIZED` / `SESSION_REVOKED`). */
+/**
+ * Zaregistruje reakci na 401 mimo `/api/auth/*` (dostane `code`: `UNAUTHORIZED` / `SESSION_REVOKED`).
+ * @param {(code: string) => void} handler
+ */
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }

@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
     "test": "vitest run",
-    "user:create": "node --env-file-if-exists=../../.env src/cli/create-user.js"
+    "user:create": "node --env-file-if-exists=../../.env src/cli/create-user.js",
+    "migrate": "node --env-file-if-exists=../../.env src/cli/migrate.js"
   },
   "dependencies": {
     "@fastify/helmet": "^13.2.0",

@@ -14,7 +14,10 @@ import { storeBefore, trashSummary } from './op-before.js';
 import { loadCommandState } from './project-state.js';
 import { applyUsage, assertProjectTaskQuota, changedDocs, usageDelta } from './usage.js';
 
-/** Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu. */
+/**
+ * Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu.
+ * @type {import('mongodb').TransactionOptions}
+ */
 export const TX_OPTIONS = {
   readConcern: { level: 'snapshot' },
   writeConcern: { w: 'majority' },
@@ -72,11 +75,12 @@ export async function runCommand(
 
       // Idempotence: opakovaný požadavek „vytvoř“ se stejným id vrátí existující dokument.
       const createdIn = CREATED_IN[type];
-      if (createdIn && state[createdIn].has(parsed.id)) {
+      const createdId = createdIn && 'id' in parsed ? parsed.id : null;
+      if (createdId && state[createdIn].has(createdId)) {
         return {
           opId: null,
           rev: {},
-          changes: { [createdIn]: { upsert: [state[createdIn].get(parsed.id)], remove: [] } },
+          changes: { [createdIn]: { upsert: [state[createdIn].get(createdId)], remove: [] } },
         };
       }
 

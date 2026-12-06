@@ -20,7 +20,9 @@ export function Shell() {
     // N5: „/“ otevře hledání (běžná zkratka webových aplikací).
     '[Shift]+/': () => {
       if (window.location.pathname === '/hledat') {
-        document.querySelector('main input[type="search"]')?.focus();
+        /** @type {HTMLElement | null} */
+        const input = document.querySelector('main input[type="search"]');
+        input?.focus();
       } else navigate('/hledat');
     },
     p: () => useUiStore.getState().openNewProject(),

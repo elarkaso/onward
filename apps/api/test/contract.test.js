@@ -1,0 +1,143 @@
+import {
+  COMMANDS,
+  COMMAND_HTTP,
+  SERVER_ONLY_COMMANDS,
+  applyChanges,
+  createState,
+  executeCommand,
+  parseInput,
+} from '@onward/domain';
+import { describe, expect, it } from 'vitest';
+import { useApp, uuid } from './helpers.js';
+
+/**
+ * TS18: kontrakt API je jen jeden. Klient posílá příkazy podle `COMMAND_HTTP` (@onward/domain);
+ * tady každý požadavek z tabulky projde skutečnými trasami API a stav na serveru se porovná se
+ * stavem, který z téhož příkazu spočítá doména (optimistická změna na klientu).
+ */
+const ctx = useApp();
+
+/** Časy a revize nastavuje server sám; porovná se jen, zda čas je nastavený. */
+const TIMES = ['createdAt', 'updatedAt', 'doneAt', 'archivedAt'];
+
+function normalize(state) {
+  const docs = (map) =>
+    [...map.values()]
+      .map(({ rev: _rev, ...doc }) => {
+        for (const field of TIMES) if (field in doc) doc[field] = doc[field] ? 'set' : null;
+        return doc;
+      })
+      .sort((a, b) => (a._id < b._id ? -1 : 1));
+  return {
+    projects: docs(state.projects),
+    sections: docs(state.sections),
+    tasks: docs(state.tasks),
+  };
+}
+
+/** Všechna data uživatele tak, jak je vrací API (aktivní i archivované projekty). */
+async function serverState(client) {
+  const docs = { projects: [], sections: [], tasks: [] };
+  for (const status of ['active', 'archived']) {
+    const { projects } = (await client.get(`/api/projects?status=${status}`)).data;
+    for (const { _id } of projects) {
+      const data = await client.project(_id);
+      docs.projects.push(data.project);
+      docs.sections.push(...data.sections);
+      docs.tasks.push(...data.tasks);
+    }
+  }
+  return createState(docs);
+}
+
+describe('kontrakt API (TS18)', () => {
+  it('každý příkaz kromě serverových má požadavek v COMMAND_HTTP', () => {
+    expect(Object.keys(COMMAND_HTTP).sort()).toEqual(
+      Object.keys(COMMANDS)
+        .filter((type) => !(/** @type {readonly string[]} */ (SERVER_ONLY_COMMANDS).includes(type)))
+        .sort(),
+    );
+  });
+
+  it('požadavek z COMMAND_HTTP změní data na serveru stejně jako příkaz v doméně', async () => {
+    const client = await ctx.signUp();
+    /** @type {Record<string, string>} Id podle jména, při prvním použití nové */
+    const id = new Proxy({}, { get: (ids, name) => (ids[name] ??= uuid()) });
+    /** @type {Array<[keyof typeof COMMANDS, Record<string, unknown>]>} */
+    const steps = [
+      [
+        'project.create',
+        {
+          id: id.P,
+          name: 'Byt',
+          sections: [
+            { id: id.S1, name: 'Úkoly' },
+            { id: id.S2, name: 'Backlog' },
+          ],
+          view: 'list',
+          doneSectionId: null,
+        },
+      ],
+      ['project.create', { id: id.Q, name: 'Chata', sections: [{ id: id.Q1, name: 'Úkoly' }] }],
+      ['section.create', { id: id.S3, projectId: id.P, name: 'Hotovo' }],
+      ['section.create', { id: id.S0, projectId: id.P, name: 'Nahoře', afterId: null }],
+      ['section.rename', { id: id.S2, name: 'Později' }],
+      ['section.move', { id: id.S2, afterId: null }],
+      ['section.collapse', { id: id.S2, collapsed: true }],
+      ['project.doneSection', { id: id.P, sectionId: id.S3 }],
+      [
+        'task.create',
+        {
+          id: id.T1,
+          sectionId: id.S1,
+          title: 'Dlažba',
+          priority: 'high',
+          due: '2026-12-24',
+          note: 'Rozměry',
+        },
+      ],
+      ['task.create', { id: id.T2, sectionId: id.S1, parentId: id.T1, title: 'Změřit' }],
+      ['task.create', { id: id.T3, sectionId: id.S1, title: 'Na začátek', afterId: null }],
+      [
+        'task.update',
+        { id: id.T1, title: 'Dlažba v koupelně', priority: 'low', due: null, note: '' },
+      ],
+      ['task.update', { id: id.T2, due: '2026-12-20' }],
+      ['task.move', { id: id.T3, sectionId: id.S2, parentId: null }],
+      ['task.move', { id: id.T3, sectionId: id.S1, parentId: id.T1, afterId: null }],
+      ['task.complete', { id: id.T1 }],
+      ['task.reopen', { id: id.T2 }],
+      ['task.move', { id: id.T1, sectionId: id.Q1, parentId: null, afterId: null }],
+      ['task.delete', { id: id.T3 }],
+      ['section.archive', { id: id.S2 }],
+      ['section.restore', { id: id.S2 }],
+      ['section.delete', { id: id.S2 }],
+      ['project.rename', { id: id.P, name: 'Byt 2+1' }],
+      ['project.view', { id: id.P, view: 'board' }],
+      ['project.move', { id: id.Q, afterId: null }],
+      ['project.archive', { id: id.Q }],
+      ['project.restore', { id: id.Q }],
+      ['project.delete', { id: id.Q }],
+    ];
+
+    for (const [type, rawInput] of steps) {
+      const input = parseInput(type, rawInput);
+      const before = await serverState(client);
+      const expected = applyChanges(
+        before,
+        executeCommand(type, before, input, new Date()).changes,
+      );
+      const [method, path, body] = COMMAND_HTTP[type](input);
+      const res = await client.request(method, path, body);
+      expect(res.statusCode, `${type}: ${method} ${path} → ${res.body}`).toBe(200);
+      expect(normalize(await serverState(client)), `${type}: ${method} ${path}`).toEqual(
+        normalize(expected),
+      );
+    }
+
+    // Každý požadavek z tabulky prošel aspoň jednou.
+    expect([...new Set(steps.map(([type]) => type))].sort()).toEqual(
+      Object.keys(COMMAND_HTTP).sort(),
+    );
+  });
+});

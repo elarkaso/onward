@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShortcutSettings } from '../shortcuts/settings.js';
 import { AddRow } from './AddRow.jsx';
 
-/** Rodič řídí `open` stejně jako v aplikaci. */
+/**
+ * Rodič řídí `open` stejně jako v aplikaci.
+ * @param {{ onSubmit?: (fields: { title: string, due: string | null, priority: string }) => void, onIndent?: () => void, onOutdent?: () => void,
+ *   startOpen?: boolean, quickParse?: boolean }} props
+ */
 function Harness({
   onSubmit = () => {},
   onIndent,

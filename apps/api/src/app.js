@@ -20,7 +20,9 @@ import viewRoutes from './routes/views.js';
  * podstrčit vlastní MongoDB (Testcontainers) a volat `app.inject()` bez sítě.
  *
  * @param {{ mongo: { client: import('mongodb').MongoClient, db: import('mongodb').Db },
- *   config: ReturnType<typeof import('./config.js').loadConfig>, logger?: any }} deps
+ *   config: Omit<Partial<ReturnType<typeof import('./config.js').loadConfig>>, 'sessionKey'> &
+ *     { sessionKey: Buffer | Buffer[] }, logger?: any }} deps
+ *   `config`: testy předávají jen to, co potřebují (ostatní má výchozí hodnotu)
  */
 export async function buildApp({ mongo, config, logger = false }) {
   // trustProxy: request.ip = skutečný klient za Caddy (limity pokusů podle IP, N11).
@@ -38,7 +40,7 @@ export async function buildApp({ mongo, config, logger = false }) {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
     if (body === '') return done(null, {});
-    parseJson(request, body, (error, value) => {
+    parseJson(request, /** @type {string} */ (body), (error, value) => {
       if (error) return done(error);
       if (value === null || typeof value !== 'object' || Array.isArray(value)) {
         return done(new DomainError('VALIDATION', 'JSON body must be an object'));

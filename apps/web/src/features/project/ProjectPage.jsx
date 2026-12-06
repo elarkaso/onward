@@ -83,6 +83,7 @@ function ProjectView({ projectId, state }) {
   const taskId = match?.params.taskId ?? null;
   const project = state.projects.get(projectId);
   const readOnly = project.status === 'archived';
+  /** @type {'board' | 'list'} */
   const layout = project.view === 'board' ? 'board' : 'list';
   const board = layout === 'board';
   const doneSectionId = doneSectionOf(state, projectId);
@@ -318,8 +319,11 @@ function ProjectView({ projectId, state }) {
     isExpanded: (id) => useViewStore.getState().expanded.has(id),
     requestDelete: removeTask,
     focusFirstRow: () => {
-      const row =
-        (tabbableId && document.querySelector(`${ROW}[data-row-id="${tabbableId}"]`)) || firstRow();
+      /** @type {HTMLElement | null} */
+      const tabbable = tabbableId
+        ? document.querySelector(`${ROW}[data-row-id="${tabbableId}"]`)
+        : null;
+      const row = tabbable || firstRow();
       row?.focus();
       return row;
     },

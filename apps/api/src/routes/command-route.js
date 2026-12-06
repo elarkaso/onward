@@ -6,7 +6,7 @@ import { projectIdOf } from '../db/project-state.js';
  * Trasy tak obsahují jen „lepidlo“, žádná doménová pravidla.
  *
  * @param {import('fastify').FastifyInstance} app
- * @param {string} type typ příkazu z `COMMANDS`
+ * @param {keyof typeof import('@onward/domain').COMMANDS} type typ příkazu z `COMMANDS`
  * @param {(input: any, ctx: { ownerId: string, session: any }) => Promise<import('../db/project-state.js').Scope>} resolveScope
  */
 export function commandHandler(app, type, resolveScope) {

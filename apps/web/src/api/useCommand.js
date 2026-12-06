@@ -1,4 +1,11 @@
-import { applyChanges, createState, DomainError, executeCommand, parseInput } from '@onward/domain';
+import {
+  applyChanges,
+  COMMAND_HTTP,
+  createState,
+  DomainError,
+  executeCommand,
+  parseInput,
+} from '@onward/domain';
 import { MutationObserver, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { errorMessage } from '../errors.js';
@@ -15,7 +22,6 @@ import {
   takeSnapshot,
 } from './cache.js';
 import { request } from './client.js';
-import { HTTP } from './http.js';
 import { invalidateDerived, keys } from './keys.js';
 
 /** Klíč všech příkazů v cache mutací (`['command', typ]`). */
@@ -31,12 +37,14 @@ const pendingInScope = (queryClient, scopeId) =>
 /**
  * Proměnné mutace = vše, co je potřeba k odeslání. Jsou to čistá data, aby šla
  * uložit do IndexedDB a odeslat i po zavření a znovuotevření aplikace (N7).
- * @typedef {{ type: string, input: any, projectId?: string, targetProjectId?: string }} CommandVariables
+ * @typedef {keyof typeof import('@onward/domain').COMMANDS} CommandType
+ * @typedef {{ changes: import('@onward/domain').Changes, opId?: string | null, rev?: Record<string, number> }} CommandResult odpověď serveru
+ * @typedef {{ type: CommandType, input: any, projectId?: string, targetProjectId?: string }} CommandVariables
  */
 
 /** Odeslání příkazu na server podle kontraktu API. */
 function sendCommand(/** @type {CommandVariables} */ { type, input }) {
-  const [method, path, body] = HTTP[type](input);
+  const [method, path, body] = COMMAND_HTTP[type](input);
   return request(method, path, { body });
 }
 
@@ -177,7 +185,7 @@ async function applyOptimistic(queryClient, type, input, projectId, targetProjec
  * odeslání; `applied` se splní hned, jakmile je změna v cache.
  *
  * @param {import('@tanstack/react-query').QueryClient} queryClient
- * @param {string} type klíč z `COMMANDS`
+ * @param {CommandType} type klíč z `COMMANDS`
  * @param {any} rawInput vstup příkazu (jako v doméně)
  * @param {{ message?: string | ((ctx: { input: any, changes: any }) => string | null),
  *   targetProjectId?: string }} [options]
@@ -201,6 +209,7 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
     markApplied = resolve;
   });
 
+  /** @type {MutationObserver<CommandResult, Error, CommandVariables>} */
   const observer = new MutationObserver(queryClient, {
     mutationKey: [...COMMAND_KEY, type],
     scope: { id: projectId ?? 'orphan' },
@@ -242,6 +251,7 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
 
 /**
  * Hook s funkcí `run(type, input, options)` (viz `runCommand`).
+ * @returns {(type: CommandType, input: unknown, options?: Parameters<typeof runCommand>[3]) => ReturnType<typeof runCommand>}
  */
 export function useCommand() {
   const queryClient = useQueryClient();

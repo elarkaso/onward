@@ -7,8 +7,14 @@ export const keys = {
   /** Souhrny projektů pro S1, S4, navigaci a D3. */
   projects: (status) => ['projects', status],
   allProjects: ['projects'],
-  /** Plochý stav jednoho projektu (`ProjectState`). */
-  project: (id) => ['project', id],
+  /**
+   * Plochý stav jednoho projektu (`ProjectState`).
+   * @param {string} id
+   * @returns {import('@tanstack/react-query').DataTag<['project', string], import('@onward/domain').ProjectState>}
+   */
+  project: (id) =>
+    // `DataTag` je jen typová značka bez hodnoty za běhu, proto přetypování přes `unknown`.
+    /** @type {ReturnType<typeof keys.project>} */ (/** @type {unknown} */ (['project', id])),
   /** N4: pohledy napříč projekty („Dnes“, „Nadcházející“); `today` je místní datum klienta. */
   views: ['views'],
   view: (name, today) => ['views', name, today],

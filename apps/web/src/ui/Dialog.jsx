@@ -32,7 +32,11 @@ export function AppDialog({
         <RacDialog
           role={alert ? 'alertdialog' : 'dialog'}
           className={styles.dialog}
-          style={width ? { '--dialog-width': `${width}px` } : undefined}
+          style={
+            width
+              ? /** @type {React.CSSProperties} */ ({ '--dialog-width': `${width}px` })
+              : undefined
+          }
         >
           {({ close }) => (
             <>
@@ -55,12 +59,18 @@ export function AppDialog({
   );
 }
 
-/** Řádek tlačítek dialogu: [Zrušit] [Akce]. */
+/**
+ * Řádek tlačítek dialogu: [Zrušit] [Akce].
+ * @param {{ children: React.ReactNode }} props
+ */
 export function DialogButtons({ children }) {
   return <div className={styles.buttons}>{children}</div>;
 }
 
-/** ⚠ hláška: ikona + věta s řešením (význam nikdy jen barvou). */
+/**
+ * ⚠ hláška: ikona + věta s řešením (význam nikdy jen barvou).
+ * @param {{ children: React.ReactNode, id?: string }} props
+ */
 export function Alert({ children, id }) {
   return (
     <div className={styles.alert} id={id} role="alert">

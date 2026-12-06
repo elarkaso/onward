@@ -3,7 +3,12 @@ import { useApp, uuid } from './helpers.js';
 
 const ctx = useApp();
 
-/** Požadavek přihlášeného klienta s vlastními hlavičkami (jako by ho poslal prohlížeč). */
+/**
+ * Požadavek přihlášeného klienta s vlastními hlavičkami (jako by ho poslal prohlížeč).
+ * @param {import('./helpers.js').Client} client
+ * @param {{ method?: import('fastify').HTTPMethods, url: string, payload?: string | object,
+ *   headers?: Record<string, string> }} request
+ */
 async function send(client, { method = 'POST', url, payload, headers = {} }) {
   return ctx.app.inject({
     method,

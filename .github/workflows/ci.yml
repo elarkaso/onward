@@ -42,6 +42,8 @@ jobs:
           git diff --exit-code -- apps/web/src/styles/tokens.css
       - run: npm run lint
       - run: npx prettier --check .
+      # TS17: typy z JSDoc ve všech workspacích (TypeScript jen kontroluje, nic nepřekládá)
+      - run: npm run typecheck
       - run: npm run build -w apps/web
       # TS10: známé zranitelnosti v produkčních závislostech (vývojový řetěz hlídá Dependabot)
       - run: npm audit --omit=dev --audit-level=high
@@ -96,11 +98,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # TS16: sestavené image v compose (Caddy, MongoDB s přihlášením) a Playwright proti
+  # https://localhost; ověří i restart MongoDB (TS21). Stejně lokálně: `npm run smoke`.
+  smoke:
+    name: Smoke test produkčního stacku
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [checks, test, e2e]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run secrets
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: smoke-results
+          path: |
+            test-results-smoke/
+            playwright-report-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
   images:
     name: Docker image (${{ matrix.image }})
     runs-on: ubuntu-latest
-    # Image se publikuje, jen když prošlo všechno včetně E2E.
-    needs: [checks, test, e2e]
+    # Image se publikuje, jen když prošlo všechno včetně E2E a smoke testu produkčního stacku.
+    needs: [checks, test, e2e, smoke]
     permissions:
       contents: read
       packages: write

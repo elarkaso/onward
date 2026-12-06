@@ -1,9 +1,13 @@
 /**
- * Mapování typů příkazů (klíče `COMMANDS` z `@onward/domain`) na HTTP požadavky podle
- * kontraktu API. Vstup je očištěný vstup příkazu; `id` z cesty se do těla neposílá.
+ * Mapování typů příkazů (klíče `COMMANDS`) na HTTP požadavky podle kontraktu API. Vstup je
+ * očištěný vstup příkazu; `id` z cesty se do těla neposílá.
+ *
+ * TS18: tabulku používá klient (`useCommand.js`) a test `apps/api/test/contract.test.js` pro
+ * každý příkaz ověří, že trasa na serveru existuje a dá stejný výsledek jako příkaz v doméně.
+ * Chybí jen příkazy, které klient neposílá (`SERVER_ONLY_COMMANDS`).
  * @type {Record<string, (input: any) => [method: string, path: string, body?: unknown]>}
  */
-export const HTTP = {
+export const COMMAND_HTTP = {
   // Celý vstup: N15 `sections`, `view`, `doneSectionId`. Změna z fronty uložená klientem před N15
   // má `sectionId` / `sectionName`; server ji převede stejně jako schéma v doméně.
   'project.create': (i) => ['POST', '/api/projects', i],
@@ -58,3 +62,6 @@ export const HTTP = {
 function afterBody(input) {
   return input.afterId === undefined ? {} : { afterId: input.afterId };
 }
+
+/** Příkazy bez vlastní trasy: obnovení z koše skládá server z před-obrazu (`POST /api/trash/:opId/restore`). */
+export const SERVER_ONLY_COMMANDS = /** @type {const} */ (['trash.restore']);

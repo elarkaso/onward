@@ -52,7 +52,7 @@ export default async function authRoutes(
     registrationCode = null,
     backupRetentionDays = null,
     emailHash,
-  } = {},
+  },
 ) {
   const { client, db } = app.mongo;
   const users = db.collection('users');
@@ -132,7 +132,9 @@ export default async function authRoutes(
     const who = clientKey(request.ip);
     loginAttemptsPerClient.hit(who);
     // E-mail zkrácený na nejdelší platnou délku: obří klíče by zaplnily paměť limitu.
-    const email = String(request.body?.email ?? '')
+    // Parser JSON pouští jen objekty (app.js), validace přijde až po započtení pokusu.
+    const body = /** @type {Record<string, unknown>} */ (request.body ?? {});
+    const email = String(body.email ?? '')
       .slice(0, 254)
       .trim()
       .toLowerCase();

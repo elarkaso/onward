@@ -26,7 +26,7 @@ const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
  * a cookie se starým klíčem dostane v odpovědi novou podobu (rotace klíče, config.js).
  *
  * @param {import('fastify').FastifyInstance} app
- * @param {{ sessionKey: Buffer | Buffer[], cookieSecure: boolean, userRateLimit?: number }} options
+ * @param {{ sessionKey: Buffer | Buffer[], cookieSecure?: boolean, userRateLimit?: number }} options
  */
 export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimit = 600 }) {
   await app.register(secureSession, {
@@ -66,7 +66,7 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
     request.sessionId = sid;
     userRequests.hit(session.userId);
     const now = new Date();
-    if (now - session.lastSeenAt > LAST_SEEN_STEP_MS) {
+    if (now.getTime() - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {
       await sessions.updateOne({ _id: sid }, { $set: { lastSeenAt: now } });
     }
   });

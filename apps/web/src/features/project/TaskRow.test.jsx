@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { useLocaleStore } from '../../i18n/index.js';
 import { TaskRow } from './TaskRow.jsx';
 
+/**
+ * @param {Partial<import('@onward/domain').Task>} [patch]
+ * @returns {import('@onward/domain').Task}
+ */
 const task = (patch = {}) => ({
   _id: 't1',
   projectId: 'p1',

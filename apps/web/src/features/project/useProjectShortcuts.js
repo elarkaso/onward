@@ -19,6 +19,7 @@ export function refocusLater(find) {
  * oddílu vykreslí (nejvýš ~0,5 s, jinak se fokus nechá být).
  */
 function focusWhenRendered(taskId, sectionId, frames = 30) {
+  /** @type {HTMLElement | null} */
   const row = document.querySelector(
     `[data-section-id="${sectionId}"] ${ROW}[data-row-id="${taskId}"]`,
   );

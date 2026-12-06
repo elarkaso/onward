@@ -25,7 +25,7 @@ export function isCharShortcut(binding) {
 /**
  * Obal nad tinykeys: ignoruje textová pole a otevřené dialogy a respektuje vypínač
  * jednoklávesových zkratek. Handler vrací `false`, když akci neprovedl (výchozí chování prohlížeče zůstane).
- * @param {Record<string, (event: KeyboardEvent) => boolean | void>} bindings
+ * @param {Record<string, (event: KeyboardEvent) => unknown>} bindings
  */
 export function useShortcuts(bindings) {
   const latest = useRef(bindings);

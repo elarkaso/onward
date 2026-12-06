@@ -48,8 +48,8 @@ export default async function projectRoutes(app) {
   // Jedna cesta, dva příkazy: `{view}` je předvolba rozvržení (N14), `{name}` přejmenování.
   const rename = commandHandler(app, 'project.rename', scope.project('id'));
   const setView = commandHandler(app, 'project.view', scope.project('id'));
-  app.patch('/api/projects/:id', guarded, (request, reply) =>
-    request.body && 'view' in request.body ? setView(request, reply) : rename(request, reply),
+  app.patch('/api/projects/:id', guarded, (request) =>
+    request.body && 'view' in request.body ? setView(request) : rename(request),
   );
   // N16: oddíl pro dokončené `{ sectionId }` (`null` = žádný); potřebuje oddíly projektu.
   app.put(

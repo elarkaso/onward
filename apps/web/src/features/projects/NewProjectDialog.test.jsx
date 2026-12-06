@@ -43,7 +43,7 @@ describe.each([
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('/api/projects');
-    expect(JSON.parse(init.body)).toMatchObject({
+    expect(JSON.parse(String(init.body))).toMatchObject({
       name: 'Byt',
       sections: [{ name: sectionName }],
       view: 'list',
@@ -66,7 +66,7 @@ describe('NewProjectDialog: šablona oddílů (N15)', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Kanban/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Vytvořit projekt' }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const body = JSON.parse(String(fetchSpy.mock.calls[0][1].body));
     expect(body.sections.map((s) => s.name)).toEqual(['Backlog', 'Tento týden', 'Hotovo']);
     expect(body.view).toBe('board');
     expect(body.doneSectionId).toBe(body.sections[2].id);

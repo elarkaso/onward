@@ -62,7 +62,11 @@ export function getLocale() {
   return resolveLocale(useLocaleStore.getState().preference);
 }
 
-/** Překlad mimo komponenty. V komponentách používejte `useT()`, aby se po změně jazyka překreslily. */
+/**
+ * Překlad mimo komponenty. V komponentách používejte `useT()`, aby se po změně jazyka překreslily.
+ * @param {string} key
+ * @param {Record<string, unknown>} [params]
+ */
 export function t(key, params) {
   return translate(getLocale(), key, params);
 }
@@ -73,7 +77,10 @@ export function useLocale() {
   return resolveLocale(preference);
 }
 
-/** `const t = useT();` → `t('sidebar.today')`. */
+/**
+ * `const t = useT();` → `t('sidebar.today')`.
+ * @returns {(key: string, params?: Record<string, unknown>) => string}
+ */
 export function useT() {
   const locale = useLocale();
   return useCallback((key, params) => translate(locale, key, params), [locale]);

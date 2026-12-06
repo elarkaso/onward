@@ -9,6 +9,7 @@ import { fromDb } from './mapping.js';
  */
 
 /** Celý obsah projektů (export CSV; `project.delete` má stejný popis v `commandReads`). */
+/** @type {import('@onward/domain').Reads} */
 const EVERYTHING = { sections: true, tasks: 'all' };
 
 const SIBLING_PROJECTION = Object.fromEntries(SIBLING_FIELDS.map((field) => [field, 1]));

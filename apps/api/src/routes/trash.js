@@ -1,6 +1,6 @@
 import { DELETE_OP_TYPES, DomainError, describeDeleted, idSchema } from '@onward/domain';
 import { z } from 'zod';
-import { deletedDocs, dropBeforeChunks, loadBefore, trashSummary } from '../db/op-before.js';
+import { deletedDocs, dropBeforeChunks, loadBefore } from '../db/op-before.js';
 import { runCommand } from '../db/run-command.js';
 import { parseInputWith } from '../http/parse.js';
 
@@ -30,14 +30,8 @@ export default async function trashRoutes(app) {
       .sort({ at: -1 })
       .limit(500)
       .toArray();
-    // Smazání z doby před TS13 popis nemají, ten se spočítá z před-obrazu (vždy v operaci, ne
-    // v `opChunks`). Tyhle operace vyprší do 30 dní po nasazení, potom jde větev odstranit.
-    const legacy = found.filter((op) => !op.trash).map((op) => op._id);
-    const legacyOps = legacy.length
-      ? await ops.find({ ownerId, _id: { $in: legacy } }, { projection: { before: 1 } }).toArray()
-      : [];
-    const legacyTrash = new Map(legacyOps.map((op) => [op._id, trashSummary(op.before)]));
-    const items = found.map((op) => ({ op, ...(op.trash ?? legacyTrash.get(op._id)) }));
+    // Smazání z doby před TS13 popis doplnila migrace `ts13-trash-summary` (TS19).
+    const items = found.map((op) => ({ op, ...op.trash }));
 
     // Kde položka ležela: názvy projektů a oddílů, které ještě existují.
     const projectIds = [...new Set(items.map((i) => i.projectId).filter(Boolean))];

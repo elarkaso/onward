@@ -4,15 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeSwitcher } from './ThemeSwitcher.jsx';
 import { THEMES, THEME_STORAGE_KEY, resolveTheme, useThemeStore, useThemeSync } from './theme.js';
 
-/** Řízený `prefers-color-scheme`: test může „přepnout systém“ za běhu. */
+/**
+ * Řízený `prefers-color-scheme`: test může „přepnout systém“ za běhu.
+ * @param {boolean} dark
+ */
 function mockSystem(dark) {
+  /** @type {Set<() => void>} */
   const listeners = new Set();
   const media = {
     matches: dark,
-    addEventListener: (_type, fn) => listeners.add(fn),
-    removeEventListener: (_type, fn) => listeners.delete(fn),
+    addEventListener: (/** @type {string} */ _type, /** @type {() => void} */ fn) =>
+      listeners.add(fn),
+    removeEventListener: (/** @type {string} */ _type, /** @type {() => void} */ fn) =>
+      listeners.delete(fn),
   };
-  vi.spyOn(window, 'matchMedia').mockImplementation(() => media);
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    () => /** @type {MediaQueryList} */ (/** @type {unknown} */ (media)),
+  );
   return {
     set(next) {
       media.matches = next;
@@ -36,12 +44,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('resolveTheme', () => {
-  it.each([
-    ['system', false, THEMES.light],
-    ['system', true, THEMES.dark],
-    ['light', true, THEMES.light],
-    ['dark', false, THEMES.dark],
-  ])('%s with system dark=%s → %s', (preference, dark, expected) => {
+  it.each(
+    /** @type {[import('./theme.js').ThemePreference, boolean, string][]} */ ([
+      ['system', false, THEMES.light],
+      ['system', true, THEMES.dark],
+      ['light', true, THEMES.light],
+      ['dark', false, THEMES.dark],
+    ]),
+  )('%s with system dark=%s → %s', (preference, dark, expected) => {
     expect(resolveTheme(preference, dark)).toBe(expected);
   });
 });

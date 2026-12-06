@@ -62,7 +62,9 @@ export function AccountPage() {
 function ChangePassword() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState(
+    /** @type {{ currentPassword?: string | null, newPassword?: string | null, form?: string }} */ ({}),
+  );
   const [pending, setPending] = useState(false);
 
   async function submit(event) {

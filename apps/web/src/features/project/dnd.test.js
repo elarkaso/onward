@@ -17,10 +17,15 @@ const task = (id, rank, parentId = null) => ({
 });
 
 // A › B, C
-const state = createState({
-  sections: [{ _id: 's', projectId: 'p', name: 'Úkoly', rank: 'a0' }],
-  tasks: [task('A', 'a0'), task('B', 'a0', 'A'), task('C', 'a1')],
-});
+// Zkrácené fixtury (bez časových značek): přetypování přes `unknown`.
+const state = createState(
+  /** @type {Parameters<typeof createState>[0]} */ (
+    /** @type {unknown} */ ({
+      sections: [{ _id: 's', projectId: 'p', name: 'Úkoly', rank: 'a0' }],
+      tasks: [task('A', 'a0'), task('B', 'a0', 'A'), task('C', 'a1')],
+    })
+  ),
+);
 const rowsBySection = new Map([
   ['s', sectionRows(state, 's', { expanded: new Set(['A']), lingering: new Set() })],
 ]);

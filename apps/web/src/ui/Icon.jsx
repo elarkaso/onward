@@ -118,7 +118,10 @@ export function IconSprite() {
   );
 }
 
-/** Dekorativní ikona. Význam vždy nese text vedle ní nebo `aria-label` tlačítka. */
+/**
+ * Dekorativní ikona. Význam vždy nese text vedle ní nebo `aria-label` tlačítka.
+ * @param {{ name: string, size?: 'lg' | 'xs', className?: string } & Omit<React.SVGProps<SVGSVGElement>, 'name' | 'className'>} props
+ */
 export function Icon({ name, size, className, ...rest }) {
   return (
     <svg

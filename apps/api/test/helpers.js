@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { hash } from '@node-rs/argon2';
 import { afterAll, beforeAll, inject } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { runMigrations } from '../src/db/migrations.js';
 import { connectMongo, ensureIndexes } from '../src/db/mongo.js';
 
 export const uuid = () => randomUUID();
@@ -25,7 +26,10 @@ export function useApp(config = {}, { logger = false } = {}) {
 
   beforeAll(async () => {
     const dbName = `onward_test_${randomBytes(4).toString('hex')}`;
+    ctx.dbName = dbName;
     ctx.mongo = await connectMongo(testDbUrl(dbName));
+    // Stejně jako server.js: migrace, potom indexy (TS19).
+    await runMigrations(ctx.mongo.db);
     await ensureIndexes(ctx.mongo.db);
     ctx.app = await buildApp({
       mongo: ctx.mongo,

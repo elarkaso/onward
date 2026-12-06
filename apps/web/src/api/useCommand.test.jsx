@@ -86,6 +86,7 @@ describe('useCommand', () => {
 
   it('applies the command to the cache BEFORE the server answers, then merges the server result', async () => {
     let answer;
+    /** @type {import('vitest').Mock<typeof fetch>} */
     const fetchMock = vi.fn(() => new Promise((resolve) => (answer = resolve)));
     vi.stubGlobal('fetch', fetchMock);
     const { run, task } = setup();

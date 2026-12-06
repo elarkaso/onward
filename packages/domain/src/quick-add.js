@@ -13,6 +13,7 @@ import { addDays } from './dates.js';
 
 /** @typedef {'none' | 'low' | 'medium' | 'high'} QuickPriority */
 
+/** @type {Record<string, QuickPriority>} */
 const PRIORITY_BY_BANGS = { '!': 'low', '!!': 'medium', '!!!': 'high' };
 
 /** Slovo bez diakritiky a malými písmeny („Úterý“ → „utery“). */
@@ -199,6 +200,7 @@ function matchDue(words, end, today) {
  *   `tokens` jsou rozpoznané části v pořadí, v jakém stály v textu
  */
 export function parseQuickAdd(text, today) {
+  /** @type {ReturnType<typeof parseQuickAdd>} */
   const raw = { title: text, due: null, priority: 'none', tokens: [] };
   const trimmed = text.trim();
   const words = [...trimmed.matchAll(/\S+/g)].map((m) => ({
@@ -210,6 +212,7 @@ export function parseQuickAdd(text, today) {
 
   let end = words.length;
   let due = null;
+  /** @type {QuickPriority} */
   let priority = 'none';
   const tokens = [];
   const cut = (kind, start) => {

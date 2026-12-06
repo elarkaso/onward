@@ -9,10 +9,16 @@ import { resolveLocale, useLocaleStore } from './i18n/index.js';
  * se obě kopie neliší, a to nad stejným zápisem do localStorage, jaký dělá aplikace.
  */
 
+/** @param {{ systemDark: boolean, languages: string[] }} options */
 function runBoot({ systemDark, languages }) {
-  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-    matches: systemDark && query === '(prefers-color-scheme: dark)',
-  }));
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      /** @type {MediaQueryList} */ (
+        /** @type {unknown} */ ({
+          matches: systemDark && query === '(prefers-color-scheme: dark)',
+        })
+      ),
+  );
   vi.spyOn(Navigator.prototype, 'languages', 'get').mockReturnValue(languages);
   const root = document.documentElement;
   root.dataset.theme = 'before';
@@ -27,16 +33,18 @@ afterEach(() => {
 });
 
 describe('public/boot.js (TS1)', () => {
-  const themeCases = ['system', 'light', 'dark'].flatMap((pref) =>
-    [true, false].map((systemDark) => [pref, systemDark]),
+  const themeCases = /** @type {const} */ (['system', 'light', 'dark']).flatMap((pref) =>
+    [true, false].map((systemDark) => /** @type {const} */ ([pref, systemDark])),
   );
   it.each(themeCases)('theme %s, system dark %s = resolveTheme()', (pref, systemDark) => {
     useThemeStore.getState().setPreference(pref);
     expect(runBoot({ systemDark, languages: [] }).theme).toBe(resolveTheme(pref, systemDark));
   });
 
-  const localeCases = ['system', 'cs', 'en'].flatMap((pref) =>
-    [['cs-CZ', 'en'], ['en-US'], ['de-DE', 'CS'], []].map((languages) => [pref, languages]),
+  const localeCases = /** @type {const} */ (['system', 'cs', 'en']).flatMap((pref) =>
+    /** @type {string[][]} */ ([['cs-CZ', 'en'], ['en-US'], ['de-DE', 'CS'], []]).map(
+      (languages) => /** @type {const} */ ([pref, languages]),
+    ),
   );
   it.each(localeCases)('language %s, browser %j = resolveLocale()', (pref, languages) => {
     useLocaleStore.getState().setPreference(pref);

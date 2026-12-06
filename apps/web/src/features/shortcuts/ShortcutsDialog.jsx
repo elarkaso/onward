@@ -13,6 +13,7 @@ import styles from './ShortcutsDialog.module.css';
 /** Klávesa s názvem v katalogu (ostatní se zobrazí tak, jak jsou). */
 const SPACE = { t: 'shortcuts.key.space' };
 
+/** @type {[keys: Array<string | { t: string }>, label: string][]} */
 export const SHORTCUT_ROWS = [
   [['N'], 'shortcuts.row.newTask'],
   [['P'], 'shortcuts.row.newProject'],

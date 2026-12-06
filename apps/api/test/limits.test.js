@@ -34,7 +34,7 @@ describe('klíč klienta (TS6)', () => {
 
 describe('počítadlo pokusů (TS6)', () => {
   it('plná paměť vytlačí nejdřív prošlá okna, potom klíč s nejméně pokusy', () => {
-    const limiter = attemptLimiter({ max: 3, windowMs: 1000, maxKeys: 3 });
+    const limiter = attemptLimiter({ name: 'test', max: 3, windowMs: 1000, maxKeys: 3 });
     limiter.hit('target', 0);
     limiter.hit('target', 0);
     limiter.hit('target', 0);

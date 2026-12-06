@@ -38,7 +38,7 @@ export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
 
       // TS13: velký před-obraz je rozdělený v `opChunks`.
       for (const { c, _id, doc } of await loadBefore(db, latest, session)) {
-        const collection = db.collection(c);
+        const collection = db.collection(/** @type {string} */ (c));
         if (doc === null) {
           const removed = await collection.findOneAndDelete(
             { _id, ownerId },

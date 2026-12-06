@@ -6,3 +6,5 @@ secrets/
 /backup/
 test-results/
 playwright-report/
+test-results-smoke/
+playwright-report-smoke/

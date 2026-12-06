@@ -1,0 +1,70 @@
+// TS17: typy pro kontrolu JSDoc v API: dekorace Fastify (app.js, plugins/auth.js) a dokumenty
+// MongoDB.
+import type { Collection, CollectionOptions, Db, MongoClient } from 'mongodb';
+import type { DEFAULT_QUOTAS } from './db/usage.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    mongo: { client: MongoClient; db: Db };
+    quotas: typeof DEFAULT_QUOTAS;
+    requireUser: (request: FastifyRequest) => Promise<void>;
+    userLimit: (options: {
+      name: string;
+      max: number;
+      windowMs: number;
+    }) => (request: FastifyRequest) => Promise<void>;
+  }
+  interface FastifyRequest {
+    /** Přihlášený uživatel (nastaví `requireUser`). */
+    userId?: string;
+    /** Id přihlášení v kolekci `sessions` (TS7). */
+    sessionId?: string;
+  }
+}
+
+/** `users` */
+interface UserDoc {
+  _id: string;
+  email: string;
+  passwordHash: string;
+  opSeq: number;
+  /** N11, přechod na TS7: verze přihlášení starších cookie */
+  sessionVersion?: number;
+  /** TS6: využití účtu */
+  usage?: Record<string, number>;
+  createdAt: Date;
+}
+
+/** `sessions` (TS7) */
+interface SessionDoc {
+  _id: string;
+  userId: string;
+  browser?: string | null;
+  os?: string | null;
+  createdAt: Date;
+  lastSeenAt: Date;
+  expiresAt: Date;
+}
+
+/** `migrations` (TS19) */
+interface MigrationDoc {
+  _id: string;
+  appliedAt: Date;
+  durationMs?: number;
+  description?: string;
+}
+
+/** Ostatní kolekce: `_id` je vždy string (UUID od klienta, `<opId>:<n>`), ne ObjectId. */
+interface StoredDoc {
+  _id: string;
+  [field: string]: unknown;
+}
+
+declare module 'mongodb' {
+  interface Db {
+    collection(name: 'users', options?: CollectionOptions): Collection<UserDoc>;
+    collection(name: 'sessions', options?: CollectionOptions): Collection<SessionDoc>;
+    collection(name: 'migrations', options?: CollectionOptions): Collection<MigrationDoc>;
+    collection(name: string, options?: CollectionOptions): Collection<StoredDoc>;
+  }
+}

@@ -20,7 +20,10 @@ const json = (status, body) =>
     headers: { 'content-type': 'application/json' },
   });
 
-/** Odpovědi API podle cesty; `register` = odpověď na POST /api/auth/register. */
+/**
+ * Odpovědi API podle cesty; `register` = odpověď na POST /api/auth/register.
+ * @param {{ registration?: string, register?: Response }} [options]
+ */
 function mockApi({ registration = 'open', register } = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     if (url === '/api/auth/me') return json(401, { code: 'UNAUTHORIZED' });
@@ -101,7 +104,7 @@ describe('Registrace (N11)', () => {
     await userEvent.type(screen.getByLabelText('Heslo'), 'dlouhe-heslo{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Účet s tímto e-mailem už existuje');
     const [, init] = fetchSpy.mock.calls.find(([url]) => url === '/api/auth/register');
-    expect(JSON.parse(init.body)).toEqual({
+    expect(JSON.parse(String(init.body))).toEqual({
       email: 'ja@onward.cz',
       password: 'dlouhe-heslo',
       code: 'rodina',
