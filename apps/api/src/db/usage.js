@@ -2,14 +2,16 @@ import { COLLECTIONS, DomainError } from '@onward/domain';
 
 /**
  * TS6: kvóty na objem dat jednoho účtu. Jeden uživatel tak nezaplní databázi a
- * nezpomalí ostatním API (každý příkaz načítá celý projekt, TS14). Hodnoty jde změnit
- * proměnnými `QUOTA_*` (config.js).
+ * nezpomalí ostatním API. Hodnoty jde změnit proměnnými `QUOTA_*` (config.js).
  */
 export const DEFAULT_QUOTAS = {
   projects: 1_000,
   sections: 10_000,
   tasks: 50_000,
-  /** Úkolů v jednom projektu (příkaz načítá celý projekt). Import dovolí 5 000 na soubor. */
+  /**
+   * Úkolů v jednom projektu (smazání, export a obrazovka projektu pracují s celým projektem).
+   * Import dovolí 5 000 na soubor.
+   */
   tasksPerProject: 5_000,
   /** Součet poznámek všech úkolů v bajtech UTF-8. */
   noteBytes: 50 * 1024 * 1024,
@@ -48,28 +50,22 @@ export function* changedDocs(state, changes) {
 
 /**
  * Kvóta úkolů v projektu: jen projekty, do kterých příkaz úkoly přidává (nový úkol,
- * přesun z jiného projektu, obnovení, import). Stav obsahuje všechny úkoly dotčených
- * projektů (`loadProjectState`), u importu jsou projekty nové.
+ * přesun z jiného projektu, obnovení, import). Volá se po zápisu ve stejné transakci, takže
+ * počet z databáze změnu obsahuje (TS14: stav příkazu nemá všechny úkoly projektu). Počítá
+ * se nejvýš do kvóty + 1.
  */
-export function assertProjectTaskQuota(state, changes, quotas) {
-  const upserts = changes.tasks?.upsert ?? [];
+export async function assertProjectTaskQuota(db, ownerId, state, changes, session, quotas) {
   const receiving = new Set(
-    upserts
+    (changes.tasks?.upsert ?? [])
       .filter((task) => state.tasks.get(task._id)?.projectId !== task.projectId)
       .map((task) => task.projectId),
   );
-  if (receiving.size === 0) return;
-  const projectOf = new Map([...state.tasks].map(([id, task]) => [id, task.projectId]));
-  for (const id of changes.tasks.remove) projectOf.delete(id);
-  for (const task of upserts) projectOf.set(task._id, task.projectId);
-  const counts = new Map();
-  for (const projectId of projectOf.values()) {
-    if (receiving.has(projectId)) counts.set(projectId, (counts.get(projectId) ?? 0) + 1);
-  }
-  for (const [projectId, count] of counts) {
-    if (count > quotas.tasksPerProject) {
-      throw quotaError('tasksPerProject', quotas.tasksPerProject, projectId);
-    }
+  const limit = quotas.tasksPerProject;
+  for (const projectId of receiving) {
+    const count = await db
+      .collection('tasks')
+      .countDocuments({ ownerId, projectId }, { session, limit: limit + 1 });
+    if (count > limit) throw quotaError('tasksPerProject', limit, projectId);
   }
 }
 

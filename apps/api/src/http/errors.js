@@ -1,4 +1,5 @@
 import { DomainError, HTTP_STATUS } from '@onward/domain';
+import { audit } from './audit.js';
 
 const TITLES = {
   400: 'Bad Request',
@@ -26,8 +27,10 @@ export function registerErrorHandling(app) {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {
       const status = HTTP_STATUS[error.code] ?? 400;
-      // TS6: limit pokusů říká, za kolik sekund se okno uvolní.
+      // TS6: limit pokusů říká, za kolik sekund se okno uvolní. TS12: do logu jen první
+      // odmítnutí v okně, záplava požadavků log nezahltí.
       if (error.retryAfter) reply.header('retry-after', String(error.retryAfter));
+      if (error.firstOverLimit) audit(request, 'rate_limited', { limit: error.limit });
       return sendProblem(reply, status, error.code, error.issues ? { issues: error.issues } : {});
     }
     // Duplicitní klíč: klientem zvolené id už existuje u jiného dokumentu.

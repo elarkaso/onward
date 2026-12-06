@@ -1,4 +1,5 @@
 import { DomainError } from '@onward/domain';
+import { audit } from './audit.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -20,11 +21,16 @@ export async function rejectCrossSite(request) {
   const site = request.headers['sec-fetch-site'];
   if (site !== undefined) {
     if (site === 'same-origin' || site === 'none') return;
-    throw new DomainError('CROSS_SITE', `Sec-Fetch-Site: ${site}`);
+    reject(request, { site });
   }
   const origin = request.headers.origin;
   if (origin === undefined) return;
-  if (URL.parse(origin)?.host !== request.host) {
-    throw new DomainError('CROSS_SITE', `Origin: ${origin}`);
-  }
+  if (URL.parse(origin)?.host !== request.host) reject(request, { origin });
+}
+
+/** TS12: odmítnutý požadavek z cizí stránky jde do logu (hodnota hlavičky zkrácená). */
+function reject(request, header) {
+  const [[name, value]] = Object.entries(header);
+  audit(request, 'security.cross_site', { [name]: String(value).slice(0, 200) });
+  throw new DomainError('CROSS_SITE', `${name}: ${value}`);
 }

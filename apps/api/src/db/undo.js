@@ -1,5 +1,6 @@
 import { DomainError } from '@onward/domain';
 import { fromDb } from './mapping.js';
+import { loadBefore } from './op-before.js';
 import { TX_OPTIONS, bumpRevisions } from './run-command.js';
 import { applyUsage, usageDelta } from './usage.js';
 
@@ -35,7 +36,8 @@ export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
       const usage = [];
       const projection = { note: 1 };
 
-      for (const { c, _id, doc } of latest.before) {
+      // TS13: velký před-obraz je rozdělený v `opChunks`.
+      for (const { c, _id, doc } of await loadBefore(db, latest, session)) {
         const collection = db.collection(c);
         if (doc === null) {
           const removed = await collection.findOneAndDelete(

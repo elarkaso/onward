@@ -46,8 +46,8 @@ export default async function projectRoutes(app) {
 
   app.post('/api/projects', guarded, commandHandler(app, 'project.create', scope.allProjects));
   // Jedna cesta, dva příkazy: `{view}` je předvolba rozvržení (N14), `{name}` přejmenování.
-  const rename = commandHandler(app, 'project.rename', scope.projectOnly);
-  const setView = commandHandler(app, 'project.view', scope.projectOnly);
+  const rename = commandHandler(app, 'project.rename', scope.project('id'));
+  const setView = commandHandler(app, 'project.view', scope.project('id'));
   app.patch('/api/projects/:id', guarded, (request, reply) =>
     request.body && 'view' in request.body ? setView(request, reply) : rename(request, reply),
   );
@@ -65,12 +65,12 @@ export default async function projectRoutes(app) {
   app.post(
     '/api/projects/:id/archive',
     guarded,
-    commandHandler(app, 'project.archive', scope.projectOnly),
+    commandHandler(app, 'project.archive', scope.project('id')),
   );
   app.post(
     '/api/projects/:id/restore',
     guarded,
-    commandHandler(app, 'project.restore', scope.projectOnly),
+    commandHandler(app, 'project.restore', scope.project('id')),
   );
   app.delete(
     '/api/projects/:id',

@@ -10,9 +10,12 @@ import { DomainError } from '@onward/domain';
  * (každý má jeden pokus), tak vytlačuje hlavně vlastní klíče a počítadlo blízko limitu
  * nesmaže; na to by potřeboval víc pokusů, než kolik by smazáním získal.
  *
- * @param {{ max: number, windowMs: number, maxKeys?: number }} options
+ * TS12: chyba nese název limitu (`limit`) a příznak `firstOverLimit` u prvního odmítnutí v okně.
+ * Do logu tak jde jedna událost na klíč a okno, ne každý odmítnutý požadavek záplavy.
+ *
+ * @param {{ name: string, max: number, windowMs: number, maxKeys?: number }} options
  */
-export function attemptLimiter({ max, windowMs, maxKeys = 10_000 }) {
+export function attemptLimiter({ name, max, windowMs, maxKeys = 10_000 }) {
   /**
    * Pořadí v Map = pořadí začátku okna (obnovené okno se vkládá znovu na konec).
    * @type {Map<string, { count: number, resetAt: number }>}
@@ -53,7 +56,11 @@ export function attemptLimiter({ max, windowMs, maxKeys = 10_000 }) {
       entry.count += 1;
       if (entry.count > max) {
         const error = new DomainError('RATE_LIMITED', `too many attempts from ${key}`);
-        throw Object.assign(error, { retryAfter: Math.ceil((entry.resetAt - now) / 1000) });
+        throw Object.assign(error, {
+          retryAfter: Math.ceil((entry.resetAt - now) / 1000),
+          limit: name,
+          firstOverLimit: entry.count === max + 1,
+        });
       }
     },
     /** Počet sledovaných klíčů (testy). */

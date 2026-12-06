@@ -38,7 +38,7 @@ export default async function viewRoutes(app) {
     '/api/search',
     {
       // Hledání bez indexu prochází úkoly uživatele; hledá se při psaní, proto štědrý limit.
-      preHandler: [app.requireUser, app.userLimit({ max: 120, windowMs: 60_000 })],
+      preHandler: [app.requireUser, app.userLimit({ name: 'search', max: 120, windowMs: 60_000 })],
     },
     async (request) => {
       const { q } = parseInputWith(

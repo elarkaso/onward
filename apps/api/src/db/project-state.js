@@ -1,40 +1,151 @@
-import { createState } from '@onward/domain';
+import { SIBLING_FIELDS, createState } from '@onward/domain';
 import { fromDb } from './mapping.js';
 
 /**
- * Co se má načíst pro příkaz.
- * @typedef {{ projectIds?: string[], allProjects?: boolean, content?: boolean }} Scope
- * - `projectIds`: projekty včetně oddílů a úkolů (pokud `content !== false`)
+ * Které projekty příkaz potřebuje (`resolveScope` v routes/command-route.js).
+ * @typedef {{ projectIds?: string[], allProjects?: boolean }} Scope
+ * - `projectIds`: dotčené projekty; jejich oddíly a úkoly se načtou podle `Reads`
  * - `allProjects`: všechny projekty vlastníka bez obsahu (pořadí v navigaci)
  */
 
+/** Celý obsah projektů (export CSV; `project.delete` má stejný popis v `commandReads`). */
+const EVERYTHING = { sections: true, tasks: 'all' };
+
+const SIBLING_PROJECTION = Object.fromEntries(SIBLING_FIELDS.map((field) => [field, 1]));
+
 /**
- * Načte stav projektů vlastníka. Každý dotaz filtruje `ownerId` (I8), takže
- * cizí data se do stavu nikdy nedostanou a příkaz skončí NOT_FOUND.
+ * Načte projekty vlastníka celé, se všemi oddíly a úkoly.
  * @param {import('mongodb').Db} db
  * @param {string} ownerId
  * @param {Scope} scope
  * @param {import('mongodb').ClientSession} [session]
  */
 export async function loadProjectState(db, ownerId, scope, session) {
-  const ids = scope.projectIds ?? [];
-  const projectFilter = scope.allProjects ? { ownerId } : { ownerId, _id: { $in: ids } };
-  const loadContent = ids.length > 0 && scope.content !== false;
-  const byProject = { ownerId, projectId: { $in: ids } };
+  return (await loadCommandState(db, ownerId, scope, EVERYTHING, session)).state;
+}
 
+/**
+ * TS14: stav pro příkaz, jen v rozsahu, který příkaz čte (`commandReads` v doméně). Úprava
+ * úkolu tak nenačítá tisíce úkolů projektu, jen ten úkol, jeho podstrom, předky a sourozence.
+ *
+ * Každý dotaz filtruje `ownerId` (I8) a dotčené projekty, takže stav je vždy podmnožinou
+ * stavu celých projektů a cizí data se do něj nedostanou (příkaz skončí NOT_FOUND).
+ *
+ * Podstrom a předci leží v oddílu svého úkolu (I2, I3). Jejich id se spočítají z kostry
+ * oddílu (`_id` a `parentId` všech úkolů oddílu, jeden indexovaný dotaz) a potom se načtou
+ * celé dokumenty. Sourozenci (`groups`) se načtou jen s poli pro pořadí; jejich id jsou
+ * v `partial` a příkaz je nesmí změnit (`assertLoadedFully` v run-command.js).
+ *
+ * @param {import('mongodb').Db} db
+ * @param {string} ownerId
+ * @param {Scope} scope
+ * @param {import('@onward/domain').Reads} reads
+ * @param {import('mongodb').ClientSession} [session]
+ * @returns {Promise<{ state: import('@onward/domain').ProjectState, partial: Set<string> }>}
+ */
+export async function loadCommandState(db, ownerId, scope, reads, session) {
+  const ids = scope.projectIds ?? [];
   // Dotazy jdou po sobě: v jedné transakci (session) MongoDB nepovoluje souběžné operace.
-  const projects = await db.collection('projects').find(projectFilter, { session }).toArray();
-  const sections = loadContent
-    ? await db.collection('sections').find(byProject, { session }).toArray()
-    : [];
-  const tasks = loadContent
-    ? await db.collection('tasks').find(byProject, { session }).toArray()
-    : [];
-  return createState({
-    projects: projects.map(fromDb),
-    sections: sections.map(fromDb),
-    tasks: tasks.map(fromDb),
-  });
+  const find = (name, filter, projection) =>
+    db.collection(name).find(filter, { session, projection }).toArray();
+
+  const projectFilter = scope.allProjects ? { ownerId } : { ownerId, _id: { $in: ids } };
+  const projects = (await find('projects', projectFilter)).map(fromDb);
+  const inProjects = { ownerId, projectId: { $in: ids } };
+  const hasContent = ids.length > 0;
+  const sections =
+    hasContent && reads.sections ? (await find('sections', inProjects)).map(fromDb) : [];
+
+  /** @type {Map<string, any>} */
+  const tasks = new Map();
+  const partial = new Set();
+  const spec = hasContent ? reads.tasks : undefined;
+  const state = () => createState({ projects, sections, tasks: [...tasks.values()] });
+  const add = (docs) => {
+    for (const doc of docs) {
+      tasks.set(doc._id, fromDb(doc));
+      partial.delete(doc._id);
+    }
+  };
+  const loadFull = async (taskIds) => {
+    const missing = taskIds.filter((taskId) => !tasks.has(taskId) || partial.has(taskId));
+    if (missing.length) add(await find('tasks', { ...inProjects, _id: { $in: missing } }));
+  };
+
+  if (spec === 'all') {
+    add(await find('tasks', inProjects));
+  } else if (spec) {
+    const known = (list = []) => list.filter(Boolean);
+    const subtrees = known(spec.subtrees);
+    const paths = known(spec.paths);
+    await loadFull([...new Set([...known(spec.ids), ...subtrees, ...paths])]);
+    const named = state();
+    if (spec.sections?.length) {
+      add(await find('tasks', { ...inProjects, sectionId: { $in: spec.sections } }));
+    }
+
+    const roots = (list) => list.filter((taskId) => tasks.has(taskId));
+    const treeRoots = [...roots(subtrees), ...roots(paths)];
+    if (treeRoots.length) {
+      const sectionIds = [...new Set(treeRoots.map((taskId) => tasks.get(taskId).sectionId))];
+      const skeleton = await find(
+        'tasks',
+        { ...inProjects, sectionId: { $in: sectionIds } },
+        { parentId: 1 },
+      );
+      await loadFull(treeIds(skeleton, roots(subtrees), roots(paths)));
+    }
+
+    const groups = spec.groups?.(named) ?? [];
+    if (groups.length) {
+      const siblings = await find(
+        'tasks',
+        { ...inProjects, $or: groups.map(({ sectionId, parentId }) => ({ sectionId, parentId })) },
+        SIBLING_PROJECTION,
+      );
+      for (const doc of siblings) {
+        if (tasks.has(doc._id)) continue;
+        tasks.set(doc._id, doc);
+        partial.add(doc._id);
+      }
+    }
+  }
+  return { state: state(), partial };
+}
+
+/**
+ * Id potomků (`down`) a předků (`up`) z kostry oddílu `{ _id, parentId }`.
+ * Cyklus v datech (porušení I3) nezacyklí výpočet.
+ */
+function treeIds(skeleton, down, up) {
+  const children = new Map();
+  const parentOf = new Map();
+  for (const { _id, parentId } of skeleton) {
+    parentOf.set(_id, parentId);
+    if (parentId === null) continue;
+    const list = children.get(parentId);
+    if (list) list.push(_id);
+    else children.set(parentId, [_id]);
+  }
+  const out = new Set();
+  const seenBelow = new Set(down);
+  const stack = [...down];
+  while (stack.length) {
+    for (const child of children.get(stack.pop()) ?? []) {
+      if (seenBelow.has(child)) continue;
+      seenBelow.add(child);
+      out.add(child);
+      stack.push(child);
+    }
+  }
+  for (const root of up) {
+    const seen = new Set([root]);
+    for (let id = parentOf.get(root); id && !seen.has(id); id = parentOf.get(id)) {
+      seen.add(id);
+      out.add(id);
+    }
+  }
+  return [...out];
 }
 
 /**

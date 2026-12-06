@@ -5,11 +5,13 @@ import {
   DELETE_OP_TYPES,
   DomainError,
   TRASH_RETENTION_DAYS,
+  commandReads,
   executeCommand,
   parseInput,
 } from '@onward/domain';
 import { fromDb, toDb } from './mapping.js';
-import { loadProjectState } from './project-state.js';
+import { storeBefore, trashSummary } from './op-before.js';
+import { loadCommandState } from './project-state.js';
 import { applyUsage, assertProjectTaskQuota, changedDocs, usageDelta } from './usage.js';
 
 /** Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu. */
@@ -29,7 +31,7 @@ const CREATED_IN = {
  * Obecný běh příkazu (architektura 4.2). Vše proběhne v jedné transakci:
  *
  * 1. zjistí, které projekty příkaz potřebuje (`resolveScope`),
- * 2. načte jejich stav (filtr `ownerId`, I8),
+ * 2. načte z nich jen to, co příkaz čte (`commandReads`, TS14; filtr `ownerId`, I8),
  * 3. spustí čistou doménovou funkci → změny,
  * 4. uloží před-obraz dotčených dokumentů (pro „Zpět“),
  * 5. zapíše změny (`bulkWrite`), zvýší `rev` dotčených projektů,
@@ -60,7 +62,13 @@ export async function runCommand(
   return client.withSession((session) =>
     session.withTransaction(async () => {
       const scope = await resolveScope(parsed, session);
-      const state = await loadProjectState(db, ownerId, scope, session);
+      const { state, partial } = await loadCommandState(
+        db,
+        ownerId,
+        scope,
+        commandReads(type, parsed),
+        session,
+      );
 
       // Idempotence: opakovaný požadavek „vytvoř“ se stejným id vrátí existující dokument.
       const createdIn = CREATED_IN[type];
@@ -74,6 +82,7 @@ export async function runCommand(
 
       const now = new Date();
       const { changes } = executeCommand(type, state, parsed, now);
+      assertLoadedFully(partial, changes);
       const affected = affectedProjects(state, changes);
       const before = beforeImage(state, changes, ownerId);
 
@@ -99,6 +108,20 @@ export async function runCommand(
       return { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes };
     }, TX_OPTIONS),
   );
+}
+
+/**
+ * TS14: sourozenci načtení jen kvůli pořadí (`groups` v `commandReads`) nemají všechna pole.
+ * Kdyby je příkaz změnil nebo smazal, zapsal by neúplný dokument (nebo neúplný před-obraz),
+ * proto taková chyba v popisu čtení skončí 500 dřív, než se cokoli zapíše.
+ */
+export function assertLoadedFully(partial, changes) {
+  const touched = [
+    ...(changes.tasks?.upsert ?? []).map((t) => t._id),
+    ...(changes.tasks?.remove ?? []),
+  ];
+  const incomplete = touched.find((taskId) => partial.has(taskId));
+  if (incomplete) throw new Error(`task ${incomplete} was loaded only for ordering (TS14)`);
 }
 
 /**
@@ -146,11 +169,11 @@ export function beforeImage(state, changes, ownerId) {
  * (`insertOne`), takže id, které už existuje jinde, skončí chybou duplicitního
  * klíče a nikdy nepřepíše cizí dokument.
  *
- * TS6: před zápisem kvóta úkolů v projektu, po zápisu využití účtu (`users.usage`)
- * a jeho kvóty; překročení vyhodí QUOTA_EXCEEDED a zruší celou transakci.
+ * TS6: po zápisu kvóta úkolů v projektu a využití účtu (`users.usage`) s jeho kvótami;
+ * překročení vyhodí QUOTA_EXCEEDED a zruší celou transakci. TS14: úkoly v projektu počítá
+ * databáze (stav příkazu celý projekt neobsahuje).
  */
 export async function writeChanges(db, ownerId, changes, session, state, quotas) {
-  assertProjectTaskQuota(state, changes, quotas);
   for (const name of COLLECTIONS) {
     const change = changes[name];
     if (!change) continue;
@@ -164,6 +187,7 @@ export async function writeChanges(db, ownerId, changes, session, state, quotas)
     ];
     await db.collection(name).bulkWrite(ops, { session, ordered: true });
   }
+  await assertProjectTaskQuota(db, ownerId, state, changes, session, quotas);
   await applyUsage(db, ownerId, usageDelta(changedDocs(state, changes)), session, quotas);
 }
 
@@ -191,6 +215,9 @@ export async function bumpRevisions(db, ownerId, projectIds, session) {
  * Uloží operaci pro „Zpět“. Pořadové číslo `seq` z čítače uživatele určuje,
  * která operace je poslední (I9). Inkrement čítače zároveň serializuje
  * zápisy jednoho vlastníka.
+ *
+ * TS13: smazání nese popis položky koše (`trash`) a velký před-obraz jde do `opChunks`
+ * (op-before.js), takže smazání velkého projektu nenarazí na limit dokumentu 16 MiB.
  */
 export async function recordOperation(
   db,
@@ -206,6 +233,10 @@ export async function recordOperation(
     );
   if (!user) throw new DomainError('UNAUTHORIZED', 'user vanished');
   const opId = randomUUID();
+  // TTL: smazané položky drží koš 30 dní, ostatní operace stačí pro „Zpět“ 24 h.
+  const expiresAt = new Date(at.getTime() + opRetentionMs(type));
+  const trash = DELETE_OP_TYPES.includes(type) ? { trash: trashSummary(before) } : {};
+  const stored = await storeBefore(db, session, { opId, ownerId, expiresAt, before });
   await db.collection('ops').insertOne(
     {
       _id: opId,
@@ -213,10 +244,10 @@ export async function recordOperation(
       seq: user.opSeq,
       type,
       at,
-      // TTL: smazané položky drží koš 30 dní, ostatní operace stačí pro „Zpět“ 24 h.
-      expiresAt: new Date(at.getTime() + opRetentionMs(type)),
+      expiresAt,
       projectIds,
-      before,
+      ...stored,
+      ...trash,
       undoneAt: null,
       ...extra,
     },

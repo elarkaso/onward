@@ -104,15 +104,7 @@ export function restoreDeleted(state, { deleted }, now) {
   }
 
   // Úkol s podstromem: najít místo, kam se vrátí.
-  const ids = new Set(deleted.tasks.map((t) => t._id));
-  const root = deleted.tasks.find((t) => !ids.has(t.parentId));
-  let sectionId = root.sectionId;
-  // Oddíl zmizel nebo je archivovaný (N16, jen pro čtení): první aktivní oddíl projektu.
-  if (!state.sections.get(sectionId) || state.sections.get(sectionId).archivedAt) {
-    sectionId = sectionsOf(state, projectId)[0]._id;
-  }
-  const parent = root.parentId ? state.tasks.get(root.parentId) : null;
-  const parentId = parent && parent.sectionId === sectionId ? parent._id : null;
+  const { root, sectionId, parentId } = restorePlace(state, deleted);
   const moved = sectionId !== root.sectionId || parentId !== root.parentId;
 
   for (const doc of deleted.tasks) {
@@ -126,4 +118,23 @@ export function restoreDeleted(state, { deleted }, now) {
   }
   if (!root.done) reopenDoneAncestors(state, parentId, changes, iso);
   return changes.toJSON();
+}
+
+/**
+ * Kam se vrátí smazaný úkol s podstromem. Oddíl, který zmizel nebo je archivovaný (N16, jen pro
+ * čtení), nahradí první aktivní oddíl projektu; rodič zůstane, jen když ještě existuje v cílovém
+ * oddílu. TS14: stejnou funkci používá `commandReads` (které sourozence načíst).
+ * @param {import('../state.js').ProjectState} state
+ * @param {DeletedDocs} deleted
+ */
+export function restorePlace(state, deleted) {
+  const ids = new Set(deleted.tasks.map((t) => t._id));
+  const root = deleted.tasks.find((t) => !ids.has(t.parentId));
+  let sectionId = root.sectionId;
+  if (!state.sections.get(sectionId) || state.sections.get(sectionId).archivedAt) {
+    sectionId = sectionsOf(state, root.projectId)[0]?._id ?? null;
+  }
+  const parent = root.parentId ? state.tasks.get(root.parentId) : null;
+  const parentId = parent && parent.sectionId === sectionId ? parent._id : null;
+  return { root, sectionId, parentId };
 }

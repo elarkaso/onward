@@ -187,6 +187,46 @@ describe('Onward CSV export → import keeps the project', () => {
     expect(copy).toMatchObject({ priority: 'high', due: '2026-12-24', note: 'řádek 1\nřádek 2' });
     expect(sectionsOf(state, projectIds[0])[1].collapsed).toBe(true);
   });
+
+  it('TS11: cells a spreadsheet would run as a formula are exported as text and come back unchanged', () => {
+    const titles = [
+      '=HYPERLINK("https://evil.example","Klikni")',
+      '+420 777 123 456',
+      '-5 °C v noci',
+      '@kolega',
+      "'=už s apostrofem",
+      "''+dva apostrofy",
+      "'jen apostrof",
+      'Obyčejný úkol',
+    ];
+    const w = new World().project('Byt', { sections: ['=SUM(A1:A9)'] });
+    for (const title of titles) w.task(title, 'Byt/Úkoly');
+    w.task('S poznámkou', '=SUM(A1:A9)', null, { note: '- odrážka\n- druhá' });
+
+    const csv = projectToCsv(w.state, id('Byt'));
+    const cells = parseCsv(csv).flatMap((row) => row.slice(1, 3));
+    // Žádná buňka nezačíná znakem vzorce (CR a tabulátor se v textu z buňky zbaví ořezáním).
+    expect(cells.filter((cell) => /^[=+\-@\t\r]/.test(cell))).toEqual([]);
+    expect(cells).toContain('\'=HYPERLINK("https://evil.example","Klikni")');
+    expect(cells).toContain("'- odrážka\n- druhá");
+    expect(cells).toContain("'jen apostrof");
+
+    const { plan, warnings } = planFromCsv(csv, { projectName: 'Byt (kopie)' });
+    const { state, projectIds } = materialize(plan);
+    expect(warnings).toEqual([]);
+    expect(outline(state, projectIds[0])).toEqual(outline(w.state, id('Byt')));
+    const copy = [...state.tasks.values()].find((t) => t.title === 'S poznámkou');
+    expect(copy.note).toBe('- odrážka\n- druhá');
+  });
+
+  it('TS11: a leading apostrophe before a formula character is removed from any imported CSV', () => {
+    const { plan } = planFromCsv("Název;Poznámka\n'=1+1;'@x\n'text;'", { projectName: 'x' });
+    const tasks = plan.projects[0].sections[0].tasks;
+    expect(tasks.map((t) => [t.title, t.note])).toEqual([
+      ['=1+1', '@x'],
+      ["'text", "'"],
+    ]);
+  });
 });
 
 describe('JSON backup', () => {

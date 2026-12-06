@@ -18,8 +18,9 @@ export const testDbUrl = (dbName) =>
  * Připraví aplikaci nad vlastní databází (každý testovací soubor má svou,
  * takže se testy navzájem neovlivní) a vrátí pomocníky.
  * @param {Record<string, unknown>} [config] přepsání konfigurace (např. režim registrace)
+ * @param {{ logger?: any }} [options] `logger` pro Fastify (TS12: testy auditních logů)
  */
-export function useApp(config = {}) {
+export function useApp(config = {}, { logger = false } = {}) {
   const ctx = {};
 
   beforeAll(async () => {
@@ -29,6 +30,7 @@ export function useApp(config = {}) {
     ctx.app = await buildApp({
       mongo: ctx.mongo,
       config: { sessionKey: randomBytes(32), cookieSecure: false, ...config },
+      logger,
     });
   });
 

@@ -2,16 +2,25 @@ import { compareRank } from '@onward/domain';
 import { fromDb } from '../db/mapping.js';
 
 /**
+ * Konec agregace úkolů pro seznamy: místo poznámky (až 20 000 znaků, ~60 kB) jen `hasNote`.
+ * TS14: pohled se 500 úkoly tak nepřenáší z databáze desítky MB poznámek.
+ */
+export const WITHOUT_NOTE = [
+  { $addFields: { hasNote: { $gt: [{ $strLenBytes: { $ifNull: ['$note', ''] } }, 0] } } },
+  { $unset: 'note' },
+];
+
+/**
  * Úkoly z pohledů a vyhledávání se zobrazují mimo svůj projekt, proto potřebují
  * „kontext“: kde leží (projekt › oddíl › rodiče) a ukazatel `n/m` pod-úkolů.
  *
- * Výstup: `{ ...task bez note, hasNote, context: { projectName, projectStatus, sectionName,
+ * Výstup: `{ ...task, hasNote, context: { projectName, projectStatus, sectionName,
  *   sectionArchived, parents },
- * progress }`. Poznámka (až 20 000 znaků) se do seznamů neposílá, stačí vědět, že existuje.
+ * progress }`. Poznámka se do seznamů neposílá, stačí vědět, že existuje.
  *
  * @param {import('mongodb').Db} db
  * @param {string} ownerId
- * @param {any[]} tasks dokumenty z DB
+ * @param {any[]} tasks dokumenty z DB bez poznámky, s `hasNote` (`WITHOUT_NOTE`)
  */
 export async function withContext(db, ownerId, tasks) {
   if (tasks.length === 0) return [];
@@ -68,10 +77,10 @@ export async function withContext(db, ownerId, tasks) {
     }
     const project = projectById.get(task.projectId);
     const section = sectionById.get(task.sectionId);
-    const { note, ...doc } = fromDb(task);
+    const { hasNote, ...doc } = fromDb(task);
     return {
       ...doc,
-      hasNote: Boolean(note),
+      hasNote,
       context: {
         projectName: project?.name ?? '',
         projectStatus: project?.status ?? 'active',

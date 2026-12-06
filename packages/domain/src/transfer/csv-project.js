@@ -1,7 +1,7 @@
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { LIMITS } from '../schemas.js';
 import { childrenOf, sectionsOf, topLevelOf } from '../tree.js';
-import { parseCsv, toCsv } from './csv.js';
+import { escapeFormula, parseCsv, toCsv, unescapeFormula } from './csv.js';
 import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
 
 /**
@@ -34,8 +34,8 @@ export function projectToCsv(state, projectId) {
   const walk = (task, depth) => {
     rows.push([
       'task',
-      task.title,
-      task.note,
+      escapeFormula(task.title),
+      escapeFormula(task.note),
       TO_TODOIST[task.priority],
       depth,
       task.due ?? '',
@@ -45,7 +45,16 @@ export function projectToCsv(state, projectId) {
     for (const child of childrenOf(state, task._id)) walk(child, depth + 1);
   };
   for (const section of sectionsOf(state, projectId)) {
-    rows.push(['section', section.name, '', '', '', '', section.collapsed ? 'TRUE' : 'FALSE', '']);
+    rows.push([
+      'section',
+      escapeFormula(section.name),
+      '',
+      '',
+      '',
+      '',
+      section.collapsed ? 'TRUE' : 'FALSE',
+      '',
+    ]);
     for (const task of topLevelOf(state, section._id)) walk(task, 1);
   }
   return toCsv(rows);
@@ -176,18 +185,20 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
   rows.slice(1).forEach((row, index) => {
     const line = index + 2; // řádek 1 je hlavička
     const cell = (key) => (columns[key] === undefined ? '' : (row[columns[key]] ?? '').trim());
+    // TS11: text, který export chránil před vyhodnocením jako vzorec (`'=…`), se vrátí do původní podoby.
+    const text = (key) => unescapeFormula(cell(key));
     const warn = (code, value) => warnings.push({ code, line, value });
     const type = normalize(cell('type') || 'task');
 
     if (type === 'section' || type === 'oddil') {
-      const name = cleanLine(cell('title'), LIMITS.name, (c) => warn(c));
+      const name = cleanLine(text('title'), LIMITS.name, (c) => warn(c));
       if (name) openSection(name, TRUE_WORDS.includes(normalize(cell('collapsed'))));
       else warn('TITLE_EMPTY_SKIPPED');
       return;
     }
     if (type === 'note' || type === 'comment' || type === 'poznamka') {
       if (!lastTask) return warn('NOTE_WITHOUT_TASK');
-      const addition = cell('title');
+      const addition = text('title');
       lastTask.note = cleanNote(lastTask.note ? `${lastTask.note}\n${addition}` : addition, (c) =>
         warn(c),
       );
@@ -197,10 +208,10 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
       return warn('UNKNOWN_TYPE', cell('type'));
     }
 
-    const title = cleanLine(cell('title'), LIMITS.title, (c) => warn(c));
+    const title = cleanLine(text('title'), LIMITS.title, (c) => warn(c));
     if (!title) return warn('TITLE_EMPTY_SKIPPED');
 
-    const sectionName = cleanLine(cell('section'), LIMITS.name, (c) => warn(c));
+    const sectionName = cleanLine(text('section'), LIMITS.name, (c) => warn(c));
     if (sectionName) openSection(sectionName);
     else if (!current) openSection(names.section);
 
@@ -225,7 +236,7 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
       done: TRUE_WORDS.includes(normalize(cell('done'))),
       priority,
       due,
-      note: cleanNote(cell('note'), (c) => warn(c)),
+      note: cleanNote(text('note'), (c) => warn(c)),
       children: [],
     };
     (depth === 1 ? current.tasks : stack[depth - 2].children).push(task);

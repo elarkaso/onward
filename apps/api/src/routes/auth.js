@@ -8,15 +8,17 @@ import {
 } from '@onward/domain';
 import { z } from 'zod';
 import { attemptLimiter, clientKey } from '../http/attempts.js';
+import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 import { signIn } from '../plugins/auth.js';
+import { describeDevice } from '../security/device.js';
 import { isWeakPassword } from '../security/passwords.js';
 
 /** Hash pro neexistující účet: ověření trvá stejně dlouho, takže čas neprozradí, zda e-mail existuje. */
 const DUMMY_HASH = await hash('onward-dummy-password');
 
 /** Kolekce s daty uživatele (`ownerId`), které smazání účtu odstraní. */
-const OWNED_COLLECTIONS = ['projects', 'sections', 'tasks', 'ops'];
+const OWNED_COLLECTIONS = ['projects', 'sections', 'tasks', 'ops', 'opChunks'];
 
 const publicUser = (user) => ({ id: user._id, email: user.email });
 
@@ -38,8 +40,8 @@ function assertStrongPassword(password, email) {
  * @param {import('fastify').FastifyInstance} app
  * @param {{ loginRateLimit?: number, registerRateLimit?: number,
  *   registration?: 'open' | 'code' | 'closed', registrationCode?: string | null,
- *   backupRetentionDays?: number | null }} options
- *   TS4: bez výslovné volby je registrace zavřená
+ *   backupRetentionDays?: number | null, emailHash: (email: string) => string }} options
+ *   TS4: bez výslovné volby je registrace zavřená; TS12: `emailHash` = pseudonym e-mailu do logu
  */
 export default async function authRoutes(
   app,
@@ -49,6 +51,7 @@ export default async function authRoutes(
     registration = 'closed',
     registrationCode = null,
     backupRetentionDays = null,
+    emailHash,
   } = {},
 ) {
   const { client, db } = app.mongo;
@@ -63,20 +66,34 @@ export default async function authRoutes(
   // Limity pokusů podle klienta (TS6: IPv6 po sítích /64, `clientKey`).
   const FIFTEEN_MINUTES = 15 * 60 * 1000;
   // Hádání hesla jednoho účtu: dvojice klient + e-mail. Útočník tak nezamkne cizí účet.
-  const loginAttempts = attemptLimiter({ max: loginRateLimit, windowMs: FIFTEEN_MINUTES });
+  const loginAttempts = attemptLimiter({
+    name: 'login',
+    max: loginRateLimit,
+    windowMs: FIFTEEN_MINUTES,
+  });
   // Jedno heslo zkoušené na mnoho e-mailů z jednoho klienta (limit výše to nezachytí).
   const loginAttemptsPerClient = attemptLimiter({
+    name: 'login_client',
     max: loginRateLimit * 5,
     windowMs: FIFTEEN_MINUTES,
   });
   // Málo registrací z jednoho klienta: brzdí hromadné zakládání účtů i zjišťování e-mailů.
-  const registrations = attemptLimiter({ max: registerRateLimit, windowMs: 60 * 60 * 1000 });
+  const registrations = attemptLimiter({
+    name: 'register',
+    max: registerRateLimit,
+    windowMs: 60 * 60 * 1000,
+  });
 
-  /** Ověří heslo přihlášeného uživatele (změna hesla, smazání účtu). */
-  async function verifyCurrentUser(request, password) {
+  /**
+   * Ověří heslo přihlášeného uživatele (změna hesla, smazání účtu). TS12: špatné heslo
+   * u přihlášeného uživatele může znamenat ukradenou cookie, proto jde do logu.
+   * @param {'password' | 'account_delete'} action
+   */
+  async function verifyCurrentUser(request, password, action) {
     const user = await users.findOne({ _id: request.userId });
     if (!user) throw new DomainError('UNAUTHORIZED');
     if (!(await verify(user.passwordHash, password))) {
+      audit(request, 'auth.password_check_failed', { action });
       throw new DomainError('WRONG_PASSWORD', 'wrong password');
     }
     return user;
@@ -87,7 +104,7 @@ export default async function authRoutes(
   const passwordCheck = {
     preHandler: [
       app.requireUser,
-      app.userLimit({ max: loginRateLimit, windowMs: FIFTEEN_MINUTES }),
+      app.userLimit({ name: 'password', max: loginRateLimit, windowMs: FIFTEEN_MINUTES }),
     ],
   };
   const guarded = { preHandler: app.requireUser };
@@ -123,16 +140,32 @@ export default async function authRoutes(
     const input = parseInputWith(loginSchema, request.body);
     const user = await users.findOne({ email: input.email });
     const ok = await verify(user?.passwordHash ?? DUMMY_HASH, input.password);
-    if (!user || !ok) throw new DomainError('UNAUTHORIZED', 'bad credentials');
+    if (!user || !ok) {
+      // TS12: neznámý e-mail i špatné heslo; e-mail jen jako pseudonym (stejný účet = stejný hash).
+      audit(request, 'auth.login_failed', {
+        reason: user ? 'wrong_password' : 'unknown_email',
+        emailHash: emailHash(input.email),
+        ...(user ? { userId: user._id } : {}),
+      });
+      throw new DomainError('UNAUTHORIZED', 'bad credentials');
+    }
     await signIn(app, request, user);
+    audit(request, 'auth.login', {
+      userId: user._id,
+      ...describeDevice(request.headers['user-agent']),
+    });
     return { user: publicUser(user) };
   });
 
   app.post('/api/auth/register', async (request) => {
     registrations.hit(clientKey(request.ip));
-    if (registrationMode === 'closed') throw new DomainError('REGISTRATION_CLOSED');
+    if (registrationMode === 'closed') {
+      audit(request, 'auth.register_failed', { reason: 'closed' });
+      throw new DomainError('REGISTRATION_CLOSED');
+    }
     const { email, password, code } = parseInputWith(registerSchema, request.body);
     if (registrationMode === 'code' && !sameCode(code ?? '', registrationCode)) {
+      audit(request, 'auth.register_failed', { reason: 'invalid_code' });
       throw new DomainError('INVALID_CODE');
     }
     assertStrongPassword(password, email);
@@ -147,17 +180,25 @@ export default async function authRoutes(
       await users.insertOne(user);
     } catch (error) {
       // Unikátní index na e-mail; souběžná registrace stejného e-mailu skončí tady.
-      if (error?.code === 11000) throw new DomainError('EMAIL_TAKEN');
+      if (error?.code === 11000) {
+        audit(request, 'auth.register_failed', {
+          reason: 'email_taken',
+          emailHash: emailHash(email),
+        });
+        throw new DomainError('EMAIL_TAKEN');
+      }
       throw error;
     }
     await signIn(app, request, user);
+    audit(request, 'auth.register', { userId: user._id });
     return { user: publicUser(user) };
   });
 
   // TS7: odhlášení smaže i záznam přihlášení, kopie cookie pak nikde neplatí.
   app.post('/api/auth/logout', async (request, reply) => {
     const sid = request.session.get('sid');
-    if (sid) await sessions.deleteOne({ _id: sid });
+    const ended = sid ? await sessions.findOneAndDelete({ _id: sid }) : null;
+    if (ended) audit(request, 'auth.logout', { userId: ended.userId });
     request.session.delete();
     return reply.code(204).send();
   });
@@ -171,10 +212,11 @@ export default async function authRoutes(
   /** Změna hesla: ostatní zařízení se odhlásí, toto zůstane. */
   app.post('/api/auth/password', passwordCheck, async (request) => {
     const { currentPassword, newPassword } = parseInputWith(changePasswordSchema, request.body);
-    const user = await verifyCurrentUser(request, currentPassword);
+    const user = await verifyCurrentUser(request, currentPassword, 'password');
     assertStrongPassword(newPassword, user.email);
     await users.updateOne({ _id: user._id }, { $set: { passwordHash: await hash(newPassword) } });
-    await revokeOtherSessions(request);
+    const revoked = await revokeOtherSessions(request);
+    audit(request, 'auth.password_changed', { revokedSessions: revoked });
     return { user: publicUser(user) };
   });
 
@@ -202,19 +244,25 @@ export default async function authRoutes(
     const { id } = parseInputWith(sessionParams, request.params);
     const { deletedCount } = await sessions.deleteOne({ _id: id, userId: request.userId });
     if (deletedCount === 0) throw new DomainError('NOT_FOUND');
+    audit(request, 'auth.sessions_revoked', {
+      revokedSessions: 1,
+      current: id === request.sessionId,
+    });
     if (id === request.sessionId) request.session.delete();
     return reply.code(204).send();
   });
 
   /** Odhlásit ostatní zařízení (např. po přihlášení na cizím počítači); toto zůstane. */
-  app.post('/api/auth/sessions/revoke', guarded, async (request) => ({
-    revoked: await revokeOtherSessions(request),
-  }));
+  app.post('/api/auth/sessions/revoke', guarded, async (request) => {
+    const revoked = await revokeOtherSessions(request);
+    audit(request, 'auth.sessions_revoked', { revokedSessions: revoked, current: false });
+    return { revoked };
+  });
 
   /** Smazání účtu i se všemi daty. Jedna transakce: buď zmizí všechno, nebo nic. */
   app.delete('/api/auth/account', passwordCheck, async (request, reply) => {
     const { password } = parseInputWith(deleteAccountSchema, request.body);
-    const user = await verifyCurrentUser(request, password);
+    const user = await verifyCurrentUser(request, password, 'account_delete');
     await client.withSession((session) =>
       session.withTransaction(async () => {
         // Postupně: transakce MongoDB nedovolí souběžné operace v jedné session.
@@ -225,6 +273,7 @@ export default async function authRoutes(
         await users.deleteOne({ _id: user._id }, { session });
       }),
     );
+    audit(request, 'auth.account_deleted');
     request.session.delete();
     return reply.code(204).send();
   });

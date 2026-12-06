@@ -68,6 +68,23 @@ function quote(value) {
 }
 
 /**
+ * TS11: Excel, LibreOffice i Google Sheets berou buňku začínající `=`, `+`, `-`, `@`, tabulátorem
+ * nebo CR jako vzorec (CSV injection, OWASP). Úvodní `'` z ní udělá text. Apostrofy už na začátku
+ * se počítají taky, aby převod šel jednoznačně vrátit: `'=x` → `''=x` → zpět `'=x`.
+ */
+const FORMULA_START = /^'*[=+\-@\t\r]/;
+
+/** Text buňky pro export: hodnotu, kterou by tabulka vyhodnotila, předsadí `'`. */
+export function escapeFormula(text) {
+  return FORMULA_START.test(text) ? `'${text}` : text;
+}
+
+/** Opak `escapeFormula` pro import: odebere jeden úvodní `'` před znakem vzorce. */
+export function unescapeFormula(text) {
+  return text.startsWith("'") && FORMULA_START.test(text) ? text.slice(1) : text;
+}
+
+/**
  * Řádky → CSV text. BOM na začátku říká Excelu, že soubor je v UTF-8 (jinak rozbije diakritiku).
  * @param {Array<Array<unknown>>} rows
  */

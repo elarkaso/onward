@@ -23,18 +23,19 @@ export function commandHandler(app, type, resolveScope) {
   };
 }
 
-/** Pomocníci pro `resolveScope`: ke kterému projektu dokument patří. */
+/**
+ * Pomocníci pro `resolveScope`: ke kterému projektu dokument patří. Co se z projektu načte,
+ * určuje příkaz sám (`commandReads`, TS14).
+ */
 export function scopes(db) {
   const lookup = async (collection, id, { ownerId, session }) =>
     projectIdOf(db, collection, ownerId, id, session);
   const only = (...ids) => ({ projectIds: ids.filter(Boolean) });
 
   return {
-    /** všechny projekty vlastníka bez obsahu (pořadí v navigaci) */
+    /** všechny projekty vlastníka (pořadí v navigaci) */
     allProjects: async () => ({ allProjects: true }),
-    /** jeden projekt bez oddílů a úkolů */
-    projectOnly: async (input) => ({ projectIds: [input.id], content: false }),
-    /** projekt i s obsahem */
+    /** projekt z pole vstupu */
     project: (field) => async (input) => only(input[field]),
     section: (field) => async (input, ctx) => only(await lookup('sections', input[field], ctx)),
     task: async (input, ctx) => only(await lookup('tasks', input.id, ctx)),

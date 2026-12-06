@@ -8,6 +8,12 @@ set -eu
 umask 077
 
 key=/tmp/mongo-keyfile
+# TS21: po restartu téhož kontejneru (restart hostitele nebo Dockeru, pád mongod) soubor z minulého
+# startu v /tmp zůstává a patří uživateli mongodb. Jádro s fs.protected_regular (výchozí u systemd)
+# pak ani rootovi nedovolí otevřít cizí soubor v adresáři se sticky bitem k zápisu („Permission
+# denied“) a kontejner by se restartoval dokola. Smazat ho root smí (CAP_FOWNER), zápis pak
+# vytvoří nový soubor.
+rm -f "$key"
 printf 'onward-mongo-keyfile:%s' "$(cat /run/secrets/mongo_root_password)" | sha256sum | cut -d' ' -f1 >"$key"
 chown mongodb:mongodb "$key"
 chmod 0400 "$key"

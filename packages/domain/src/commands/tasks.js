@@ -134,7 +134,7 @@ export function completeTask(state, { id }, now) {
  * N16: kam se vrátí znovu otevřený úkol z oddílu pro dokončené: do oddílu, odkud přišel,
  * když ještě existuje a je aktivní, jinak do prvního jiného aktivního oddílu projektu.
  */
-function reopenTargetSection(state, task, doneSectionId) {
+export function reopenTargetSection(state, task, doneSectionId) {
   const from = task.doneFromSectionId ? state.sections.get(task.doneFromSectionId) : null;
   if (from && !from.archivedAt && from.projectId === task.projectId && from._id !== doneSectionId) {
     return from._id;

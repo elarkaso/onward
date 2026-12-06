@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import secureSession from '@fastify/secure-session';
 import { DomainError } from '@onward/domain';
 import { attemptLimiter } from '../http/attempts.js';
+import { audit } from '../http/audit.js';
 import { describeDevice } from '../security/device.js';
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
@@ -45,7 +46,7 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
   const users = db.collection('users');
   const sessions = db.collection('sessions');
   // TS6: požadavků za minutu na přihlášeného uživatele (všechny trasy s `requireUser`).
-  const userRequests = attemptLimiter({ max: userRateLimit, windowMs: 60_000 });
+  const userRequests = attemptLimiter({ name: 'user', max: userRateLimit, windowMs: 60_000 });
 
   /**
    * preHandler pro chráněné trasy: bez platného přihlášení 401. Odvolané přihlášení (TS3)
@@ -56,6 +57,8 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
     const sid = request.session.get('sid') ?? (await upgradeLegacySession(request));
     const session = await sessions.findOne({ _id: sid });
     if (!session) {
+      // TS12: odhlášené nebo odvolané zařízení, nebo kopie cookie po odhlášení.
+      audit(request, 'auth.session_rejected', { reason: 'revoked' });
       request.session.delete();
       throw new DomainError('SESSION_REVOKED', 'session revoked');
     }
@@ -71,7 +74,7 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
   /**
    * TS6: další limit přihlášeného uživatele pro jednu trasu (drahé nebo citlivé požadavky),
    * použití `preHandler: [app.requireUser, app.userLimit({ … })]`.
-   * @param {{ max: number, windowMs: number }} options
+   * @param {{ name: string, max: number, windowMs: number }} options `name` = název limitu v logu
    */
   app.decorate('userLimit', (options) => {
     const limiter = attemptLimiter(options);
@@ -91,6 +94,7 @@ export async function registerAuth(app, { sessionKey, cookieSecure, userRateLimi
     if (!userId) throw new DomainError('UNAUTHORIZED');
     const user = await users.findOne({ _id: userId }, { projection: { sessionVersion: 1 } });
     if (!user || (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)) {
+      audit(request, 'auth.session_rejected', { reason: 'legacy_revoked', userId });
       request.session.delete();
       throw new DomainError('SESSION_REVOKED', 'session revoked');
     }

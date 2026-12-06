@@ -62,7 +62,10 @@ export default async function transferRoutes(app) {
     '/api/import',
     {
       // Import je nejdražší požadavek; s registrací ho nesmí jeden uživatel opakovat donekonečna.
-      preHandler: [app.requireUser, app.userLimit({ max: 20, windowMs: 60 * 60 * 1000 })],
+      preHandler: [
+        app.requireUser,
+        app.userLimit({ name: 'import', max: 20, windowMs: 60 * 60 * 1000 }),
+      ],
       bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024,
     },
     async (request) => {

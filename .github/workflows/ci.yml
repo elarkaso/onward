@@ -12,9 +12,6 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NODE_VERSION: 26
-
 jobs:
   checks:
     name: Lint, formát, build
@@ -23,9 +20,21 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          # TS15: stejná hlavní verze jako image (node:24-alpine), jediný zdroj je .nvmrc
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # TS15: Dockerfile musí stavět na stejné hlavní verzi jako .nvmrc. PR (např. od Dependabotu),
+      # která změní jen jedno z nich, tu skončí.
+      - name: Node v image odpovídá .nvmrc
+        run: |
+          major=$(tr -d '[:space:]' < .nvmrc)
+          for file in apps/api/Dockerfile apps/web/Dockerfile; do
+            if ! grep -Eq "^FROM node:${major}-alpine[@: ]" "$file"; then
+              echo "::error file=$file::FROM node:${major}-alpine (.nvmrc) nenalezeno"
+              exit 1
+            fi
+          done
       # tokens.css je v repozitáři; po vygenerování se musí shodovat s commitem
       - name: Tokeny jsou aktuální
         run: |
@@ -49,7 +58,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm test -w ${{ matrix.workspace }}
@@ -62,7 +71,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # Soubory v secrets/ (klíč session, hesla MongoDB); compose.yaml na ně odkazuje, proto ještě

@@ -1,6 +1,6 @@
 import { DELETE_OP_TYPES, DomainError, describeDeleted, idSchema } from '@onward/domain';
 import { z } from 'zod';
-import { fromDb } from '../db/mapping.js';
+import { deletedDocs, dropBeforeChunks, loadBefore, trashSummary } from '../db/op-before.js';
 import { runCommand } from '../db/run-command.js';
 import { parseInputWith } from '../http/parse.js';
 
@@ -16,13 +16,6 @@ const inTrash = (ownerId) => ({
   purgedAt: null,
 });
 
-/** Před-obraz operace → smazané dokumenty v doménovém tvaru. */
-function deletedDocs(op) {
-  const deleted = { projects: [], sections: [], tasks: [] };
-  for (const { c, doc } of op.before) if (doc) deleted[c].push(fromDb(doc));
-  return deleted;
-}
-
 /** N6: koš — seznam smazaných položek, obnovení a trvalé smazání. */
 export default async function trashRoutes(app) {
   const { db } = app.mongo;
@@ -31,8 +24,20 @@ export default async function trashRoutes(app) {
 
   app.get('/api/trash', guarded, async (request) => {
     const ownerId = request.userId;
-    const found = await ops.find(inTrash(ownerId)).sort({ at: -1 }).limit(500).toArray();
-    const items = found.map((op) => ({ op, ...describeDeleted(deletedDocs(op)) }));
+    // TS13: seznam potřebuje jen popis položky (`trash`), před-obraz (až desítky MB) se nečte.
+    const found = await ops
+      .find(inTrash(ownerId), { projection: { before: 0 } })
+      .sort({ at: -1 })
+      .limit(500)
+      .toArray();
+    // Smazání z doby před TS13 popis nemají, ten se spočítá z před-obrazu (vždy v operaci, ne
+    // v `opChunks`). Tyhle operace vyprší do 30 dní po nasazení, potom jde větev odstranit.
+    const legacy = found.filter((op) => !op.trash).map((op) => op._id);
+    const legacyOps = legacy.length
+      ? await ops.find({ ownerId, _id: { $in: legacy } }, { projection: { before: 1 } }).toArray()
+      : [];
+    const legacyTrash = new Map(legacyOps.map((op) => [op._id, trashSummary(op.before)]));
+    const items = found.map((op) => ({ op, ...(op.trash ?? legacyTrash.get(op._id)) }));
 
     // Kde položka ležela: názvy projektů a oddílů, které ještě existují.
     const projectIds = [...new Set(items.map((i) => i.projectId).filter(Boolean))];
@@ -68,7 +73,7 @@ export default async function trashRoutes(app) {
     const { opId } = parseInputWith(params, request.params);
     const op = await ops.findOne({ _id: opId, ...inTrash(ownerId) });
     if (!op) throw new DomainError('NOT_FOUND');
-    const deleted = deletedDocs(op);
+    const deleted = deletedDocs(await loadBefore(db, op));
     const { projectId } = describeDeleted(deleted);
 
     const result = await runCommand(app.mongo, {
@@ -92,8 +97,23 @@ export default async function trashRoutes(app) {
     return { ...result, projectIds: [projectId] };
   });
 
-  // Trvalé smazání: před-obraz se zahodí, záznam zůstane kvůli pořadí operací (I9) do vypršení.
-  const purge = (filter) => ops.updateMany(filter, { $set: { before: [], purgedAt: new Date() } });
+  /**
+   * Trvalé smazání: před-obraz se zahodí, záznam zůstane kvůli pořadí operací (I9) do vypršení.
+   * TS13: smažou se i části v `opChunks`, ale jen u operací, které tenhle požadavek opravdu
+   * označil (`purgedAt`); položku mezitím obnovenou jinde nechá být.
+   */
+  async function purge(filter) {
+    const purgedAt = new Date();
+    const result = await ops.updateMany(filter, { $set: { before: [], purgedAt } });
+    const chunked = await ops
+      .find(
+        { ownerId: filter.ownerId, purgedAt, beforeChunks: { $gt: 0 } },
+        { projection: { beforeChunks: 1 } },
+      )
+      .toArray();
+    await dropBeforeChunks(db, chunked);
+    return result;
+  }
 
   app.delete('/api/trash/:opId', guarded, async (request, reply) => {
     const { opId } = parseInputWith(params, request.params);

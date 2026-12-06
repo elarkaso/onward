@@ -25,9 +25,14 @@ export async function ensureIndexes(db) {
     db.collection('tasks').createIndex({ ownerId: 1, done: 1, due: 1 }),
     // `n/m` a předci v pohledech a výsledcích hledání.
     db.collection('tasks').createIndex({ ownerId: 1, parentId: 1 }),
+    // TS14: sourozenci (úkoly nejvyšší úrovně oddílu i děti úkolu) a úkoly oddílu bez celého
+    // projektu.
+    db.collection('tasks').createIndex({ ownerId: 1, sectionId: 1, parentId: 1 }),
     db.collection('ops').createIndex({ ownerId: 1, seq: -1 }),
     // N6: seznam koše (smazání vlastníka od nejnovějšího).
     db.collection('ops').createIndex({ ownerId: 1, type: 1, at: -1 }),
+    // TS13: části velkých před-obrazů vyprší samy (o hodinu později než jejich operace).
+    db.collection('opChunks').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // TS7: přihlášení uživatele (seznam zařízení, odhlášení ostatních) a jejich vypršení.
     db.collection('sessions').createIndex({ userId: 1, lastSeenAt: -1 }),
     db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

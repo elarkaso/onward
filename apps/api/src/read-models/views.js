@@ -1,5 +1,5 @@
 import { SEARCH_LIMITS, searchTerms, snippet, termPattern } from '@onward/domain';
-import { compareByPlace, withContext } from './task-context.js';
+import { WITHOUT_NOTE, compareByPlace, withContext } from './task-context.js';
 
 /** Nejvýš tolik úkolů v jednom pohledu (osobní měřítko; víc by stejně nikdo neprošel). */
 const VIEW_LIMIT = 500;
@@ -27,14 +27,19 @@ export async function dueTasks(db, { ownerId, after, until }) {
   const due = after === null ? { $ne: null, $lte: until } : { $gt: after, $lte: until };
   const found = await db
     .collection('tasks')
-    .find({
-      ownerId,
-      done: false,
-      due,
-      projectId: { $in: active.map((p) => p._id) },
-      sectionId: { $nin: archivedSections.map((s) => s._id) },
-    })
-    .limit(VIEW_LIMIT + 1)
+    .aggregate([
+      {
+        $match: {
+          ownerId,
+          done: false,
+          due,
+          projectId: { $in: active.map((p) => p._id) },
+          sectionId: { $nin: archivedSections.map((s) => s._id) },
+        },
+      },
+      { $limit: VIEW_LIMIT + 1 },
+      ...WITHOUT_NOTE,
+    ])
     .toArray();
 
   const tasks = await withContext(db, ownerId, found.slice(0, VIEW_LIMIT));
@@ -63,7 +68,11 @@ export async function searchTasks(db, { ownerId, query }) {
     $and: patterns.map((regex) => ({ $or: [{ title: regex }, { note: regex }] })),
   };
   // Kandidátů může být víc než výsledků; seřadit podle relevance jde až v aplikaci.
-  const found = await db.collection('tasks').find(filter).limit(VIEW_LIMIT).toArray();
+  // TS14: regulární výraz vyhodnotí databáze; do API jdou úkoly bez poznámek.
+  const found = await db
+    .collection('tasks')
+    .aggregate([{ $match: filter }, { $limit: VIEW_LIMIT }, ...WITHOUT_NOTE])
+    .toArray();
 
   const regexes = terms.map((term) => new RegExp(termPattern(term), 'i'));
   const titleHits = (task) => regexes.filter((re) => re.test(task.title)).length;
@@ -74,9 +83,18 @@ export async function searchTasks(db, { ownerId, query }) {
   }));
   scored.sort((a, b) => b.score - a.score || compareByPlace(a.task, b.task));
 
-  // Poznámka může mít 20 000 znaků: posíláme jen úryvek kolem shody.
-  const noteById = new Map(found.map((t) => [t._id, t.note]));
-  const tasks = scored.slice(0, SEARCH_LIMITS.results).map(({ task }) => {
+  // Poznámka může mít 20 000 znaků: posíláme jen úryvek kolem shody a načítáme jen poznámky
+  // zobrazených výsledků.
+  const shown = scored.slice(0, SEARCH_LIMITS.results).map(({ task }) => task);
+  const withNote = shown.filter((task) => task.hasNote).map((task) => task._id);
+  const notes = withNote.length
+    ? await db
+        .collection('tasks')
+        .find({ ownerId, _id: { $in: withNote } }, { projection: { note: 1 } })
+        .toArray()
+    : [];
+  const noteById = new Map(notes.map((t) => [t._id, t.note]));
+  const tasks = shown.map((task) => {
     const note = noteById.get(task._id);
     return { ...task, noteSnippet: note ? snippet(note, terms) : null };
   });

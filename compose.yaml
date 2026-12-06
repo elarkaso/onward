@@ -1,6 +1,14 @@
 # compose.yaml — celý stack (architektura 6.2)
 name: onward
 
+# TS12: rotace logů. Docker jinak píše `json-file` bez omezení a logy mohou zaplnit disk.
+# Na službu nejvýš 5 souborů po 10 MB; `docker compose logs` čte i rotované soubory.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
 services:
   mongo:
     # TS10: připnuto digestem (aktualizuje Dependabot, ekosystém docker-compose).
@@ -22,6 +30,7 @@ services:
       start_period: 20s
       retries: 10
     restart: unless-stopped
+    logging: *logging
 
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
@@ -62,6 +71,7 @@ services:
         ]
       interval: 10s
     restart: unless-stopped
+    logging: *logging
 
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }
@@ -73,6 +83,7 @@ services:
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
+    logging: *logging
 
   backup:
     # TS5: šifrovaná záloha (age), kopie mimo server (rclone), healthcheck, obnova: ops/backup
@@ -100,6 +111,7 @@ services:
       interval: 10m
       start_period: 1h
     restart: unless-stopped
+    logging: *logging
 
 secrets:
   session_key:

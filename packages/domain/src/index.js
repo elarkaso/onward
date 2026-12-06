@@ -39,6 +39,7 @@ export {
   visibleRows,
 } from './tree.js';
 export { COMMANDS, executeCommand, parseInput } from './commands/index.js';
+export { SIBLING_FIELDS, commandReads } from './commands/reads.js';
 export {
   DEFAULT_NAMES,
   DEFAULT_SECTION_NAME,

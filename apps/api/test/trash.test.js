@@ -1,5 +1,6 @@
+import { LIMITS, rankAfter } from '@onward/domain';
 import { describe, expect, it } from 'vitest';
-import { useApp } from './helpers.js';
+import { useApp, uuid } from './helpers.js';
 
 const ctx = useApp();
 const DAY = 86_400_000;
@@ -152,5 +153,109 @@ describe('trash (N6)', () => {
     expect((await ops.findOne({ _id: 'legacy' })).expiresAt).toEqual(new Date(at.getTime() + DAY));
     const indexes = await ops.indexes();
     expect(indexes.find((i) => i.name === 'expiresAt_1').expireAfterSeconds).toBe(0);
+  });
+});
+
+describe('velký před-obraz (TS13)', () => {
+  /** Projekt nad limitem dokumentu: 320 úkolů s plnou poznámkou (€ = 3 bajty, ~60 kB na úkol). */
+  async function bigProject(client, count = 320) {
+    const { id: projectId, sectionId } = await client.createProject('Archiv');
+    const ownerId = (await client.get('/api/auth/me')).data.user.id;
+    const note = '€'.repeat(LIMITS.note);
+    const now = new Date();
+    const tasks = [];
+    let last = null;
+    for (let i = 0; i < count; i += 1) {
+      last = { _id: uuid(), rank: rankAfter(last ? [last] : [], undefined) };
+      tasks.push({
+        ...last,
+        ownerId,
+        projectId,
+        sectionId,
+        parentId: null,
+        title: `Úkol ${i}`,
+        done: false,
+        doneAt: null,
+        priority: 'none',
+        due: null,
+        note,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const { db } = ctx.mongo;
+    await db.collection('tasks').insertMany(tasks);
+    // Úkoly mimo API: počítadla kvót se při další změně změří znovu (TS6).
+    await db.collection('users').updateOne({ _id: ownerId }, { $unset: { usage: '' } });
+    return { projectId, note };
+  }
+
+  it('smaže projekt nad 16 MB, vrátí ho „Zpět“, obnoví z koše a trvale smaže i s částmi', async () => {
+    const client = await ctx.signUp();
+    const { projectId, note } = await bigProject(client);
+    const ops = ctx.mongo.db.collection('ops');
+    const chunks = ctx.mongo.db.collection('opChunks');
+
+    const del = await client.delete(`/api/projects/${projectId}`);
+    expect(del.statusCode).toBe(200);
+    const op = await ops.findOne({ _id: del.data.opId });
+    expect(op.before).toEqual([]);
+    expect(op.beforeChunks).toBeGreaterThan(4);
+    expect(op.trash).toEqual({
+      kind: 'project',
+      title: 'Archiv',
+      counts: { sections: 1, tasks: 320, subtasks: 0 },
+      projectId,
+      sectionId: null,
+    });
+    expect(await chunks.countDocuments({ opId: op._id })).toBe(op.beforeChunks);
+    const chunk = await chunks.findOne({ opId: op._id });
+    expect(chunk.expiresAt > op.expiresAt).toBe(true);
+
+    // „Zpět“ složí před-obraz z částí.
+    expect((await client.post(`/api/ops/${op._id}/undo`)).statusCode).toBe(200);
+    expect((await client.project(projectId)).tasks).toHaveLength(320);
+
+    // Znovu smazat a obnovit z koše (seznam koše před-obraz nečte).
+    const again = await client.delete(`/api/projects/${projectId}`);
+    const [item] = await trash(client);
+    expect(item).toMatchObject({ opId: again.data.opId, kind: 'project', title: 'Archiv' });
+    expect((await client.post(`/api/trash/${item.opId}/restore`)).statusCode).toBe(200);
+    const restored = await client.project(projectId);
+    expect(restored.tasks).toHaveLength(320);
+    expect(restored.tasks.every((task) => task.note === note)).toBe(true);
+
+    // Trvalé smazání zahodí i části před-obrazu.
+    const third = await client.delete(`/api/projects/${projectId}`);
+    expect((await client.delete(`/api/trash/${third.data.opId}`)).statusCode).toBe(204);
+    expect(await chunks.countDocuments({ opId: third.data.opId })).toBe(0);
+    const purged = await ops.findOne({ _id: third.data.opId });
+    expect(purged.beforeChunks).toBeUndefined();
+    expect((await client.post(`/api/ops/${third.data.opId}/undo`)).data.code).toBe('UNDO_STALE');
+
+    // Části obnovené položky zůstávají do vypršení; smazání účtu je odstraní.
+    const ownerId = op.ownerId;
+    expect(await chunks.countDocuments({ ownerId })).toBeGreaterThan(0);
+    const gone = await client.delete('/api/auth/account', { password: 'heslo-123' });
+    expect(gone.statusCode).toBe(204);
+    expect(await chunks.countDocuments({ ownerId })).toBe(0);
+  });
+
+  it('malý před-obraz zůstává v operaci; koš ukáže i smazání z doby před TS13 bez popisu', async () => {
+    const { client, parent } = await seed();
+    const del = await client.delete(`/api/tasks/${parent}`);
+    const ops = ctx.mongo.db.collection('ops');
+    const op = await ops.findOne({ _id: del.data.opId });
+    expect(op.beforeChunks).toBeUndefined();
+    expect(op.before).toHaveLength(2);
+    await ops.updateOne({ _id: op._id }, { $unset: { trash: '' } });
+    const [item] = await trash(client);
+    expect(item).toMatchObject({
+      opId: op._id,
+      kind: 'task',
+      title: 'Dlažba',
+      counts: { tasks: 1, subtasks: 1 },
+      sectionName: 'Úkoly',
+    });
   });
 });

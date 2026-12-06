@@ -2,6 +2,7 @@ import helmet from '@fastify/helmet';
 import { DomainError } from '@onward/domain';
 import Fastify from 'fastify';
 import { DEFAULT_QUOTAS } from './db/usage.js';
+import { emailHasher } from './http/audit.js';
 import { rejectCrossSite } from './http/csrf.js';
 import { registerErrorHandling } from './http/errors.js';
 import { registerAuth } from './plugins/auth.js';
@@ -58,6 +59,8 @@ export async function buildApp({ mongo, config, logger = false }) {
     registration: config.registration,
     registrationCode: config.registrationCode,
     backupRetentionDays: config.backupRetentionDays,
+    // TS12: e-mail v logu jen jako pseudonym (HMAC klíčem odvozeným z klíče cookie).
+    emailHash: emailHasher(config.sessionKey),
   });
   await app.register(projectRoutes);
   await app.register(sectionRoutes);
