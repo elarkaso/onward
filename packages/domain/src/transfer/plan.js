@@ -34,6 +34,11 @@ export const IMPORT_LIMITS = {
   bytes: 10 * 1024 * 1024,
 };
 
+// TS34: proud po záznamech; starý JSON a CSV mají vlastní nezměněné limity.
+export const BACKUP_MEDIA_TYPE = 'application/x-ndjson';
+export const BACKUP_FORMAT = 'onward-backup';
+export const BACKUP_VERSION = 1;
+
 /** Chyba importu: celý soubor je nepoužitelný (`reason` určuje text na FE). */
 export const importError = (reason, detail) =>
   new DomainError('IMPORT_INVALID', detail ?? reason, [{ reason }]);

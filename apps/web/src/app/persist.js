@@ -58,7 +58,12 @@ export const persister = {
     const revision = logoutRevision();
     if (isLogoutPending(revision)) return;
     const restored = await asyncPersister.restoreClient();
-    if (logoutRevision() === revision) return restored;
+    if (logoutRevision() !== revision || !restored) return;
+    // Po restartu už ani požadavek za letu, ani jeho časovač neběží.
+    for (const mutation of restored.clientState.mutations) {
+      if (mutation.state.status === 'pending') mutation.state.isPaused = true;
+    }
+    return restored;
   },
   removeClient() {
     cacheGeneration++;

@@ -1,5 +1,6 @@
-import { Readable } from 'node:stream';
+import { Readable, addAbortSignal } from 'node:stream';
 import {
+  BACKUP_MEDIA_TYPE,
   DEFAULT_NAMES,
   IMPORT_LIMITS,
   planFromCsv,
@@ -7,6 +8,7 @@ import {
   projectToCsv,
 } from '@onward/domain';
 import { z } from 'zod';
+import { importBackup, streamBackup } from '../db/backup-transfer.js';
 import { loadProjectState } from '../db/project-state.js';
 import { importPlan, streamExport } from '../db/transfer.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
@@ -39,6 +41,11 @@ export default async function transferRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
   const exporting = new Set();
+  const importing = new Set();
+  const importGuard = [
+    app.requireUser,
+    app.userLimit({ name: 'import', max: 20, windowMs: 60 * 60 * 1000 }),
+  ];
 
   app.get('/api/export', guarded, async (request, reply) => {
     const ownerId = request.userId;
@@ -51,7 +58,9 @@ export default async function transferRoutes(app) {
     const disconnect = () => controller.abort();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(EXPORT_TIMEOUT_MS)]);
     const exportedAt = new Date().toISOString();
-    const stream = Readable.from(streamExport(app.mongo, ownerId, exportedAt, signal), {
+    const asBackup = /** @type {{ format?: string }} */ (request.query).format === 'jsonl';
+    const source = (asBackup ? streamBackup : streamExport)(app.mongo, ownerId, exportedAt, signal);
+    const stream = Readable.from(source, {
       objectMode: false,
       highWaterMark: 64 * 1024,
       signal,
@@ -63,9 +72,12 @@ export default async function transferRoutes(app) {
     });
     const date = exportedAt.slice(0, 10);
     return reply
-      .header('content-disposition', attachment(`onward-zaloha-${date}.json`))
+      .header(
+        'content-disposition',
+        attachment(`onward-zaloha-${date}.${asBackup ? 'jsonl' : 'json'}`),
+      )
       .header('cache-control', 'no-store')
-      .type('application/json; charset=utf-8')
+      .type(`${asBackup ? BACKUP_MEDIA_TYPE : 'application/json'}; charset=utf-8`)
       .send(stream);
   });
 
@@ -86,10 +98,7 @@ export default async function transferRoutes(app) {
     '/api/import',
     {
       // TS23: CSRF a session hooky běží před tímto onRequest, parser těla až po něm.
-      onRequest: [
-        app.requireUser,
-        app.userLimit({ name: 'import', max: 20, windowMs: 60 * 60 * 1000 }),
-      ],
+      onRequest: importGuard,
       bodyLimit: IMPORT_LIMITS.bytes + 64 * 1024,
     },
     async (request) => {
@@ -109,4 +118,37 @@ export default async function transferRoutes(app) {
       return { ...result, warnings: [...warnings, ...result.warnings] };
     },
   );
+
+  await app.register(async (upload) => {
+    upload.addContentTypeParser(BACKUP_MEDIA_TYPE, (_request, payload, done) =>
+      done(null, payload),
+    );
+    upload.post('/api/import/backup', { onRequest: importGuard }, async (request, reply) => {
+      if (!(request.body instanceof Readable)) throw new DomainError('VALIDATION');
+      const ownerId = request.userId;
+      if (importing.has(ownerId) || importing.size >= 2) {
+        reply.header('retry-after', '5').header('connection', 'close');
+        throw new DomainError('RATE_LIMITED');
+      }
+      importing.add(ownerId);
+      const controller = new AbortController();
+      const disconnect = () => controller.abort();
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(EXPORT_TIMEOUT_MS)]);
+      reply.raw.once('close', disconnect);
+      try {
+        return await importBackup(app.mongo, {
+          ownerId,
+          source: addAbortSignal(signal, request.body),
+          quotas: app.quotas,
+          signal,
+        });
+      } catch (error) {
+        reply.header('connection', 'close');
+        throw error;
+      } finally {
+        importing.delete(ownerId);
+        reply.raw.off('close', disconnect);
+      }
+    });
+  });
 }

@@ -8,6 +8,7 @@ import {
 } from '@onward/domain';
 import { MutationObserver, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { isLogoutPending, logoutRevision } from '../app/logoutIntent.js';
 import { errorMessage } from '../errors.js';
 import { showToast, useUndoStore } from '../features/undo/store.js';
 import {
@@ -21,14 +22,31 @@ import {
   restoreSnapshot,
   takeSnapshot,
 } from './cache.js';
-import { request } from './client.js';
+import { ApiError, request } from './client.js';
 import { invalidateDerived, keys } from './keys.js';
 
 /** Klíč všech příkazů v cache mutací (`['command', typ]`). */
 export const COMMAND_KEY = ['command'];
 
-/** Rozdělané scope, ve kterých některý příkaz selhal: po dokončení fronty se data načtou znovu. */
-const dirtyScopes = new Set();
+/** Projekty, jejichž stav je potřeba po dokončení fronty znovu načíst. */
+const dirtyScopes = new WeakMap();
+
+function dirtyProjects(queryClient, scopeId) {
+  let scopes = dirtyScopes.get(queryClient);
+  if (!scopes) dirtyScopes.set(queryClient, (scopes = new Map()));
+  let projects = scopes.get(scopeId);
+  if (!projects) scopes.set(scopeId, (projects = new Set()));
+  return projects;
+}
+
+function refreshScope(queryClient, scopeId) {
+  const scopes = dirtyScopes.get(queryClient);
+  for (const id of scopes?.get(scopeId) ?? []) {
+    queryClient.invalidateQueries({ queryKey: keys.project(id) });
+  }
+  scopes?.delete(scopeId);
+  invalidateDerived(queryClient);
+}
 
 /** Kolik příkazů daného projektu (scope) ještě neskončilo. */
 const pendingInScope = (queryClient, scopeId) =>
@@ -38,23 +56,37 @@ const pendingInScope = (queryClient, scopeId) =>
  * Proměnné mutace = vše, co je potřeba k odeslání. Jsou to čistá data, aby šla
  * uložit do IndexedDB a odeslat i po zavření a znovuotevření aplikace (N7).
  * @typedef {keyof typeof import('@onward/domain').COMMANDS} CommandType
- * @typedef {{ changes: import('@onward/domain').Changes, opId?: string | null, rev?: Record<string, number> }} CommandResult odpověď serveru
- * @typedef {{ type: CommandType, input: any, projectId?: string, targetProjectId?: string }} CommandVariables
+ * @typedef {{ changes: import('@onward/domain').Changes, opId?: string | null, rev?: Record<string, number>,
+ *   replayed?: boolean, projectIds?: string[] }} CommandResult
+ * @typedef {{ type: CommandType, input: any, projectId?: string, targetProjectId?: string,
+ *   requestId?: string, retryAt?: number, accountRevision?: string }} CommandVariables
  */
 
 /** Odeslání příkazu na server podle kontraktu API. */
-function sendCommand(/** @type {CommandVariables} */ { type, input }) {
+async function sendCommand(/** @type {CommandVariables} */ variables) {
+  const { type, input, requestId, retryAt } = variables;
+  const revision = (variables.accountRevision ??= logoutRevision());
+  const remaining = (retryAt ?? 0) - Date.now();
+  if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+  if (isLogoutPending() || logoutRevision() !== revision) throw new ApiError(401, 'UNAUTHORIZED');
   const [method, path, body] = COMMAND_HTTP[type](input);
-  return request(method, path, { body });
+  try {
+    return await request(method, path, { body, requestId });
+  } catch (error) {
+    const status = error?.status;
+    if (requestId && (status === 408 || status === 429 || (status >= 500 && status < 600))) {
+      error.retryableCommand = true;
+      if (error.retryAfterMs) variables.retryAt = Date.now() + error.retryAfterMs;
+    }
+    throw error;
+  }
 }
 
-/**
- * Opakovat jen při chybě sítě (offline, server nedostupný). Chyby API (409, 400…)
- * opakovat nemá smysl. Mutace se opakuje, dokud se neodešle; bez sítě TanStack
- * Query čekání pozastaví a po připojení pokračuje.
- */
-export const shouldRetry = (_failureCount, error) => error?.code === 'NETWORK';
-export const retryDelay = (attempt) => Math.min(1000 * 2 ** attempt, 30_000);
+/** Starší uložené příkazy bez klíče zachovají původní pravidlo (jen chyba sítě). */
+export const shouldRetry = (_failureCount, error) =>
+  error?.code === 'NETWORK' || error?.retryableCommand === true;
+export const retryDelay = (attempt, error = undefined) =>
+  Math.max(Math.min(1000 * 2 ** attempt, 30_000), error?.retryAfterMs ?? 0);
 
 /**
  * Společné chování všech příkazů. Je registrované v QueryClient (ne v komponentě),
@@ -75,22 +107,24 @@ export function registerCommandDefaults(queryClient) {
         variables.projectId,
         variables.targetProjectId,
         ...Object.keys(data?.rev ?? {}),
+        ...(data?.projectIds ?? []),
       ]);
       affected.delete(undefined);
+      if (data.replayed) {
+        const dirty = dirtyProjects(queryClient, scopeId);
+        for (const id of affected) dirty.add(id);
+      }
       // Další příkazy téhož projektu ve frontě: sloučit až po posledním, jinak by
       // starší odpověď přepsala jejich optimistické změny.
       if (pendingInScope(queryClient, scopeId) <= 1) {
-        mergeServerChanges(queryClient, data.changes, affected);
+        if (!data.replayed) mergeServerChanges(queryClient, data.changes, affected);
         for (const id of affected) {
           const state = projectStateOf(queryClient, id);
           if (state && !state.projects.has(id)) {
             queryClient.removeQueries({ queryKey: keys.project(id), exact: true });
           }
         }
-        invalidateDerived(queryClient);
-        if (dirtyScopes.delete(scopeId) && variables.projectId) {
-          queryClient.invalidateQueries({ queryKey: keys.project(variables.projectId) });
-        }
+        refreshScope(queryClient, scopeId);
       }
       if (data?.opId && variables.type !== 'section.collapse') {
         useUndoStore.getState().setLastOpId(data.opId);
@@ -102,14 +136,9 @@ export function registerCommandDefaults(queryClient) {
       showToast({ message: errorMessage(error), tone: 'error' });
       if (error instanceof DomainError) return; // nic se neodeslalo, cache vrátí volající
       const scopeId = variables.projectId ?? 'orphan';
-      dirtyScopes.add(scopeId);
-      if (pendingInScope(queryClient, scopeId) <= 1) {
-        dirtyScopes.delete(scopeId);
-        if (variables.projectId) {
-          queryClient.invalidateQueries({ queryKey: keys.project(variables.projectId) });
-        }
-        invalidateDerived(queryClient);
-      }
+      const dirty = dirtyProjects(queryClient, scopeId);
+      for (const id of [variables.projectId, variables.targetProjectId]) if (id) dirty.add(id);
+      if (pendingInScope(queryClient, scopeId) <= 1) refreshScope(queryClient, scopeId);
     },
   });
 }
@@ -201,7 +230,14 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
 
   const projectId = locateProjectId(queryClient, type, input);
   /** @type {CommandVariables} */
-  const variables = { type, input, projectId, targetProjectId: options.targetProjectId };
+  const variables = {
+    type,
+    input,
+    projectId,
+    targetProjectId: options.targetProjectId,
+    requestId: `${Date.now()}:${crypto.randomUUID()}`,
+    accountRevision: logoutRevision(),
+  };
   /** @type {{ snapshot: any, changes: any } | undefined} */
   let prepared;
   let markApplied;

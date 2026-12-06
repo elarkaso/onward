@@ -18,7 +18,7 @@ import { isWeakPassword } from '../security/passwords.js';
 const DUMMY_HASH = await hash('onward-dummy-password');
 
 /** Kolekce s daty uživatele (`ownerId`), které smazání účtu odstraní. */
-const OWNED_COLLECTIONS = ['projects', 'sections', 'tasks', 'ops', 'opChunks'];
+const OWNED_COLLECTIONS = ['projects', 'sections', 'tasks', 'ops', 'opChunks', 'commandReceipts'];
 
 const publicUser = (user) => ({ id: user._id, email: user.email });
 

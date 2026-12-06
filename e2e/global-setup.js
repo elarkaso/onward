@@ -15,7 +15,16 @@ export default async function globalSetup() {
   ).connect();
   try {
     const db = client.db();
-    const collections = ['users', 'sessions', 'projects', 'sections', 'tasks', 'ops', 'opChunks'];
+    const collections = [
+      'users',
+      'sessions',
+      'projects',
+      'sections',
+      'tasks',
+      'ops',
+      'opChunks',
+      'commandReceipts',
+    ];
     for (const name of collections) {
       await db.collection(name).deleteMany({});
     }

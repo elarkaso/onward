@@ -15,6 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Retry-After: sekundy nebo HTTP datum; výsledek má jednotku milisekundy. */
+function retryAfterMs(value) {
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isNaN(ms) ? 0 : Math.max(0, Math.min(ms, 2_147_483_647));
+}
 /** @type {(code: string) => void} */
 let unauthorizedHandler = () => {};
 
@@ -29,16 +35,24 @@ export function setUnauthorizedHandler(handler) {
 /**
  * @param {string} method
  * @param {string} path
- * @param {{ body?: unknown, signal?: AbortSignal }} [options]
+ * @param {{ body?: unknown, signal?: AbortSignal, requestId?: string, contentType?: string }} [options]
  */
-export async function request(method, path, { body, signal } = {}) {
+export async function request(
+  method,
+  path,
+  { body, signal, requestId, contentType = 'application/json' } = {},
+) {
   let response;
   try {
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': contentType }),
+        ...(requestId ? { 'idempotency-key': requestId } : {}),
+      },
+      body:
+        contentType === 'application/json' ? JSON.stringify(body) : /** @type {BodyInit} */ (body),
       signal,
     });
   } catch (error) {
@@ -46,7 +60,7 @@ export async function request(method, path, { body, signal } = {}) {
     throw new ApiError(0, 'NETWORK', 'network');
   }
 
-  if (response.status === 204) return null;
+  if (response.status === 204 && !requestId) return null;
   let data = null;
   try {
     data = await response.json();
@@ -57,7 +71,16 @@ export async function request(method, path, { body, signal } = {}) {
   if (!response.ok) {
     const code = data?.code ?? (response.status === 401 ? 'UNAUTHORIZED' : 'INTERNAL');
     if (response.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler(code);
-    throw new ApiError(response.status, code, data?.detail ?? data?.title, data?.issues);
+    throw Object.assign(
+      new ApiError(response.status, code, data?.detail ?? data?.title, data?.issues),
+      {
+        retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+      },
+    );
+  }
+  // Spojení může zmizet až po úspěšném zápisu a přijetí hlaviček, ale před přečtením JSON.
+  if (requestId && (!data || typeof data.changes !== 'object' || !data.changes)) {
+    throw new ApiError(0, 'NETWORK', 'command response incomplete');
   }
   return data;
 }

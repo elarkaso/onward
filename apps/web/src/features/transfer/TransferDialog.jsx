@@ -1,4 +1,4 @@
-import { LIMITS } from '@onward/domain';
+import { BACKUP_MEDIA_TYPE, LIMITS } from '@onward/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -81,14 +81,22 @@ function TransferContent({ onClose }) {
     if (!prepared || nameProblem) return;
     setBusy(true);
     setError(null);
-    const body =
-      prepared.format === 'csv' ? { ...prepared.body, name: projectName.trim() } : prepared.body;
     try {
-      const result = await api.post('/api/import', body);
+      const result =
+        prepared.format === 'backup'
+          ? await api.post('/api/import/backup', prepared.file, { contentType: BACKUP_MEDIA_TYPE })
+          : await api.post(
+              '/api/import',
+              prepared.format === 'csv'
+                ? { ...prepared.body, name: projectName.trim() }
+                : prepared.body,
+            );
       invalidateDerived(queryClient);
       useUndoStore.getState().setLastOpId(result.opId);
       showToast({
-        message: t('transfer.import.done', { counts: describeCounts(prepared.counts) }),
+        message: t('transfer.import.done', {
+          counts: describeCounts(result.counts ?? prepared.counts),
+        }),
         opId: result.opId,
       });
       onClose();
@@ -110,7 +118,7 @@ function TransferContent({ onClose }) {
         </h3>
         <p className={styles.text}>{t('transfer.export.text')}</p>
         <div>
-          <Button icon="download" onPress={() => downloadFile('/api/export')}>
+          <Button icon="download" onPress={() => downloadFile('/api/export?format=jsonl')}>
             {t('transfer.export.button')}
           </Button>
         </div>
@@ -127,7 +135,7 @@ function TransferContent({ onClose }) {
         <input
           id={fileId}
           type="file"
-          accept=".json,.csv,.tsv,.txt,application/json,text/csv"
+          accept=".jsonl,.json,.csv,.tsv,.txt,application/json,application/x-ndjson,text/csv"
           className={styles.file}
           onChange={onFile}
         />
@@ -144,7 +152,9 @@ function TransferContent({ onClose }) {
               />
             ) : null}
             <p className={styles.summary}>
-              {t('transfer.import.summary', { counts: describeCounts(prepared.counts) })}
+              {prepared.format === 'backup'
+                ? t('transfer.import.backupReady')
+                : t('transfer.import.summary', { counts: describeCounts(prepared.counts) })}
             </p>
             {prepared.warnings.length ? (
               <div className={styles.warnings}>

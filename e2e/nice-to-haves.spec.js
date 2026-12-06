@@ -46,7 +46,7 @@ test.describe('N1 tmavé téma', () => {
 });
 
 test.describe('N2 export a import', () => {
-  test('JSON backup downloads and imports back as copies; undo removes them', async ({ page }) => {
+  test('JSONL backup downloads and imports back as copies; undo removes them', async ({ page }) => {
     await login(page);
     const name = 'Projekt pro test zálohy';
     await createProject(page, name);
@@ -58,24 +58,25 @@ test.describe('N2 export a import', () => {
     const dialog = page.getByRole('dialog', { name: 'Import a export' });
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Stáhnout zálohu (JSON)' }).click(),
+      dialog.getByRole('button', { name: 'Stáhnout zálohu (JSONL)' }).click(),
     ]);
-    expect(download.suggestedFilename()).toMatch(/^onward-zaloha-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^onward-zaloha-\d{4}-\d{2}-\d{2}\.jsonl$/);
     const backupPath = await download.path();
     const buffer = await readFile(backupPath);
-    const backup = JSON.parse(buffer.toString('utf8'));
-    expect(backup.format).toBe('onward-export');
-    expect(backup.projects).toContainEqual(expect.objectContaining({ name }));
+    const [header, ...records] = buffer.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+    expect(header).toMatchObject({ format: 'onward-backup', version: 1 });
+    const projects = records.filter((record) => record.kind === 'project');
+    expect(projects).toContainEqual(expect.objectContaining({ name }));
 
     await dialog.getByLabel('Soubor k importu').setInputFiles({
-      name: 'zaloha.json',
-      mimeType: 'application/json',
+      name: 'zaloha.jsonl',
+      mimeType: 'application/x-ndjson',
       buffer,
     });
-    await expect(dialog.getByText(/^Naimportuje se \d+ projekt/)).toBeVisible();
+    await expect(dialog.getByText(/^Záloha vybrána/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Importovat' }).click();
     await expect(toast(page)).toContainText('Importováno');
-    const active = backup.projects.filter((p) => p.status === 'active').length;
+    const active = projects.filter((p) => p.status === 'active').length;
     await expect(projectLinks(page)).toHaveCount(before + active);
 
     await toast(page).getByRole('button', { name: 'Zpět' }).click();

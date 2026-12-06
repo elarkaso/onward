@@ -126,10 +126,45 @@ describe('offline queue (N7)', () => {
     expect(useUndoStore.getState().lastOpId).toBe('op-1');
   });
 
-  it('retries only network failures, with growing pauses capped at 30 s', () => {
+  it('backs off for transient failures, not domain failures', () => {
     expect(shouldRetry(5, { code: 'NETWORK' })).toBe(true);
     expect(shouldRetry(0, { code: 'PROJECT_ARCHIVED' })).toBe(false);
+    expect(shouldRetry(2, { retryableCommand: true })).toBe(true);
+    expect(retryDelay(0, { retryAfterMs: 2000 })).toBe(2000);
     expect([0, 1, 2, 10].map(retryDelay)).toEqual([1000, 2000, 4000, 30_000]);
+  });
+
+  it('keeps the same command queued through a gateway error and a lost JSON response', async () => {
+    vi.useFakeTimers();
+    try {
+      const queryClient = client();
+      queryClient.setQueryData(keys.project(PROJECT), state());
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'Retry-After': '2' } }))
+        .mockResolvedValueOnce(new Response('{"changes":', { status: 200 }))
+        .mockResolvedValueOnce(Response.json({ opId: 'original', changes: {}, replayed: true }));
+      vi.stubGlobal('fetch', fetchMock);
+      const pending = runCommand(queryClient, 'project.rename', { id: PROJECT, name: 'Upravený' });
+      await pending.applied;
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [saved] = dehydrate(queryClient, persistOptions.dehydrateOptions).mutations;
+      const { requestId: key } = /** @type {{ requestId: string }} */ (saved.state.variables);
+      expect(key).toMatch(/^\d{13}:/);
+      expect(queryClient.getQueryData(keys.project(PROJECT)).projects.get(PROJECT).name).toBe(
+        'Upravený',
+      );
+      await vi.advanceTimersByTimeAsync(2001);
+      expect(await pending).toMatchObject({ ok: true });
+      expect(fetchMock.mock.calls.map(([, options]) => options.headers['idempotency-key'])).toEqual(
+        [key, key, key],
+      );
+      expect(useUndoStore.getState().lastOpId).toBe('original');
+      expect(queryClient.getQueryState(keys.project(PROJECT)).isInvalidated).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stores data but not search results', () => {

@@ -1,6 +1,6 @@
 # Technické dluhy a bezpečnostní rizika
 
-Verze 1.11 · 6. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
+Verze 1.12 · 6. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
 
 Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny podle závažnosti, při shodě podle poměru přínos / náklad. Závažnost předpokládá nasazení podle `compose.yaml` na veřejně dostupném serveru. Omezení, která reporty už popisují jako záměr (např. žádné sdílení projektů), tu nejsou. Výjimkou jsou ta, která na veřejném serveru znamenají riziko; položka pak na report odkazuje.
 
@@ -8,9 +8,6 @@ Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny po
 
 | # | Položka | Typ | Závažnost | Náklad | Poznámka k realizaci |
 |---|---|---|---|---|---|
-| TS33 | Fronta změn zahodí příkaz při dočasné chybě HTTP | D | střední | M | `apps/web/src/api/useCommand.js` opakuje jen chybu `NETWORK`. Dočasná chyba brány či serveru ukončí mutaci a ta už nečeká ve frontě, i když mohl server změnu uložit a ztratit jen odpověď. Uchovat čekající příkaz, přidat stabilní identifikátor požadavku a na serveru zabránit dvojímu provedení; ověřit jak chybu před zápisem, tak chybějící odpověď po zápisu. |
-| TS34 | Větší platný účet nelze obnovit z vlastního JSON exportu | D | střední | M | Kvóty účtu v `apps/api/src/db/usage.js` dovolují více dat než limity jednoho importu v `packages/domain/src/transfer/plan.js` a `apps/api/src/routes/transfer.js`. Export stáhne celý účet, ale při zpětném importu do prázdného účtu může server tentýž soubor odmítnout. Sjednotit smlouvu exportu a importu, např. dělenou zálohou s omezenými částmi; ověřit obnovu nad nynějším limitem souboru bez zvýšení paměťové zátěže API. |
-| TS35 | Veřejná doména se při znovuvytvoření webu může přepnout na `localhost` | D | střední | S | Instalační příkaz v `docs/ONWARD-ARCHITEKTURA.md` předává `DOMAIN` jen do jednoho spuštění Compose; `.env.example` nastavení neuvádí. Při pozdějším znovuvytvoření `web` bez proměnné nastaví `compose.yaml` Caddy na `localhost` a veřejná adresa přestane fungovat. Popsat trvalé nastavení, pro veřejné nasazení vyžadovat explicitní doménu a ověřovat dostupnost pod ní; `localhost` ponechat jako výslovnou volbu pro smoke. |
 | TS36 | Offline testy čekají pevnou dobu místo potvrzení zápisu | D | nízká | S | `e2e/trash-offline.spec.js` a `e2e/smoke/stack.spec.js` před obnovením stránky čekají 1,5 s na uložení cache či fronty. Pod zátěží může být zápis ještě nedokončený a na rychlém stroji čekání zbytečně prodlužuje test. Před obnovením čekat na konkrétní záznam v perzistenci a po obnovení dál ověřovat chování z pohledu uživatele. |
 
 
@@ -52,3 +49,6 @@ položka TS20 (velké komponenty webu) hotová a odstraněna ze seznamu, viz `do
 
 Úpravy v rámci verze 1.11:
 položka TS27 (validace bezpečnostní konfigurace) hotová a odstraněna ze seznamu, viz `docs/reports-TSx/ONWARD-REPORT-TS27.md`. API před připojením k databázi odmítne neplatné hodnoty limitů, kvót, portu a `COOKIE_SECURE`; lhůtu záloh kontroluje i služba `backup`.
+
+Úpravy v rámci verze 1.12:
+položky TS33 (bezpečné opakování změn), TS34 (obnova velkých uživatelských záloh) a TS35 (trvalá konfigurace domény) hotové a odstraněny ze seznamu, viz `docs/reports-TSx/ONWARD-REPORT-TS33-TS35.md`.

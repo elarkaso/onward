@@ -30,6 +30,8 @@ export const ERROR_CODES = /** @type {const} */ ({
   QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
   // TS9: změnový požadavek z cizího webu (Sec-Fetch-Site / Origin).
   CROSS_SITE: 'CROSS_SITE',
+  COMMAND_EXPIRED: 'COMMAND_EXPIRED',
+  COMMAND_KEY_CONFLICT: 'COMMAND_KEY_CONFLICT',
 });
 
 /** @type {Record<string, number>} */
@@ -55,6 +57,8 @@ export const HTTP_STATUS = {
   RATE_LIMITED: 429,
   QUOTA_EXCEEDED: 403,
   CROSS_SITE: 403,
+  COMMAND_EXPIRED: 409,
+  COMMAND_KEY_CONFLICT: 409,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

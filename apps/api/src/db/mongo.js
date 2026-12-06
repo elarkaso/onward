@@ -32,6 +32,10 @@ export async function ensureIndexes(db) {
     ...['projects', 'sections', 'tasks'].map((name) =>
       db.collection(name).createIndex({ ownerId: 1, rank: 1, _id: 1 }),
     ),
+    // TS34: řádková záloha čte nejvýš jeden projekt z jednotlivých kurzorů.
+    ...['sections', 'tasks'].map((name) =>
+      db.collection(name).createIndex({ ownerId: 1, projectId: 1, rank: 1, _id: 1 }),
+    ),
     db.collection('ops').createIndex({ ownerId: 1, seq: -1 }),
     // N6: seznam koše (smazání vlastníka od nejnovějšího).
     db.collection('ops').createIndex({ ownerId: 1, type: 1, at: -1 }),
@@ -39,6 +43,8 @@ export async function ensureIndexes(db) {
     db.collection('ops').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // TS13: části velkých před-obrazů vyprší samy (o hodinu později než jejich operace).
     db.collection('opChunks').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('commandReceipts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('commandReceipts').createIndex({ ownerId: 1 }),
     // TS7: přihlášení uživatele (seznam zařízení, odhlášení ostatních) a jejich vypršení.
     db.collection('sessions').createIndex({ userId: 1, lastSeenAt: -1 }),
     db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

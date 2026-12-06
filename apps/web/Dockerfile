@@ -17,9 +17,13 @@ FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9
 # stačí tedy uživatel s pevným UID/GID a vlastnictví /data (certifikáty, ACME účet) a /config.
 # Pevné UID/GID, aby šlo jednorázově předat vlastnictví existujícímu svazku caddy-data
 # (starý image běžel jako root): chown -R 10001:10001 /data.
-RUN addgroup -g 10001 -S caddy \
+RUN apk add --no-cache curl \
+  && addgroup -g 10001 -S caddy \
   && adduser -u 10001 -S -G caddy -H -h /nonexistent -s /sbin/nologin caddy \
   && chown -R caddy:caddy /data /config
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+COPY --chmod=755 apps/web/entrypoint.sh /usr/local/bin/onward-web
 USER caddy:caddy
+ENTRYPOINT ["/usr/local/bin/onward-web"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

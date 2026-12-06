@@ -1,4 +1,6 @@
 import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
   DEFAULT_NAMES,
   DomainError,
   IMPORT_LIMITS,
@@ -22,11 +24,25 @@ export const baseName = (fileName, locale = 'cs') =>
  * @param {'cs' | 'en'} [locale] jazyk výchozích názvů (oddíl, „Bez názvu“); posílá se i serveru
  * @returns {Promise<{ format: 'json' | 'csv', body: any,
  *   counts: { projects: number, sections: number, tasks: number },
- *   warnings: Array<{ code: string, line?: number, value?: string }> }>}
+ *   warnings: Array<{ code: string, line?: number, value?: string }> }
+ *   | { format: 'backup', file: File, counts: null, warnings: [] }>}
  * @throws {DomainError} `IMPORT_INVALID` s důvodem v `issues[0].reason`
  */
 export async function prepareImport(file, locale = 'cs') {
   const names = DEFAULT_NAMES[locale];
+  if (file.name.toLowerCase().endsWith('.jsonl')) {
+    let header;
+    try {
+      const first = await file.slice(0, 512).text();
+      header = JSON.parse(first.split('\n', 1)[0]);
+    } catch {
+      throw invalid('INVALID_JSON');
+    }
+    if (header?.format !== BACKUP_FORMAT || header.version !== BACKUP_VERSION) {
+      throw invalid('NOT_ONWARD_EXPORT');
+    }
+    return { format: 'backup', file, counts: null, warnings: [] };
+  }
   if (file.size > IMPORT_LIMITS.bytes) throw invalid('TOO_LARGE_FILE');
   let text;
   try {

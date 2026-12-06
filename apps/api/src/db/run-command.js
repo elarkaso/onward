@@ -9,6 +9,7 @@ import {
   executeCommand,
   parseInput,
 } from '@onward/domain';
+import { commandReceipt, replayReceipt } from './command-receipts.js';
 import { fromDb, toDb } from './mapping.js';
 import { storeBefore, trashSummary } from './op-before.js';
 import { loadCommandState } from './project-state.js';
@@ -48,6 +49,7 @@ const CREATED_IN = {
  *   resolveScope: (input: any, session: import('mongodb').ClientSession) =>
  *     Promise<import('./project-state.js').Scope>,
  *   opFields?: Record<string, unknown>,
+ *   requestId?: string | string[],
  *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void>,
  *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
  *   `opFields` se přidají do záznamu operace, `afterWrite` běží ve stejné transakci po zápisu
@@ -56,62 +58,94 @@ const CREATED_IN = {
  */
 export async function runCommand(
   mongo,
-  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite, quotas },
+  { type, ownerId, input: rawInput, resolveScope, opFields, afterWrite, quotas, requestId },
 ) {
   const { client, db } = mongo;
   // Validace ještě před transakcí: neplatný vstup nemá smysl posílat do DB.
   const parsed = parseInput(type, rawInput);
+  const receipt = commandReceipt(ownerId, requestId, type, parsed);
+  const receipts = db.collection('commandReceipts');
 
-  return client.withSession((session) =>
-    session.withTransaction(async () => {
-      const scope = await resolveScope(parsed, session);
-      const { state, partial } = await loadCommandState(
-        db,
-        ownerId,
-        scope,
-        commandReads(type, parsed),
-        session,
-      );
-
-      // Idempotence: opakovaný požadavek „vytvoř“ se stejným id vrátí existující dokument.
-      const createdIn = CREATED_IN[type];
-      const createdId = createdIn && 'id' in parsed ? parsed.id : null;
-      if (createdId && state[createdIn].has(createdId)) {
-        return {
-          opId: null,
-          rev: {},
-          changes: { [createdIn]: { upsert: [state[createdIn].get(createdId)], remove: [] } },
+  const transact = () =>
+    client.withSession((session) =>
+      session.withTransaction(async () => {
+        if (receipt) {
+          const stored = await receipts.findOne({ _id: receipt._id }, { session });
+          if (stored) return replayReceipt(receipt, stored);
+          if (receipt.expiresAt.getTime() <= Date.now()) throw new DomainError('COMMAND_EXPIRED');
+        }
+        const finish = async (result, projectIds) => {
+          if (receipt) {
+            await receipts.insertOne({ ...receipt, opId: result.opId, projectIds }, { session });
+          }
+          return result;
         };
-      }
-
-      const now = new Date();
-      const { changes } = executeCommand(type, state, parsed, now);
-      assertLoadedFully(partial, changes);
-      const affected = affectedProjects(state, changes);
-      const before = beforeImage(state, changes, ownerId);
-
-      await writeChanges(db, ownerId, changes, session, state, quotas);
-      const projects = await bumpRevisions(db, ownerId, affected.live, session);
-      if (projects.length) {
-        const removed = changes.projects?.remove ?? [];
-        changes.projects = { upsert: projects, remove: removed };
-      }
-
-      let opId = null;
-      if (COMMANDS[type].recordsOp) {
-        opId = await recordOperation(db, session, {
+        const scope = await resolveScope(parsed, session);
+        const { state, partial } = await loadCommandState(
+          db,
           ownerId,
-          type,
-          at: now,
-          projectIds: affected.all,
-          before,
-          ...opFields,
-        });
-      }
-      await afterWrite?.(session);
-      return { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes };
-    }, TX_OPTIONS),
-  );
+          scope,
+          commandReads(type, parsed),
+          session,
+        );
+
+        // Idempotence: opakovaný požadavek „vytvoř“ se stejným id vrátí existující dokument.
+        const createdIn = CREATED_IN[type];
+        const createdId = createdIn && 'id' in parsed ? parsed.id : null;
+        if (createdId && state[createdIn].has(createdId)) {
+          const created = state[createdIn].get(createdId);
+          return finish(
+            {
+              opId: null,
+              rev: {},
+              changes: { [createdIn]: { upsert: [created], remove: [] } },
+            },
+            [createdIn === 'projects' ? createdId : created.projectId],
+          );
+        }
+
+        const now = new Date();
+        const { changes } = executeCommand(type, state, parsed, now);
+        assertLoadedFully(partial, changes);
+        const affected = affectedProjects(state, changes);
+        const before = beforeImage(state, changes, ownerId);
+
+        await writeChanges(db, ownerId, changes, session, state, quotas);
+        const projects = await bumpRevisions(db, ownerId, affected.live, session);
+        if (projects.length) {
+          const removed = changes.projects?.remove ?? [];
+          changes.projects = { upsert: projects, remove: removed };
+        }
+
+        let opId = null;
+        if (COMMANDS[type].recordsOp) {
+          opId = await recordOperation(db, session, {
+            ownerId,
+            type,
+            at: now,
+            projectIds: affected.all,
+            before,
+            ...opFields,
+          });
+        }
+        await afterWrite?.(session);
+        return finish(
+          { opId, rev: Object.fromEntries(projects.map((p) => [p._id, p.rev])), changes },
+          affected.all,
+        );
+      }, TX_OPTIONS),
+    );
+
+  try {
+    return await transact();
+  } catch (error) {
+    // Při souběhu může vítěz zapsat stejný klíč dřív; poražená transakce se celá vrátí.
+    if (receipt && error.code === 11000) {
+      const stored = await receipts.findOne({ _id: receipt._id });
+      if (stored) return replayReceipt(receipt, stored);
+    }
+    throw error;
+  }
 }
 
 /**

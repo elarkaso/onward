@@ -42,7 +42,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('prepareImport', () => {
   it('previews a CSV with the same domain parser the server uses', async () => {
     const result = await prepareImport(csvFile(TODOIST));
-    expect(result.format).toBe('csv');
+    if (result.format !== 'csv') throw new Error(`expected a CSV preview, got ${result.format}`);
     expect(result.body.name).toBe('Japonsko');
     expect(result.counts).toEqual({ projects: 1, sections: 2, tasks: 3 });
     expect(result.warnings).toEqual([{ code: 'DATE_IGNORED', line: 4, value: 'every day' }]);

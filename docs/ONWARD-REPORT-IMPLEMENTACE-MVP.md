@@ -25,7 +25,7 @@ npm run user:create -w apps/api -- --email ja@example.cz # heslo zadáš bez ech
 npm run dev                       # API na :3000 + Vite na :5173 → otevři http://localhost:5173
 ```
 
-Produkce: `DOMAIN=onward.example.cz docker compose up -d --build` (Caddy sám zařídí HTTPS certifikát).
+Produkce: trvale zapiš `DOMAIN=onward.example.cz` do `.env` vedle `compose.yaml`, potom `docker compose up -d --build`. Caddy zařídí HTTPS certifikát. Web bez nastaveného názvu nenastartuje.
 
 ### Co je hotové
 

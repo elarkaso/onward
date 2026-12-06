@@ -77,13 +77,20 @@ services:
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }
     environment:
-      DOMAIN: ${DOMAIN:-localhost}
+      # Pro samotné mongo není doména nutná. Web bez explicitní domény odmítne start.
+      DOMAIN: ${DOMAIN:-}
     ports: ['80:80', '443:443']
     volumes:
       - caddy-data:/data
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/onward-web', 'healthcheck']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     logging: *logging
 
   backup:

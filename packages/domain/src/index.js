@@ -76,6 +76,9 @@ export { addDays, dueKind, localDateString } from './dates.js';
 export { parseQuickAdd } from './quick-add.js';
 export { parseCsv, toCsv } from './transfer/csv.js';
 export {
+  BACKUP_FORMAT,
+  BACKUP_MEDIA_TYPE,
+  BACKUP_VERSION,
   IMPORT_LIMITS,
   assertWithinLimits,
   materializePlan,

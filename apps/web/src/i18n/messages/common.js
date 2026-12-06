@@ -102,12 +102,17 @@ export default {
       'Účet narazil na limit serveru (počet projektů, oddílů a úkolů nebo velikost poznámek). Smažte, co už nepotřebujete, nebo požádejte správce serveru o vyšší limit.',
     'error.CROSS_SITE':
       'Požadavek nepřišel ze stránky Onwardu, a proto byl odmítnut. Otevřete aplikaci přímo a zkuste to znovu.',
+    'error.COMMAND_EXPIRED':
+      'Čekající změna je starší než 14 dní. Zkontrolujte aktuální stav a případně ji proveďte znovu.',
+    'error.COMMAND_KEY_CONFLICT':
+      'Čekající změnu se nepodařilo bezpečně zopakovat. Načtěte projekt znovu.',
 
     // ---------- import (N2) ----------
     'import.reason.EMPTY': 'Soubor neobsahuje žádné projekty ani úkoly. Vyberte jiný soubor.',
     'import.reason.TOO_LARGE':
       'Soubor je příliš velký (nejvýš 200 projektů, 2 000 oddílů, 5 000 úkolů a 20 000 řádků CSV). Rozdělte ho na menší části.',
     'import.reason.TOO_LARGE_FILE': 'Soubor je větší než 10 MB. Rozdělte ho na menší části.',
+    'import.reason.BACKUP_TOO_LARGE': 'Záloha překročila velikost povolenou serverem.',
     'import.reason.NOT_ONWARD_EXPORT':
       'Tento JSON není záloha z Onwardu. Pro import z jiné aplikace použijte CSV.',
     'import.reason.INVALID_JSON':
@@ -119,7 +124,7 @@ export default {
     'import.reason.UNREADABLE':
       'Soubor nejde přečíst. Vyberte soubor JSON nebo CSV v kódování UTF-8.',
     'import.reason.UNSUPPORTED':
-      'Podporované jsou soubory .json (záloha Onwardu) a .csv. Vyberte jiný soubor.',
+      'Podporované jsou zálohy .jsonl a .json z Onwardu a soubory .csv. Vyberte jiný soubor.',
     'import.warning.line': 'Řádek {line}: {text}',
     'import.warning.TEXT_TRUNCATED': 'Příliš dlouhý text byl zkrácen.',
     'import.warning.TITLE_EMPTY_SKIPPED': 'Řádek bez názvu byl vynechán.',
@@ -204,11 +209,16 @@ export default {
       'Your account has reached a server limit (number of projects, sections and tasks, or the size of notes). Delete what you no longer need, or ask the server administrator for a higher limit.',
     'error.CROSS_SITE':
       'The request did not come from the Onward page and was rejected. Open the app directly and try again.',
+    'error.COMMAND_EXPIRED':
+      'The queued change is over 14 days old. Check the current state and make it again if needed.',
+    'error.COMMAND_KEY_CONFLICT':
+      'The queued change could not be retried safely. Reload the project.',
 
     'import.reason.EMPTY': 'The file contains no projects or tasks. Choose another file.',
     'import.reason.TOO_LARGE':
       'The file is too large (at most 200 projects, 2,000 sections, 5,000 tasks and 20,000 CSV rows). Split it into smaller parts.',
     'import.reason.TOO_LARGE_FILE': 'The file is larger than 10 MB. Split it into smaller parts.',
+    'import.reason.BACKUP_TOO_LARGE': 'The backup exceeds the size allowed by the server.',
     'import.reason.NOT_ONWARD_EXPORT':
       'This JSON is not an Onward backup. To import from another app, use CSV.',
     'import.reason.INVALID_JSON':
@@ -219,7 +229,7 @@ export default {
       'The CSV has no column with the task name (e.g. CONTENT, Title or Name). Add the header and try again.',
     'import.reason.UNREADABLE': 'The file cannot be read. Choose a JSON or CSV file in UTF-8.',
     'import.reason.UNSUPPORTED':
-      'Supported files are .json (Onward backup) and .csv. Choose another file.',
+      'Supported files are .jsonl and .json Onward backups and .csv files. Choose another file.',
     'import.warning.line': 'Line {line}: {text}',
     'import.warning.TEXT_TRUNCATED': 'A text that was too long has been shortened.',
     'import.warning.TITLE_EMPTY_SKIPPED': 'A row without a name was skipped.',

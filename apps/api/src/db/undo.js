@@ -29,6 +29,49 @@ export async function undoOperation({ client, db }, { ownerId, opId, quotas }) {
         throw new DomainError('UNDO_STALE', `op ${opId}`);
       }
 
+      if (latest.backupImport === true && latest.type === 'data.import') {
+        const projectIds = /** @type {string[]} */ (latest.projectIds);
+        const filter = { ownerId, projectId: { $in: projectIds } };
+        const tasks = db.collection('tasks');
+        const [notes] = await tasks
+          .aggregate(
+            [
+              { $match: filter },
+              {
+                $group: {
+                  _id: null,
+                  bytes: { $sum: { $strLenBytes: { $ifNull: ['$note', ''] } } },
+                },
+              },
+            ],
+            { session },
+          )
+          .toArray();
+        const removedTasks = await tasks.deleteMany(filter, { session });
+        const removedSections = await db.collection('sections').deleteMany(filter, { session });
+        const removedProjects = await db
+          .collection('projects')
+          .deleteMany({ ownerId, _id: { $in: projectIds } }, { session });
+        await applyUsage(
+          db,
+          ownerId,
+          {
+            tasks: -removedTasks.deletedCount,
+            sections: -removedSections.deletedCount,
+            projects: -removedProjects.deletedCount,
+            noteBytes: -(notes?.bytes ?? 0),
+          },
+          session,
+          quotas,
+        );
+        await ops.updateOne(
+          { _id: opId, ownerId },
+          { $set: { undoneAt: new Date() } },
+          { session },
+        );
+        return { projectIds, changes: { projects: { upsert: [], remove: projectIds } } };
+      }
+
       /** @type {Record<string, { upsert: any[], remove: string[] }>} */
       const changes = {};
       const track = (c) => (changes[c] ??= { upsert: [], remove: [] });
