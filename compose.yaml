@@ -34,6 +34,8 @@ services:
 
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
+    # Compose bind-mountuje secrets/ s režimem 0600 a původním UID z hostitele.
+    user: '${ONWARD_API_UID:-1000}:1000'
     environment:
       NODE_ENV: production
       # TS8: heslo uživatele `onward` doplní API z MONGO_PASSWORD_FILE (src/config.js).

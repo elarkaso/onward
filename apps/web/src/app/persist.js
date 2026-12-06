@@ -60,8 +60,22 @@ export const persister = {
     const restored = await asyncPersister.restoreClient();
     if (logoutRevision() !== revision || !restored) return;
     // Po restartu už ani požadavek za letu, ani jeho časovač neběží.
+    const optimisticProjects = new Set();
     for (const mutation of restored.clientState.mutations) {
-      if (mutation.state.status === 'pending') mutation.state.isPaused = true;
+      if (mutation.state.status !== 'pending') continue;
+      mutation.state.isPaused = true;
+      const variables =
+        /** @type {{ projectId?: string, targetProjectId?: string } | undefined} */ (
+          mutation.state.variables
+        );
+      if (variables?.projectId) optimisticProjects.add(variables.projectId);
+      if (variables?.targetProjectId) optimisticProjects.add(variables.targetProjectId);
+    }
+    // Snímek může předcházet poslednímu zápisu na server (např. archivaci oddílu).
+    // Při otevření projektu ho ověřit, pokud by čtení nepřepsalo dosud neodeslanou změnu.
+    for (const query of restored.clientState.queries) {
+      const [type, id] = query.queryKey;
+      if (type === 'project' && !optimisticProjects.has(id)) query.state.isInvalidated = true;
     }
     return restored;
   },

@@ -15,11 +15,18 @@ if [ "${SMOKE_PROJECT+x}" ]; then
   exit 1
 fi
 
+api_uid=$(id -u)
+if [ "$api_uid" -eq 0 ]; then
+  echo 'Spusťte smoke jako neprivilegovaný vlastník souborů z npm run secrets.' >&2
+  exit 1
+fi
+
 project=onward-smoke-$(node --input-type=module -e 'import { randomBytes } from "node:crypto"; console.log(randomBytes(16).toString("hex"))')
 email=${SMOKE_EMAIL:-smoke@onward.local}
 password=${SMOKE_PASSWORD:-smoke-onward-2026}
 unset SMOKE_EMAIL SMOKE_PASSWORD
 export DOMAIN=localhost COOKIE_SECURE=true SESSION_COOKIE_MIGRATE_UNTIL='' COMPOSE_REMOVE_ORPHANS=false
+export ONWARD_API_UID="$api_uid"
 
 dc() { docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"; }
 
