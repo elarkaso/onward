@@ -1,8 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { clearCommands } from '../app/commandQueue.js';
 
-afterEach(() => cleanup());
+afterEach(async () => {
+  cleanup();
+  await clearCommands(); // každý test začíná s prázdnou frontou
+});
 
 // jsdom nezná matchMedia ani ResizeObserver; stačí rozhraní bez chování (desktop).
 if (!window.matchMedia) {

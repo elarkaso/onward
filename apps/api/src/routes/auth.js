@@ -109,17 +109,36 @@ export default async function authRoutes(
   };
   const guarded = { preHandler: app.requireUser };
 
-  /**
-   * TS7: odhlásí ostatní zařízení (záznamy v `sessions`). Zvýšená verze přihlášení
-   * zneplatní i cookie z doby před TS7 (`upgradeLegacySession` v plugins/auth.js).
-   */
-  async function revokeOtherSessions(request) {
-    const { deletedCount } = await sessions.deleteMany({
-      userId: request.userId,
-      _id: { $ne: request.sessionId },
-    });
-    await users.updateOne({ _id: request.userId }, { $inc: { sessionVersion: 1 } });
-    return deletedCount;
+  // Staré účty i relace před TS37 mají implicitně verzi 0, nezávisle na verzi staré cookie.
+  const atVersion = (version) => (version === 0 ? { $in: [null, 0] } : version);
+
+  /** Přepne účet a zachované zařízení atomicky. Reset ani jiná změna nemohou oživit relaci. */
+  async function revokeOtherSessions(request, passwordHash = undefined) {
+    const version = request.credentialVersion ?? 0;
+    return client.withSession((session) =>
+      session.withTransaction(async () => {
+        const changed = await users.updateOne(
+          { _id: request.userId, credentialVersion: atVersion(version) },
+          {
+            $inc: { credentialVersion: 1, sessionVersion: 1 },
+            ...(passwordHash === undefined ? {} : { $set: { passwordHash } }),
+          },
+          { session },
+        );
+        if (!changed.matchedCount) throw new DomainError('SESSION_REVOKED');
+        const kept = await sessions.updateOne(
+          { _id: request.sessionId, userId: request.userId, credentialVersion: atVersion(version) },
+          { $set: { credentialVersion: version + 1 } },
+          { session },
+        );
+        if (!kept.matchedCount) throw new DomainError('SESSION_REVOKED');
+        const { deletedCount } = await sessions.deleteMany(
+          { userId: request.userId, _id: { $ne: request.sessionId } },
+          { session },
+        );
+        return deletedCount;
+      }),
+    );
   }
 
   // TS5: `backupRetentionDays` = jak dlouho zálohy drží data smazaného účtu (text u smazání účtu).
@@ -151,7 +170,8 @@ export default async function authRoutes(
       });
       throw new DomainError('UNAUTHORIZED', 'bad credentials');
     }
-    await signIn(app, request, user);
+    if (!(await signIn(app, request, user)))
+      throw new DomainError('UNAUTHORIZED', 'bad credentials');
     audit(request, 'auth.login', {
       userId: user._id,
       ...describeDevice(request.headers['user-agent']),
@@ -191,7 +211,7 @@ export default async function authRoutes(
       }
       throw error;
     }
-    await signIn(app, request, user);
+    if (!(await signIn(app, request, user))) throw new DomainError('UNAUTHORIZED');
     audit(request, 'auth.register', { userId: user._id });
     return { user: publicUser(user) };
   });
@@ -216,8 +236,7 @@ export default async function authRoutes(
     const { currentPassword, newPassword } = parseInputWith(changePasswordSchema, request.body);
     const user = await verifyCurrentUser(request, currentPassword, 'password');
     assertStrongPassword(newPassword, user.email);
-    await users.updateOne({ _id: user._id }, { $set: { passwordHash: await hash(newPassword) } });
-    const revoked = await revokeOtherSessions(request);
+    const revoked = await revokeOtherSessions(request, await hash(newPassword));
     audit(request, 'auth.password_changed', { revokedSessions: revoked });
     return { user: publicUser(user) };
   });
@@ -225,7 +244,10 @@ export default async function authRoutes(
   /** TS7: přihlášená zařízení, toto první, ostatní od naposledy aktivního. */
   app.get('/api/auth/sessions', guarded, async (request) => {
     const found = await sessions
-      .find({ userId: request.userId })
+      .find({
+        userId: request.userId,
+        credentialVersion: atVersion(request.credentialVersion ?? 0),
+      })
       .sort({ lastSeenAt: -1 })
       .limit(200)
       .toArray();

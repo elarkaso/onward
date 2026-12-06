@@ -37,19 +37,18 @@ test('TS33: a persisted command survives HTTP failure, reload and a lost commit 
   await input.press('Enter');
   const task = page.getByRole('treeitem', { name: 'Odeslat právě jednou' });
   await expect(task).toBeVisible();
+  // Příkaz je ve frontě v zařízení a po první chybě v ní má i čas dalšího pokusu (TS41):
+  // obnovit lze, jakmile je uložený, snímek cache se nečeká.
   await expect
     .poll(() =>
       page.evaluate(
         () =>
           new Promise((resolve, reject) => {
-            const db = indexedDB.open('onward');
+            const db = indexedDB.open('onward-queue');
             db.onerror = () => reject(db.error);
             db.onsuccess = () => {
               const connection = db.result;
-              const req = connection
-                .transaction('query-cache')
-                .objectStore('query-cache')
-                .get('onward-cache');
+              const req = connection.transaction('commands').objectStore('commands').getAll();
               req.onerror = () => {
                 connection.close();
                 reject(req.error);
@@ -57,12 +56,10 @@ test('TS33: a persisted command survives HTTP failure, reload and a lost commit 
               req.onsuccess = () => {
                 connection.close();
                 resolve(
-                  req.result?.clientState.mutations.some(
-                    ({ state }) =>
-                      state.variables?.input?.title === 'Odeslat právě jednou' &&
-                      state.status === 'pending' &&
-                      state.failureCount === 1 &&
-                      !state.isPaused,
+                  req.result.some(
+                    ({ variables }) =>
+                      variables.input?.title === 'Odeslat právě jednou' &&
+                      typeof variables.retryAt === 'number',
                   ),
                 );
               };

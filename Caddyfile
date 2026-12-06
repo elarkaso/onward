@@ -5,7 +5,9 @@
 	# vývojové servery. Platí i pro /api (helmet ho v API vypíná, TLS končí tady).
 	@hsts not host localhost 127.0.0.1
 	header @hsts Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	handle /api/* {
+	@api path /api /api/*
+	handle @api {
+		header >Cache-Control "no-store"
 		reverse_proxy api:3000
 	}
 	handle {

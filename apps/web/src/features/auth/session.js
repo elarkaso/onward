@@ -1,6 +1,6 @@
 import { hashKey } from '@tanstack/react-query';
 import { keys } from '../../api/keys.js';
-import { clearPersistedCache, persister } from '../../app/persist.js';
+import { clearDeviceData, clearPersistedCache } from '../../app/persist.js';
 import { useUiStore } from '../../app/uiStore.js';
 
 /** Id posledního přihlášeného uživatele v tomto zařízení (komu patří uložená cache). */
@@ -43,5 +43,5 @@ export async function signOutOnUnauthorized(queryClient, code) {
   queryClient.getMutationCache().clear();
   const me = hashKey(keys.me);
   queryClient.removeQueries({ predicate: (query) => query.queryHash !== me });
-  await persister.removeClient();
+  await clearDeviceData();
 }

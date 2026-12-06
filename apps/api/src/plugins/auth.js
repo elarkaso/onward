@@ -21,8 +21,8 @@ const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
  *
  * TS7: cookie nese jen id přihlášení (`sid`) a přihlášení samo je záznam v kolekci
  * `sessions` (`userId`, zařízení, `createdAt`, `lastSeenAt`, `expiresAt` s TTL indexem).
- * Odhlášení, odvolání jednoho zařízení, změna hesla i smazání účtu záznam smažou, takže
- * zkopírovaná cookie přestane platit hned. Bez záznamu v DB nepomůže ani uniklý klíč.
+ * Odhlášení a odvolání zařízení mažou záznam. TS37: relace navíc platí jen pro verzi
+ * přihlašovacích údajů účtu, i když její zápis doběhl až po změně hesla.
  *
  * Klíč cookie může být pole (`[nový, starý, …]`): šifruje se prvním, dešifruje kterýmkoli
  * a cookie se starým klíčem dostane v odpovědi novou podobu (rotace klíče, config.js).
@@ -74,6 +74,12 @@ export async function registerAuth(
   const { db } = app.mongo;
   const users = db.collection('users');
   const sessions = db.collection('sessions');
+
+  function rejectSession(request, reason, userId = undefined) {
+    audit(request, 'auth.session_rejected', { reason, ...(userId ? { userId } : {}) });
+    request.session.delete();
+    throw new DomainError('SESSION_REVOKED', 'session revoked');
+  }
   // TS6: požadavků za minutu na přihlášeného uživatele (všechny trasy s `requireUser`).
   const userRequests = attemptLimiter({ name: 'user', max: userRateLimit, windowMs: 60_000 });
 
@@ -84,15 +90,31 @@ export async function registerAuth(
    */
   app.decorate('requireUser', async (request) => {
     const sid = request.session.get('sid') ?? (await upgradeLegacySession(request));
-    const session = await sessions.findOne({ _id: sid });
-    if (!session) {
-      // TS12: odhlášené nebo odvolané zařízení, nebo kopie cookie po odhlášení.
-      audit(request, 'auth.session_rejected', { reason: 'revoked' });
-      request.session.delete();
-      throw new DomainError('SESSION_REVOKED', 'session revoked');
+    // Jeden snímek: souběžný požadavek zachovaného zařízení nesmí vidět polovinu změny.
+    const [session] = await sessions
+      .aggregate(
+        [
+          { $match: { _id: sid } },
+          {
+            $lookup: {
+              from: 'users',
+              localField: 'userId',
+              foreignField: '_id',
+              pipeline: [{ $project: { _id: 0, credentialVersion: 1 } }],
+              as: 'account',
+            },
+          },
+        ],
+        { readConcern: { level: 'snapshot' } },
+      )
+      .toArray();
+    const user = session?.account[0];
+    if (!user || (session.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)) {
+      rejectSession(request, 'revoked');
     }
     request.userId = session.userId;
     request.sessionId = sid;
+    request.credentialVersion = session.credentialVersion ?? 0;
     userRequests.hit(session.userId);
     const now = new Date();
     if (now.getTime() - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {
@@ -123,38 +145,47 @@ export async function registerAuth(
     if (!userId) throw new DomainError('UNAUTHORIZED');
     const user = await users.findOne(
       { _id: userId },
-      { projection: { sessionVersion: 1, legacySessionsDisabled: 1 } },
+      { projection: { sessionVersion: 1, legacySessionsDisabled: 1, credentialVersion: 1 } },
     );
     if (
       !user ||
       user.legacySessionsDisabled ||
       (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)
     ) {
-      audit(request, 'auth.session_rejected', { reason: 'legacy_revoked', userId });
-      request.session.delete();
-      throw new DomainError('SESSION_REVOKED', 'session revoked');
+      rejectSession(request, 'legacy_revoked', userId);
     }
-    return signIn(app, request, user);
+    return (await signIn(app, request, user)) ?? rejectSession(request, 'legacy_revoked', userId);
   }
 }
 
 /**
  * Přihlásí uživatele v tomto zařízení (přihlášení, registrace): nový záznam v `sessions`
  * a jeho id v cookie. Obsah předchozí cookie (jiný účet, starý formát) se zahodí.
- * @returns {Promise<string>} id přihlášení
+ * @returns {Promise<string | null>} id přihlášení nebo null při změně verze během vydávání
  */
 export async function signIn(app, request, user) {
   const now = new Date();
   const sid = randomUUID();
-  await app.mongo.db.collection('sessions').insertOne({
+  const { db } = app.mongo;
+  const sessions = db.collection('sessions');
+  const credentialVersion = user.credentialVersion ?? 0;
+  await sessions.insertOne({
     _id: sid,
     userId: user._id,
+    credentialVersion,
     ...describeDevice(request.headers['user-agent']),
     createdAt: now,
     lastSeenAt: now,
     // Stejná doba jako platnost cookie; TTL index záznam potom smaže.
     expiresAt: new Date(now.getTime() + THIRTY_DAYS * 1000),
   });
+  const currentUser = await db
+    .collection('users')
+    .findOne({ _id: user._id }, { projection: { credentialVersion: 1 } });
+  if (!currentUser || (currentUser.credentialVersion ?? 0) !== credentialVersion) {
+    await sessions.deleteOne({ _id: sid });
+    return null;
+  }
   request.session.regenerate();
   request.session.set('sid', sid);
   return sid;

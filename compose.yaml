@@ -17,6 +17,8 @@ services:
     # entrypoint z hesla root (ops/mongo/entrypoint.sh).
     entrypoint: ['sh', '/ops/mongo/entrypoint.sh']
     command: ['--replSet', 'rs0', '--bind_ip_all', '--keyFile', '/tmp/mongo-keyfile']
+    environment:
+      MONGO_APP_DATABASES: ${ONWARD_DATABASE:-onward}
     volumes:
       - mongo-data:/data/db
       - ./ops/mongo:/ops/mongo:ro
@@ -39,7 +41,7 @@ services:
     environment:
       NODE_ENV: production
       # TS8: heslo uživatele `onward` doplní API z MONGO_PASSWORD_FILE (src/config.js).
-      MONGO_URL: mongodb://onward@mongo:27017/onward?directConnection=true&authSource=admin
+      MONGO_URL: mongodb://onward@mongo:27017/${ONWARD_DATABASE:-onward}?directConnection=true&authSource=admin
       MONGO_PASSWORD_FILE: /run/secrets/mongo_api_password
       SESSION_KEY_FILE: /run/secrets/session_key
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -100,7 +102,7 @@ services:
     build: { context: ops/backup }
     environment:
       # TS8: uživatel `backup` (role backup) jen čte; heslo z MONGO_PASSWORD_FILE (backup.sh).
-      MONGO_URL: mongodb://backup@mongo:27017/onward?directConnection=true&authSource=admin
+      MONGO_URL: mongodb://backup@mongo:27017/${ONWARD_DATABASE:-onward}?directConnection=true&authSource=admin
       MONGO_PASSWORD_FILE: /run/secrets/mongo_backup_password
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}

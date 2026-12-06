@@ -41,6 +41,8 @@ export default {
       few: 'Jste offline. {changes} čekají v tomto zařízení a odešlou se po připojení.',
       other: 'Jste offline. {changes} čeká v tomto zařízení a odešle se po připojení.',
     },
+    'offline.unsaved':
+      'Jste offline. Nepodařilo se uložit v tomto zařízení: {changes}. Po zavření stránky se neuložené změny ztratí.',
     'offline.server': {
       one: 'Server je nedostupný. {changes} se odešle, jakmile bude.',
       few: 'Server je nedostupný. {changes} se odešlou, jakmile bude.',
@@ -91,6 +93,8 @@ export default {
       other:
         'You are offline. {changes} are waiting on this device and will be sent when you reconnect.',
     },
+    'offline.unsaved':
+      'You are offline. Saving on this device failed: {changes}. Closing the page discards unsaved changes.',
     'offline.server': {
       one: 'The server is unreachable. {changes} will be sent as soon as it is back.',
       other: 'The server is unreachable. {changes} will be sent as soon as it is back.',

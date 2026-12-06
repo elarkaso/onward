@@ -71,6 +71,10 @@ export async function buildApp({ mongo, config, logger = false }) {
   });
 
   registerErrorHandling(app);
+  // TS39: platí i pro chyby z parseru, autentizace a ochrany původu.
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
   app.addHook('onRequest', rejectCrossSite);
   // HSTS posílá Caddy (tam končí TLS) a jen pro skutečnou doménu, ne pro localhost (TS1).
   await app.register(helmet, { strictTransportSecurity: false });

@@ -97,7 +97,7 @@ test.describe('N7 offline / PWA', () => {
     await addTasks(page, ['Napsáno offline']);
     await expect(banner).toContainText('1 změna čeká v tomto zařízení');
 
-    await page.waitForTimeout(1500);
+    // Banner se ukáže až po potvrzeném zápisu do fronty (TS41): obnovit lze hned, bez čekání.
     await page.reload(); // stále offline: změna i fronta přežily zavření stránky
     await expect(page.getByRole('treeitem', { name: 'Napsáno offline' })).toBeVisible();
     await expect(banner).toContainText('1 změna čeká');
@@ -110,5 +110,50 @@ test.describe('N7 offline / PWA', () => {
         return (await res.json()).tasks.map((t) => t.title);
       })
       .toEqual(['Napsáno offline']);
+  });
+
+  test('two offline tabs keep their changes independently, also through a reload, and both are sent after reconnecting @pwa', async ({
+    page,
+    context,
+  }) => {
+    await login(page);
+    await createProject(page, 'Dvě karty');
+    const projectUrl = page.url();
+    const projectId = projectUrl.split('/p/')[1];
+    await page.reload();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
+    await expect(page.getByRole('heading', { name: 'Dvě karty', level: 1 })).toBeVisible();
+    await page.waitForTimeout(1500);
+
+    const other = await context.newPage();
+    await other.goto(projectUrl);
+    await other.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
+    await expect(other.getByRole('heading', { name: 'Dvě karty', level: 1 })).toBeVisible();
+    await context.setOffline(true);
+
+    await addTasks(page, ['Z první karty']);
+    await addTasks(other, ['Z druhé karty']);
+    await expect(
+      page.getByRole('status').filter({ hasText: '1 změna čeká v tomto zařízení' }),
+    ).toBeVisible();
+    await expect(
+      other.getByRole('status').filter({ hasText: '1 změna čeká v tomto zařízení' }),
+    ).toBeVisible();
+
+    // Obnovení hned po potvrzení: každá karta má svou změnu, druhá ji nepřepsala.
+    await other.reload();
+    await expect(other.getByRole('treeitem', { name: 'Z druhé karty' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('treeitem', { name: 'Z první karty' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '1 změna čeká' })).toBeVisible();
+
+    await context.setOffline(false);
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/projects/${projectId}`);
+        return (await res.json()).tasks.map((t) => t.title).sort();
+      })
+      .toEqual(['Z druhé karty', 'Z první karty']);
+    await other.close();
   });
 });

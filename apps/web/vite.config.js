@@ -78,7 +78,8 @@ export default defineConfig(({ isPreview }) => ({
   },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.js'],
+    // IndexedDB pro frontu příkazů (TS41) a cache (N7) je v testech skutečná (simulovaná), ne maketa.
+    setupFiles: ['fake-indexeddb/auto', './src/test/setup.js'],
     css: { modules: { classNameStrategy: 'non-scoped' } },
     restoreMocks: true,
   },

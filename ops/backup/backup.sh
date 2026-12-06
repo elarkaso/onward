@@ -14,10 +14,15 @@
 #   4. značka $BACKUP_DIR/.last-success (backup-healthcheck) a ping BACKUP_PING_URL
 #      (healthchecks.io a podobné: `<url>/start`, `<url>`, `<url>/fail`)
 #
+# Oprávnění (TS38): umask 077, složka 0700, rozpracované i hotové soubory (a při každém běhu
+# i starší archivy) 0600, i když záloha není šifrovaná. Složku, kterou nejde zabezpečit,
+# záloha nepoužije.
+#
 # Přihlášení (TS8): MONGO_URL s uživatelem `backup` bez hesla + MONGO_PASSWORD_FILE (Docker secret).
 # Heslo jde do mongodump přes dočasný konfigurační soubor 0600, ne přes příkazovou řádku
 # (ta je vidět v `ps`). MONGO_URL s heslem uvnitř (bez MONGO_PASSWORD_FILE) funguje také.
 set -Eeuo pipefail
+umask 077
 
 : "${MONGO_URL:?MONGO_URL is required}"
 DIR=${BACKUP_DIR:-/backup}
@@ -50,13 +55,18 @@ once() {
   trap 'log "FAILED (line $LINENO)"; ping_monitor /fail' ERR
   ping_monitor /start
 
+  # TS38: soukromá složka i soubory dřív, než vznikne první bajt zálohy.
+  mkdir -p "$DIR"
+  chmod 0700 "$DIR"
+  find "$DIR" -maxdepth 1 -type f \( -name 'onward-*' -o -name '.partial-*' -o -name '.last-success' \) \
+    -exec chmod 0600 {} +
+
   stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
   name="onward-$stamp.archive.gz"
   if [ -n "$RECIPIENTS" ]; then
     name="$name.age"
     for key in ${RECIPIENTS//,/ }; do args+=(-r "$key"); done
   fi
-  tmp="$DIR/.partial-$name"
 
   if [ -n "${MONGO_PASSWORD_FILE:-}" ]; then
     cfg=$(mktemp) # 0600
@@ -64,14 +74,15 @@ once() {
     printf "password: '%s'\n" "${password//\'/\'\'}" >"$cfg"
     auth=(--config="$cfg")
   fi
+  tmp=$(mktemp "$DIR/.partial-$name.XXXXXXXX")
 
   if [ -n "$RECIPIENTS" ]; then
-    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet | age "${args[@]}" -o "$tmp"
+    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet | age "${args[@]}" >"$tmp"
   else
     log "WARNING: archive is not encrypted (set BACKUP_AGE_RECIPIENTS)"
-    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive="$tmp" --quiet
+    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet >"$tmp"
   fi
-  mv "$tmp" "$DIR/$name"
+  mv -fT "$tmp" "$DIR/$name"
 
   if [ -n "$REMOTE" ]; then
     rclone copyto --quiet "$DIR/$name" "$REMOTE/$name"

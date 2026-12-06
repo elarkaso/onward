@@ -586,12 +586,63 @@ services:
 | Vývoj | `docker compose -f compose.yaml -f compose.dev.yaml up -d mongo`, potom `npm run dev`: Vite na 5173 s proxy `/api` a API přes `node --watch` na 3000 |
 | Připojení k DB | vývoj `mongodb://localhost:27017/onward?directConnection=true`, kontejner `mongodb://mongo:27017/onward?directConnection=true`. `directConnection` obchází zjišťování členů replica setu, takže stejný set funguje z hostitele i ze sítě Compose. **Aktualizace (TS8):** adresa nese uživatele bez hesla (`mongodb://onward@…&authSource=admin`); heslo API doplní ze souboru `MONGO_PASSWORD_FILE` (ve vývoji `secrets/mongo_api_password`). |
 | Produkce | Do `.env` vedle `compose.yaml` uložte `DOMAIN=onward.example.cz` (DNS musí směřovat na server). Soubory `secrets/` vytvořte přes `npm run secrets` jako neprivilegovaný uživatel; pokud `id -u` není 1000, uložte jeho číselné UID do `ONWARD_API_UID` v `.env`. Ponechte souborům práva `0600`. Spusťte `docker compose up -d --build` a zvenku ověřte `curl --fail https://onward.example.cz/api/health` bez vypnutí kontroly TLS. Web bez názvu odmítne start; `DOMAIN=localhost` je jen pro místní HTTPS. |
-| Zálohy | **Aktualizace (TS5):** služba `backup` (image `ops/backup`): denně `mongodump --gzip`, archiv šifrovaný nástrojem `age` na veřejný klíč `BACKUP_AGE_RECIPIENTS` (soukromý klíč mimo server), kopie mimo server přes rclone (`BACKUP_RCLONE_REMOTE`, přístup v `secrets/backup.env`; nešifrovaný archiv server neopustí). Lokálně i vzdáleně drží `BACKUP_KEEP_DAYS` (výchozí 14) dní; staré archivy maže až úspěšný běh. Healthcheck kontejneru = poslední úspěšná záloha mladší než 26 h, `BACKUP_PING_URL` = ping monitoringu (healthchecks.io). Obnova: `docker compose stop api`, potom `docker compose run --rm -v ./onward-backup.key:/key:ro backup restore --identity /key /backup/onward-….age`, nebo bez klíče na serveru `age -d -i klíč archiv \| ssh server docker compose exec -T backup restore -`. Zkouška obnovy vedle ostré DB: `--to-db onward_test`. Obnovu ověřuje test `apps/api/test/backup.test.js` v CI. Data smazaného účtu zůstávají v zálohách nejvýš `BACKUP_KEEP_DAYS` dní; dialog smazání účtu to uživateli říká. |
-| Bezpečnost DB | Port MongoDB se v produkci nepublikuje (jen interní síť Compose). **Aktualizace (TS8):** autentizace je zapnutá (`--keyFile`, klíč odvodí `ops/mongo/entrypoint.sh` z hesla `root`). Uživatelé `root`, `onward` (`readWrite` na `onward`, ve vývoji i `onward_e2e`) a `backup` (role `backup`) s hesly z Docker secrets (`npm run secrets`); zakládá je idempotentně healthcheck (`ops/mongo/healthcheck.js`) na novém i starém svazku. Obnova zálohy běží s heslem `root` (`ops/backup/restore.sh`). **Aktualizace (TS21):** klíč v `/tmp` se před zápisem smaže, takže kontejner nastartuje i po restartu (soubor z minulého startu jádro s `fs.protected_regular` rootovi přepsat nedovolí). |
-| Bezpečnostní hlavičky | **TS1:** Caddy posílá aplikaci CSP (jen vlastní původ, bez inline skriptů a `eval`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` a `Cross-Origin-Opener-Policy`; HSTS jen pro skutečnou doménu (ne `localhost`), i pro `/api`. Odpovědím `/api` ostatní hlavičky nastavuje helmet. Téma a jazyk před vykreslením nastavuje `public/boot.js` (dřív inline skript), Zod ve webu běží bez JIT (`zod-config.js`). `vite preview` čte hlavičky z Caddyfile, takže E2E projekt `pwa` běží pod stejnou CSP. |
+| Zálohy | Služba `backup` denně vytváří archiv MongoDB. `BACKUP_AGE_RECIPIENTS` zapíná šifrování pomocí age; soukromý klíč patří mimo server. Rclone (`BACKUP_RCLONE_REMOTE`, přístup v `secrets/backup.env`) odesílá jen šifrované archivy. Retence `BACKUP_KEEP_DAYS` (výchozí 14 dní) platí lokálně i vzdáleně; staré archivy maže až úspěšný běh. Zdravá služba má úspěšnou zálohu mladší než 26 h; `BACKUP_PING_URL` umožní sledování zvenku. Data smazaného účtu mohou do vypršení retence zůstat v záloze. Viz [Ochrana a obnova serverových záloh](#ochrana-a-obnova-serverových-záloh). |
+| Bezpečnost DB | Port MongoDB se v produkci nepublikuje. Uživatel `onward` má `readWrite` jen na aktivní databázi z `ONWARD_DATABASE` (výchozí `onward`, ve vývoji má navíc `onward_e2e`); uživatel `backup` má roli `backup`. Hesla dodává `npm run secrets`; účty spravuje healthcheck MongoDB. Obnova používá `root` jen pro konkrétní běh. Klíč replica setu se odvozuje z hesla `root`; `ops/mongo/entrypoint.sh` soubor klíče před zápisem smaže, aby šel kontejner znovu nastartovat (TS21). |
+| Bezpečnostní hlavičky | **TS1:** Caddy posílá aplikaci CSP (jen vlastní původ, bez inline skriptů a `eval`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` a `Cross-Origin-Opener-Policy`; HSTS jen pro skutečnou doménu (ne `localhost`), i pro `/api`. Odpovědím `/api` ostatní hlavičky nastavuje helmet. Téma a jazyk před vykreslením nastavuje `public/boot.js` (dřív inline skript), Zod ve webu běží bez JIT (`zod-config.js`). `vite preview` čte hlavičky z Caddyfile, takže E2E projekt `pwa` běží pod stejnou CSP. **TS39:** přímé API i Caddy posílají `Cache-Control: no-store` pro API; pravidla statických souborů ani IndexedDB se tím nemění. |
 | Účty | Registrace v UI (`/registrace`, N11). **Aktualizace (TS4):** výchozí je `REGISTRATION=closed` v API i v compose; `REGISTRATION=open` ji otevře každému (v produkci s varováním v logu při startu), `REGISTRATION_CODE=…` ji pustí jen s kódem pozvánky (i bez `REGISTRATION=open`). Nové heslo (registrace, změna, CLI) nesmí být mezi ~46 000 nejčastějšími hesly z úniků ani e-mailem účtu (`WEAK_PASSWORD`). CLI `npm run user:create -w apps/api` zakládá účty i mění hesla (obnova zapomenutého hesla). `TRUST_PROXY` = adresy proxy před API (v compose `uniquelocal`), aby limity pokusů viděly skutečné IP. Limity pokusů: `LOGIN_RATE_LIMIT` (přihlášení za 15 min pro IP + e-mail, výchozí 10; na samotnou IP 5×; na změnu hesla a smazání účtu stejný počet na uživatele) a `REGISTER_RATE_LIMIT` (registrace za hodinu z jedné IP, výchozí 5). `COOKIE_SECURE` přepíše příznak `Secure` cookie (v compose `true`). Odvolané přihlášení (změna hesla, „Odhlásit ostatní zařízení“, smazání účtu) vrací 401 `SESSION_REVOKED` a klient smaže data uložená v zařízení (TS3). **Aktualizace (TS6, TS7):** limity podle adresy berou IPv6 po sítích /64; přihlášený uživatel má limit `USER_RATE_LIMIT` (600 požadavků za minutu) a kvóty `QUOTA_*` (1 000 projektů, 10 000 oddílů, 50 000 úkolů, 5 000 úkolů v projektu, 50 MiB poznámek; 403 `QUOTA_EXCEEDED`). Stránka Účet ukazuje přihlášená zařízení a odhlásí jednotlivé; odhlášení smaže záznam přihlášení. Klíč cookie jde rotovat (`npm run secrets -- --rotate-session-key`). Všechny proměnné popisuje `.env.example`. |
 | Logy a zdraví | pino JSON na stdout. `GET /api/health` slouží jako healthcheck kontejneru `api`. **Aktualizace (TS12):** bezpečnostní události mají vlastní řádek s polem `event` (`auth.login_failed`, `rate_limited`, `security.cross_site`, `auth.password_changed`, `auth.sessions_revoked`, `auth.account_deleted` …, `apps/api/src/http/audit.js`); e-mail jen jako pseudonym `emailHash` (HMAC). Docker logy rotuje (`json-file`, 5 × 10 MB na službu, `x-logging` v `compose.yaml`). Restarty, zastavené kontejnery a `unhealthy` hlásí `ops/monitor/check.sh` z cronu hostitele (stdout a volitelně `MONITOR_PING_URL`). |
 | CI | GitHub Actions (`.github/workflows/ci.yml`) na push do `main` a na pull requesty. Joby: `checks` (aktuálnost `tokens.css`, ESLint, `prettier --check`, build webu), `test` (domain, API s Testcontainers a web zvlášť), `e2e` (Playwright v Chromiu nad MongoDB z `npm run db:up`, při selhání artefakt s HTML reportem a `test-results`) a `images` (build Dockerfile `api`, `web` a `backup` s cache v GHA, až po zelených `checks`, `test` a `e2e`). Z `main` se image pushnou do GHCR jako `ghcr.io/<owner>/<repo>/api`, `/web` a `/backup` s tagy `sha-<commit>` a `latest`, na PR se jen sestaví. **Aktualizace (TS10):** akce připnuté SHA, základní image digestem, `checks` spouští `npm audit --omit=dev --audit-level=high`, `images` skenuje každý image Trivy (CRITICAL/HIGH s opravou = chyba) před publikováním; aktualizace navrhuje Dependabot (`.github/dependabot.yml`: npm, actions, docker, docker-compose). **Aktualizace (TS15):** verzi Node pro CI určuje `.nvmrc` (24, stejná hlavní verze jako `node:24-alpine` v obou Dockerfile); `checks` selže, když se `.nvmrc` a `FROM node:…` rozejdou. **Aktualizace (TS16, TS17):** `checks` spouští `npm run typecheck`. Nový job `smoke` (`npm run smoke`, `scripts/smoke.sh`) sestaví image, spustí `compose.yaml` bez zálohy, založí účet přes CLI a pustí Playwright proti `https://localhost` (hlavičky a komprese z Caddy, směrování `/api`, `try_files`, TS9 a `TRUST_PROXY` za Caddy, přihlášení, start bez sítě); nakonec restartuje MongoDB (TS21). `images` publikuje až po zeleném `smoke`. |
+
+#### Ochrana a obnova serverových záloh
+
+Adresář `./backup` má režim `0700`, archivy a rozpracované soubory `0600` i bez age.
+Při aktualizaci omezte práva starých záloh hned, jako vlastník souborů nebo správce hostitele:
+
+```sh
+chmod 0700 ./backup
+find ./backup -maxdepth 1 -type f \( -name 'onward-*.archive.gz' -o -name 'onward-*.archive.gz.age' -o -name '.partial-*' \) \
+  -exec chmod 0600 {} +
+```
+
+Zkontrolujte i případné další kopie. Změna práv nezabezpečí data, která už někdo zkopíroval.
+
+Obnova připraví novou databázi. Nikdy nezapisuje do používané databáze ani sama nepřepne API.
+Pro zkoušku za provozu použijte nové jméno `--to-db` bez `--credentials-from`: účty nebudou
+mít hesla. Pro ostrou obnovu si poznamenejte dosavadní `ONWARD_DATABASE` (bez nastavení je
+`onward`), zastavte web, API a zálohu a použijte ho jako `--credentials-from`. `--from-db`
+je jméno **uvnitř archivu** (bez něj se použije právě nastavená databáze). Jméno `--to-db`
+musí být nové; uveďte jméno odlišné od původní databáze, např. `onward_recovered`.
+Nejdřív sestavte aktuální image `backup` (`docker compose build backup`).
+
+```sh
+docker compose stop web api backup
+docker compose run --rm --no-deps -T \
+  -v ./secrets/mongo_root_password:/run/secrets/mongo_root_password:ro \
+  -v ./onward-backup.key:/key:ro \
+  -e MONGO_RESTORE_PASSWORD_FILE=/run/secrets/mongo_root_password \
+  backup restore --identity /key --from-db onward --to-db onward_recovered \
+  --credentials-from onward /backup/onward-DATUM.archive.gz.age
+```
+
+Bez klíče na serveru pošlete `age -d -i klíč archiv` přes SSH do téhož příkazu
+`docker compose run … -T`, s `-` místo cesty k archivu, bez `--identity` a bez mountu `/key`.
+Pokud obnova skončí chybou nebo se přeruší proud, neměňte `.env`; původní služby můžete
+spustit s dosavadním nastavením.
+
+Po úspěšném dokončení zkontrolujte potřebné účty a data v nové databázi. Relace ani hesla
+z archivu se nepřenášejí. Stávající heslo převezme jen účet se shodným ID a e-mailem;
+ostatním ho nastaví správce přes `user:create`.
+
+1. Ještě se zastaveným API spusťte `npm run secrets -- --rotate-session-key` a hned poté
+   `npm run secrets -- --drop-previous-session-key`. Původní cookies pak nebudou platit ani při návratu.
+2. Do `.env` uložte `ONWARD_DATABASE=onward_recovered`. Spusťte `docker compose up -d --wait mongo api`.
+   Compose znovu použije stejný svazek a nastaví MongoDB práva pro novou databázi; web zůstane zastavený.
+3. Ověřte obnovená data a přihlášení. Až pak spusťte `docker compose up -d --wait web`
+   a `docker compose up -d backup`.
+   Pokud ověření neprojde, ještě před zpřístupněním webu zastavte API, vraťte původní
+   `ONWARD_DATABASE` a stejným postupem spusťte nejdřív MongoDB a API, potom web a zálohu.
+   Nový klíč cookie ponechte. Po obnovení provozu prostý návrat přepíše pohled na novější zápisy;
+   případný další rollback proto nejdřív posuďte a ověřte jako novou obnovu.
 
 ## 7. Rizika a otevřené otázky
 

@@ -68,6 +68,27 @@ test('Caddy: /api/* jde do API, ostatní cesty na index.html (try_files)', async
   expect(await deep.text()).toContain('<div id="root">');
 });
 
+test('TS39 za Caddy: účty, relace a chybové odpovědi se nesmí ukládat do HTTP cache', async ({
+  request,
+}) => {
+  const anonymous = await request.get('/api/projects');
+  expect(anonymous.status()).toBe(401);
+  expect(anonymous.headers()['cache-control']).toBe('no-store');
+  const login = await request.post('/api/auth/login', {
+    data: { email: EMAIL, password: PASSWORD },
+  });
+  expect(login.ok()).toBe(true);
+  expect(login.headers()['cache-control']).toBe('no-store');
+  for (const path of ['/api/auth/me', '/api/auth/sessions', '/api/projects', '/api/export']) {
+    const response = await request.get(path);
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['cache-control']).toBe('no-store');
+  }
+  const missing = await request.get('/api');
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()['cache-control']).toBe('no-store');
+});
+
 test('TS9 za Caddy: změna z cizího webu 403, z vlastního původu (Origin = Host) projde', async ({
   request,
 }) => {

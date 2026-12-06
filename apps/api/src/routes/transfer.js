@@ -76,7 +76,6 @@ export default async function transferRoutes(app) {
         'content-disposition',
         attachment(`onward-zaloha-${date}.${asBackup ? 'jsonl' : 'json'}`),
       )
-      .header('cache-control', 'no-store')
       .type(`${asBackup ? BACKUP_MEDIA_TYPE : 'application/json'}; charset=utf-8`)
       .send(stream);
   });
@@ -89,7 +88,6 @@ export default async function transferRoutes(app) {
     const name = project.name.replace(/[\\/:*?"<>|]+/g, '-');
     return reply
       .header('content-disposition', attachment(`${name}.csv`))
-      .header('cache-control', 'no-store')
       .type('text/csv; charset=utf-8')
       .send(projectToCsv(state, id));
   });

@@ -61,20 +61,25 @@ try {
   await ensureIndexes(mongo.db);
   const passwordHash = await hash(password); // argon2id s bezpečnými výchozími parametry
   const users = mongo.db.collection('users');
-  const existing = await users.findOne({ email }, { projection: { _id: 1 } });
-  await users.updateOne(
+  const { value: user, lastErrorObject } = await users.findOneAndUpdate(
     { email },
     {
       $set: { passwordHash },
-      // Cookie z doby před TS7 (verze přihlášení `sv`) přestanou platit.
-      $inc: { sessionVersion: 1 },
+      $inc: { credentialVersion: 1, sessionVersion: 1 },
       $setOnInsert: { _id: randomUUID(), email, opSeq: 0, createdAt: new Date() },
     },
-    { upsert: true },
+    { upsert: true, returnDocument: 'after', includeResultMetadata: true },
   );
-  // TS7: nové heslo odhlásí všechna zařízení (záznamy přihlášení).
-  if (existing) await mongo.db.collection('sessions').deleteMany({ userId: existing._id });
-  console.log(existing ? `Heslo účtu ${email} změněno.` : `Účet ${email} založen.`);
+  if (lastErrorObject?.updatedExisting) {
+    // Verze už neplatí; úklid nesmí smazat přihlášení novým heslem po tomto resetu.
+    await mongo.db.collection('sessions').deleteMany({
+      userId: user._id,
+      $or: [{ credentialVersion: { $lt: user.credentialVersion } }, { credentialVersion: null }],
+    });
+  }
+  console.log(
+    lastErrorObject?.updatedExisting ? `Heslo účtu ${email} změněno.` : `Účet ${email} založen.`,
+  );
 } finally {
   await mongo.client.close();
 }

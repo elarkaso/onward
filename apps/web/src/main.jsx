@@ -5,8 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { IconSprite } from './ui/Icon.jsx';
-import { isLogoutPending } from './app/logoutIntent.js';
-import { persistOptions } from './app/persist.js';
+import { persistOptions, recoverQueuedCommands, startQueuedCommands } from './app/persist.js';
 import { setupPwa } from './app/pwa.js';
 import { queryClient } from './app/queryClient.js';
 import { router } from './app/router.jsx';
@@ -28,13 +27,12 @@ createRoot(document.getElementById('root')).render(
     <ThemeSync />
     <IconSprite />
     <LogoutBoundary client={queryClient}>
-      {/* N7: data a čekající změny se ukládají v zařízení; po obnovení se fronta odešle. */}
+      {/* N7: data se ukládají v zařízení; čekající změny (TS41) ve vlastní frontě, která se po obnovení odešle. */}
       <PersistQueryClientProvider
         client={queryClient}
         persistOptions={persistOptions}
-        onSuccess={() => {
-          if (!isLogoutPending()) return queryClient.resumePausedMutations();
-        }}
+        onSuccess={() => startQueuedCommands(queryClient)}
+        onError={() => recoverQueuedCommands(queryClient)}
       >
         <RouterProvider router={router} />
       </PersistQueryClientProvider>

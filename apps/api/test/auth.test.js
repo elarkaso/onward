@@ -54,4 +54,29 @@ describe('auth (UC-15)', () => {
     const res = await new Client(ctx.app).get('/api/health');
     expect(res.statusCode).toBe(200);
   });
+
+  it('zakazuje HTTP cache pro data účtu i chyby před obsluhou trasy (TS39)', async () => {
+    const user = await ctx.signUp();
+    const anonymous = new Client(ctx.app);
+    const invalid = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: '{',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.headers['cache-control']).toBe('no-store');
+    const cases = /** @type {const} */ ([
+      [await user.get('/api/auth/me'), 200],
+      [await user.get('/api/auth/sessions'), 200],
+      [await user.get('/api/projects'), 200],
+      [await user.get('/api/export'), 200],
+      [await anonymous.get('/api/projects'), 401],
+      [await anonymous.get('/api/neexistuje'), 404],
+    ]);
+    for (const [response, status] of cases) {
+      expect(response.statusCode).toBe(status);
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+  });
 });

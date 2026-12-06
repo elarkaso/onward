@@ -3,6 +3,7 @@ import {
   confirmLogout,
   isLogoutPending,
   logoutRevision,
+  subscribeAccountChange,
   subscribeLogout,
 } from '../../app/logoutIntent.js';
 import { useT } from '../../i18n/index.js';
@@ -52,6 +53,18 @@ export function LogoutBoundary({ client, children }) {
   const retry = useCallback(
     () => retryLogout(client, revision).catch(() => {}),
     [client, revision],
+  );
+
+  // TS41: jiná karta smazala data zařízení (jiný účet, 401). Data a čekající příkazy v paměti
+  // této karty patří předchozímu přihlášení a nesmí se odeslat pod novým.
+  useEffect(
+    () =>
+      subscribeAccountChange(() => {
+        void client.cancelQueries().then(() => {
+          client.clear();
+        });
+      }),
+    [client],
   );
 
   useEffect(() => {

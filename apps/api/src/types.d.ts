@@ -19,6 +19,8 @@ declare module 'fastify' {
     userId?: string;
     /** Id přihlášení v kolekci `sessions` (TS7). */
     sessionId?: string;
+    /** Verze přihlašovacích údajů ověřená pro tuto relaci (TS37). */
+    credentialVersion?: number;
   }
 }
 
@@ -31,6 +33,7 @@ interface UserDoc {
   opSeq: number;
   /** N11, přechod na TS7: verze přihlášení starších cookie */
   sessionVersion?: number;
+  credentialVersion?: number;
   legacySessionsDisabled?: boolean;
   /** TS6: využití účtu */
   usage?: Record<string, number>;
@@ -41,6 +44,7 @@ interface UserDoc {
 interface SessionDoc {
   _id: string;
   userId: string;
+  credentialVersion?: number;
   browser?: string | null;
   os?: string | null;
   createdAt: Date;

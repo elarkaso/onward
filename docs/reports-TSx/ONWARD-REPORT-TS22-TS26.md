@@ -12,6 +12,9 @@ Verze 1.0 · 6. 12. 2026 · navazuje na [`TECHDEBT-AND-SECURITY.md`](../TECHDEBT
 
 ## Obnova serverové zálohy
 
+> Historický postup. Od TS40 se záloha obnovuje do nové databáze; použijte
+> [aktuální provozní návod](../ONWARD-ARCHITEKTURA.md#ochrana-a-obnova-serverových-záloh).
+
 Používejte API a image `backup` z této nebo novější verze. Před obnovou do používané databáze zastavte API, aby se neměnily účty a nevznikaly nové relace. Spusťte ho až po úspěšné obnově a ověření dat. Příklad pro šifrovaný archiv v připojeném adresáři `/backup`:
 
 ```sh

@@ -8,7 +8,8 @@ import {
 } from '@onward/domain';
 import { MutationObserver, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { isLogoutPending, logoutRevision } from '../app/logoutIntent.js';
+import { commandKey, discardCommand, saveCommand, updateCommand } from '../app/commandQueue.js';
+import { accountToken, isLogoutPending, isSameAccount } from '../app/logoutIntent.js';
 import { errorMessage } from '../errors.js';
 import { showToast, useUndoStore } from '../features/undo/store.js';
 import {
@@ -54,21 +55,22 @@ const pendingInScope = (queryClient, scopeId) =>
 
 /**
  * Proměnné mutace = vše, co je potřeba k odeslání. Jsou to čistá data, aby šla
- * uložit do IndexedDB a odeslat i po zavření a znovuotevření aplikace (N7).
+ * uložit do IndexedDB (fronta, TS41) a odeslat i po zavření a znovuotevření aplikace (N7).
  * @typedef {keyof typeof import('@onward/domain').COMMANDS} CommandType
  * @typedef {{ changes: import('@onward/domain').Changes, opId?: string | null, rev?: Record<string, number>,
  *   replayed?: boolean, projectIds?: string[] }} CommandResult
  * @typedef {{ type: CommandType, input: any, projectId?: string, targetProjectId?: string,
- *   requestId?: string, retryAt?: number, accountRevision?: string }} CommandVariables
+ *   requestId?: string, queueKey?: string, retryAt?: number, accountRevision?: string }} CommandVariables
+ *   `queueKey` má jen příkaz uložený před TS33, který `requestId` nemá.
  */
 
 /** Odeslání příkazu na server podle kontraktu API. */
 async function sendCommand(/** @type {CommandVariables} */ variables) {
   const { type, input, requestId, retryAt } = variables;
-  const revision = (variables.accountRevision ??= logoutRevision());
+  const revision = (variables.accountRevision ??= accountToken());
   const remaining = (retryAt ?? 0) - Date.now();
   if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
-  if (isLogoutPending() || logoutRevision() !== revision) throw new ApiError(401, 'UNAUTHORIZED');
+  if (isLogoutPending() || !isSameAccount(revision)) throw new ApiError(401, 'UNAUTHORIZED');
   const [method, path, body] = COMMAND_HTTP[type](input);
   try {
     return await request(method, path, { body, requestId });
@@ -76,7 +78,10 @@ async function sendCommand(/** @type {CommandVariables} */ variables) {
     const status = error?.status;
     if (requestId && (status === 408 || status === 429 || (status >= 500 && status < 600))) {
       error.retryableCommand = true;
-      if (error.retryAfterMs) variables.retryAt = Date.now() + error.retryAfterMs;
+      if (error.retryAfterMs) {
+        variables.retryAt = Date.now() + error.retryAfterMs;
+        void updateCommand(commandKey(variables), { retryAt: variables.retryAt });
+      }
     }
     throw error;
   }
@@ -99,6 +104,11 @@ export function registerCommandDefaults(queryClient) {
     mutationFn: sendCommand,
     retry: shouldRetry,
     retryDelay,
+
+    /** Příkaz skončil (odeslán, nebo definitivně odmítnut): zmizí i z fronty v zařízení. */
+    onSettled: (_data, _error, /** @type {CommandVariables} */ variables) => {
+      void discardCommand(commandKey(variables));
+    },
 
     /** Sloučí změny ze serveru (autorita) a zapamatuje si operaci pro „Zpět“. */
     onSuccess: (data, /** @type {CommandVariables} */ variables) => {
@@ -205,6 +215,23 @@ async function applyOptimistic(queryClient, type, input, projectId, targetProjec
 }
 
 /**
+ * Po obnově stránky promítne do cache příkazy z fronty, které uložená cache ještě neobsahovala.
+ * Příkaz, který nejde nad cache provést, se přesto odešle a rozhodne server.
+ * @param {import('@tanstack/react-query').QueryClient} queryClient
+ * @param {{ variables: CommandVariables }[]} commands v pořadí vzniku
+ */
+export async function reapplyCommands(queryClient, commands) {
+  for (const { variables } of commands) {
+    try {
+      const { type, input, projectId, targetProjectId } = variables;
+      await applyOptimistic(queryClient, type, input, projectId, targetProjectId);
+    } catch {
+      // DomainError: stav v cache příkaz nepřijme (např. projekt není uložený v zařízení).
+    }
+  }
+}
+
+/**
  * Spustí příkaz: okamžitě ho provede nad cache (optimisticky) a zařadí k odeslání.
  * Mutace jednoho projektu odcházejí v pořadí (`scope`). Bez sítě čekají ve frontě
  * (uložené v zařízení) a odešlou se po připojení.
@@ -236,8 +263,10 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
     projectId,
     targetProjectId: options.targetProjectId,
     requestId: `${Date.now()}:${crypto.randomUUID()}`,
-    accountRevision: logoutRevision(),
+    accountRevision: accountToken(),
   };
+  // Zápis do zařízení začíná hned; až potvrzená transakce pustí „čeká v tomto zařízení“ (TS41).
+  void saveCommand(variables);
   /** @type {{ snapshot: any, changes: any } | undefined} */
   let prepared;
   let markApplied;
@@ -262,6 +291,8 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
       } finally {
         markApplied();
       }
+      // Uložený snímek cache s touto značkou už změnu obsahuje; po obnově ji nezdvojovat.
+      return { applied: true };
     },
   });
 

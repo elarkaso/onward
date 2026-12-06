@@ -116,19 +116,25 @@ describe('zálohy (TS5)', () => {
     const target = `${ctx.mongo.db.databaseName}_restored`;
     const { user } = (await client.get('/api/auth/me')).data;
     const livePassword = 'nove-heslo-pred-obnovou';
-    const existing = ctx.mongo.client.db(target);
-    await existing.collection('users').insertOne({
+    // Ostrá databáze s novějším heslem: kandidát ho smí převzít jen přes --credentials-from.
+    const live = `${ctx.mongo.db.databaseName}_live`;
+    const liveDb = ctx.mongo.client.db(live);
+    await liveDb.collection('users').insertOne({
       _id: user.id,
       email,
       passwordHash: await hash(livePassword),
     });
-    const currentSid = uuid();
-    await existing.collection('sessions').insertOne({ _id: currentSid, userId: user.id });
+    await liveDb.collection('sessions').insertOne({ _id: uuid(), userId: user.id });
     const restored = await run(
-      `restore --identity /root/key.txt --to-db ${target} /backup/${archive}`,
+      `restore --identity /root/key.txt --credentials-from ${live} --to-db ${target} /backup/${archive}`,
       asRoot,
     );
     expect(restored.exitCode, restored.output).toBe(0);
+    expect(restored.stdout.trim()).toBe(target);
+    // Ostrá databáze zůstala beze změny.
+    expect(await liveDb.collection('users').countDocuments()).toBe(1);
+    expect(await liveDb.collection('sessions').countDocuments()).toBe(1);
+    await liveDb.dropDatabase();
     await withRestoredApi(target, async (app) => {
       const reader = new Client(app);
       const { db } = app.mongo;
@@ -234,5 +240,219 @@ describe('zálohy (TS5)', () => {
     const remote = await files('/remote');
     expect(remote).toEqual([expect.stringMatching(/^onward-.*\.archive\.gz\.age$/)]);
     expect(await files()).toContain(remote[0]);
+  });
+});
+
+describe('obnova do kandidáta (TS40) a soukromé zálohy (TS38)', () => {
+  const sourceName = () => ctx.mongo.db.databaseName;
+  const created = [];
+  const candidate = (suffix) => {
+    const name = `${sourceName()}_${suffix}`;
+    created.push(name);
+    return name;
+  };
+  const adminDb = () => ctx.mongo.client.db('admin');
+  const databases = async () =>
+    (await adminDb().admin().listDatabases()).databases.map((database) => database.name);
+  /** Počty dokumentů ve všech kolekcích databáze (otisk pro „beze změny“). */
+  const fingerprint = async (name) => {
+    const db = ctx.mongo.client.db(name);
+    const entries = [];
+    for (const { name: collection } of await db.listCollections().toArray()) {
+      entries.push([collection, await db.collection(collection).countDocuments()]);
+    }
+    return entries.sort();
+  };
+  const restore = (args) => run(`restore ${args}`, asRoot);
+  const archiveHash = 'archive-hash-nesmi-do-kandidata';
+  const liveHash = 'zive-aktualni-heslo';
+  const ids = { kept: uuid(), moved: uuid(), unknown: uuid() };
+  const emails = {
+    kept: `${uuid()}@test.cz`,
+    moved: `${uuid()}@test.cz`,
+    unknown: `${uuid()}@test.cz`,
+  };
+  /** @type {string} */
+  let plainArchive;
+  let live;
+
+  beforeAll(async () => {
+    const users = ctx.mongo.db.collection('users');
+    await users.insertMany(
+      ['kept', 'moved', 'unknown'].map((key) => ({
+        _id: ids[key],
+        email: emails[key],
+        passwordHash: archiveHash,
+        legacySessionsDisabled: false,
+      })),
+    );
+    await ctx.mongo.db.collection('sessions').insertOne({ _id: uuid(), userId: ids.kept });
+    await ctx.mongo.db.collection('ts40_notes').insertMany([{ n: 1 }, { n: 2 }, { n: 3 }]);
+
+    live = candidate('live');
+    await ctx.mongo.client
+      .db(live)
+      .collection('users')
+      .insertMany([
+        { _id: ids.kept, email: emails.kept, passwordHash: liveHash },
+        // Stejné ID, jiný e-mail: nejde o týž účet, heslo se nepřebírá.
+        { _id: ids.moved, email: `jiny-${emails.moved}`, passwordHash: liveHash },
+      ]);
+
+    await run('rm -rf /plain /enc && mkdir -m 0755 /plain /enc');
+    // Starší nešifrovaný archiv z doby před TS38: běh ho zabezpečí zpětně.
+    await run('touch /plain/onward-2000-01-01T000000Z.archive.gz && chmod 0644 /plain/onward-*');
+    await run('touch /plain/.partial-old && chmod 0644 /plain/.partial-old');
+    const once = await run('backup --once', { BACKUP_DIR: '/plain' });
+    expect(once.exitCode, once.output).toBe(0);
+    plainArchive = (await files('/plain'))
+      .filter((name) => /^onward-20\d\d-/.test(name) && !name.startsWith('onward-2000'))
+      .at(-1);
+  }, 120_000);
+
+  afterAll(async () => {
+    await ctx.mongo.db.collection('ts40_notes').drop();
+    for (const name of created) await ctx.mongo.client.db(name).dropDatabase();
+  });
+
+  it('záloha je soukromá: složka 0700, rozpracované i hotové soubory 0600, i nešifrovaná', async () => {
+    const modes = async (dir) =>
+      (await run(`stat -c '%a %n' ${dir} ${dir}/* ${dir}/.[!.]*`)).stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.replace(/ \/.*\//, ' '));
+    expect(await modes('/plain')).toEqual(
+      expect.arrayContaining([
+        '700 /plain',
+        '600 onward-2000-01-01T000000Z.archive.gz',
+        '600 .partial-old',
+        '600 .last-success',
+      ]),
+    );
+    expect(await modes('/plain')).toContain(`600 ${plainArchive}`);
+    expect((await files('/plain')).filter((name) => name.startsWith('.partial-'))).toEqual([
+      '.partial-old',
+    ]);
+
+    const recipient = (await run('age-keygen -y /root/key.txt')).stdout.trim();
+    const encrypted = await run('backup --once', {
+      BACKUP_DIR: '/enc',
+      BACKUP_AGE_RECIPIENTS: recipient,
+    });
+    expect(encrypted.exitCode, encrypted.output).toBe(0);
+    const [age] = (await files('/enc')).filter((name) => name.endsWith('.age'));
+    expect(await modes('/enc')).toEqual(expect.arrayContaining(['700 /enc', `600 ${age}`]));
+  });
+
+  it('kandidát je nová databáze s ověřenými daty a bez přenesených přihlášení', async () => {
+    const name = candidate('candidate');
+    const before = await fingerprint(sourceName());
+    const result = await restore(
+      `--credentials-from ${live} --to-db ${name} /plain/${plainArchive}`,
+    );
+    expect(result.exitCode, result.output).toBe(0);
+    expect(result.stdout.trim()).toBe(name);
+    expect(await fingerprint(sourceName())).toEqual(before);
+
+    const db = ctx.mongo.client.db(name);
+    const collections = (await db.listCollections().toArray()).map((entry) => entry.name);
+    expect(collections).toContain('ts40_notes');
+    expect(collections.filter((entry) => /^restore_/.test(entry))).toEqual([]);
+    expect(await db.collection('ts40_notes').countDocuments()).toBe(3);
+    expect(await db.collection('sessions').countDocuments()).toBe(0);
+    const users = Object.fromEntries(
+      (await db.collection('users').find({}).toArray()).map((entry) => [entry._id, entry]),
+    );
+    expect(users[ids.kept]).toMatchObject({ passwordHash: liveHash, legacySessionsDisabled: true });
+    for (const key of ['moved', 'unknown']) {
+      expect(users[ids[key]]).toMatchObject({ legacySessionsDisabled: true });
+      expect(users[ids[key]]).not.toHaveProperty('passwordHash');
+    }
+    // Hash z archivu se nikde neobjevil.
+    expect(JSON.stringify(Object.values(users))).not.toContain(archiveHash);
+  });
+
+  it('bez --credentials-from se nedědí žádná hesla a bez --to-db vznikne jedinečný kandidát', async () => {
+    const first = await restore(`/plain/${plainArchive}`);
+    const second = await restore(`/plain/${plainArchive}`);
+    expect(first.exitCode, first.output).toBe(0);
+    expect(second.exitCode, second.output).toBe(0);
+    const names = [first.stdout.trim(), second.stdout.trim()];
+    created.push(...names);
+    expect(new Set(names).size).toBe(2);
+    for (const name of names) {
+      expect(name).toMatch(new RegExp(`^onward_restore_\\d{8}T\\d{6}Z_[0-9a-f]{6}$`));
+      const users = await ctx.mongo.client.db(name).collection('users').find({}).toArray();
+      expect(users.length).toBeGreaterThanOrEqual(3);
+      for (const entry of users) expect(entry).not.toHaveProperty('passwordHash');
+    }
+  });
+
+  it('existující databáze (ostrá, předchozí i cizí) se nikdy nepřepíše', async () => {
+    const occupied = candidate('occupied');
+    await ctx.mongo.client.db(occupied).collection('keep').insertOne({ _id: 'zivá data' });
+    const refused = await restore(`--to-db ${occupied} /plain/${plainArchive}`);
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.stderr).toContain('already exists');
+    const active = await restore(`--to-db ${sourceName()} /plain/${plainArchive}`);
+    expect(active.exitCode).toBe(2);
+    expect(active.stderr).toContain('active database');
+    expect(await ctx.mongo.client.db(occupied).collection('keep').findOne()).toEqual({
+      _id: 'zivá data',
+    });
+    const emptyActive = candidate('empty_active');
+    const uninitialized = await run(
+      `restore --from-db ${sourceName()} --to-db ${emptyActive} /plain/${plainArchive}`,
+      {
+        ...asRoot,
+        MONGO_URL: `mongodb://backup@localhost:27017/${emptyActive}?directConnection=true&authSource=admin`,
+      },
+    );
+    expect(uninitialized.exitCode).toBe(2);
+    expect(uninitialized.stderr).toContain('active database');
+    expect(await databases()).not.toContain(emptyActive);
+
+    // Zdroj hesel musí existovat, jinak se nic nevytvoří.
+    const absent = candidate('absent');
+    const noSource = await restore(
+      `--credentials-from ${candidate('missing')} --to-db ${absent} /plain/${plainArchive}`,
+    );
+    expect(noSource.exitCode).not.toBe(0);
+    expect(noSource.stderr).toContain('no users collection');
+    expect(await databases()).not.toContain(absent);
+    const sameAsCandidate = await restore(
+      `--credentials-from ${absent} --to-db ${absent} /plain/${plainArchive}`,
+    );
+    expect(sameAsCandidate.exitCode).toBe(2);
+    const badName = await restore(`--to-db 'a.b' /plain/${plainArchive}`);
+    expect(badName.exitCode).toBe(2);
+  });
+
+  it('neúplný proud změní jen vlastní kandidát: nic se nepřepíše ani nepřidá', async () => {
+    const currentUser = new Client(ctx.app);
+    const email = `${uuid()}@test.cz`;
+    await currentUser.post('/api/auth/register', { email, password: 'ucet-po-porizeni-zalohy' });
+    const { id } = await currentUser.createProject('Vznikl po záloze');
+    const name = candidate('truncated');
+    const before = await fingerprint(sourceName());
+    const liveBefore = await fingerprint(live);
+    const size = Number((await run(`stat -c %s /plain/${plainArchive}`)).stdout);
+
+    for (const cut of [Math.floor(size / 2), size - 8, 0]) {
+      const truncated = await restore(
+        `--credentials-from ${live} --to-db ${name} - < <(head -c ${cut} /plain/${plainArchive})`,
+      );
+      expect(truncated.exitCode, `cut ${cut}: ${truncated.output}`).not.toBe(0);
+      expect(truncated.stderr).toContain('FAILED');
+      expect(await databases()).not.toContain(name);
+    }
+    expect(await fingerprint(sourceName())).toEqual(before);
+    expect(await fingerprint(live)).toEqual(liveBefore);
+    expect((await currentUser.project(id)).project.name).toBe('Vznikl po záloze');
+
+    // Soubor, který neexistuje nebo mu chybí klíč, skončí dřív, než kandidát vznikne.
+    const missing = await restore(`--to-db ${name} /plain/neni.archive.gz`);
+    expect(missing.exitCode).toBe(2);
+    expect(await databases()).not.toContain(name);
   });
 });

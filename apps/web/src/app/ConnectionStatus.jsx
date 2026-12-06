@@ -1,6 +1,7 @@
 import { onlineManager, useMutationState } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { COMMAND_KEY } from '../api/useCommand.js';
+import { commandKey, getCommandStates, subscribeCommandStates } from './commandQueue.js';
 import { count } from '../format.js';
 import { useT } from '../i18n/index.js';
 import { Icon } from '../ui/Icon.jsx';
@@ -14,13 +15,26 @@ export function useOnline() {
   );
 }
 
-/** Kolik změn čeká na odeslání (bez sítě, nebo opakovaně selhává spojení se serverem). */
+/**
+ * Změny, které čekají na odeslání (bez sítě, nebo opakovaně selhává spojení se serverem).
+ * `saved` jsou ty, jejichž záznam v zařízení už potvrdila transakce (TS41); `unsaved` ty, které
+ * se uložit nepodařilo. Změna, jejíž zápis teprve probíhá, se nepočítá ani do jednoho.
+ */
 export function useWaitingChanges() {
+  const states = useSyncExternalStore(subscribeCommandStates, getCommandStates);
   const waiting = useMutationState({
     filters: { mutationKey: COMMAND_KEY, status: 'pending' },
-    select: (mutation) => mutation.state.isPaused || mutation.state.failureCount > 0,
+    select: (mutation) =>
+      mutation.state.isPaused || mutation.state.failureCount > 0
+        ? states.get(commandKey(/** @type {any} */ (mutation.state.variables)) ?? '')
+        : null,
   });
-  return waiting.filter(Boolean).length;
+  const queued = waiting.filter((state) => state !== null);
+  return {
+    total: queued.length,
+    saved: queued.filter((state) => state === 'stored').length,
+    unsaved: queued.filter((state) => state === 'failed').length,
+  };
 }
 
 /**
@@ -30,10 +44,10 @@ export function useWaitingChanges() {
 export function ConnectionStatus() {
   const t = useT();
   const online = useOnline();
-  const waiting = useWaitingChanges();
+  const { total, saved, unsaved } = useWaitingChanges();
   const [showWaiting, setShowWaiting] = useState(false);
 
-  const pending = online && waiting > 0;
+  const pending = online && total > 0;
   useEffect(() => {
     if (!pending) return undefined;
     const timer = setTimeout(() => setShowWaiting(true), 1500);
@@ -45,11 +59,12 @@ export function ConnectionStatus() {
 
   let message = null;
   if (!online) {
-    message = waiting
-      ? t('offline.waiting', { count: waiting, changes: count('changes', waiting) })
-      : t('offline.idle');
+    if (unsaved) message = t('offline.unsaved', { changes: count('changes', unsaved) });
+    else if (saved)
+      message = t('offline.waiting', { count: saved, changes: count('changes', saved) });
+    else message = t('offline.idle');
   } else if (pending && showWaiting) {
-    message = t('offline.server', { count: waiting, changes: count('changes', waiting) });
+    message = t('offline.server', { count: total, changes: count('changes', total) });
   }
 
   return (

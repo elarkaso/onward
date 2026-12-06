@@ -29,28 +29,37 @@ async function signIn(page, { email, password }) {
   await page.getByLabel('Heslo').press('Enter');
 }
 
-/** Co leží v uložené cache N7 (IndexedDB): druhy dotazů a počet čekajících změn. */
+/** Co leží v zařízení: druhy dotazů uložené cache (N7) a počty čekajících změn (snímek, fronta TS41). */
 function storedCache(page) {
-  return page.evaluate(
-    () =>
+  return page.evaluate(async () => {
+    const open = (name) =>
       new Promise((resolve, reject) => {
-        const open = indexedDB.open('onward');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const get = db.transaction('query-cache').objectStore('query-cache').get('onward-cache');
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            const state = get.result?.clientState;
-            db.close();
-            resolve({
-              queries: (state?.queries ?? []).map((q) => q.queryKey[0]),
-              mutations: state?.mutations.length ?? 0,
-            });
-          };
-        };
-      }),
-  );
+        const request = indexedDB.open(name);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+    const read = (db, store, key) =>
+      new Promise((resolve, reject) => {
+        const request = db.transaction(store).objectStore(store)[key ? 'get' : 'getAll'](key);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+    const cache = await open('onward');
+    const state = (await read(cache, 'query-cache', 'onward-cache'))?.clientState;
+    cache.close();
+    let commands = 0;
+    // Databázi fronty nezakládat: bez ní by aplikace nevytvořila své úložiště.
+    if ((await indexedDB.databases()).some(({ name }) => name === 'onward-queue')) {
+      const queue = await open('onward-queue');
+      commands = (await read(queue, 'commands')).length;
+      queue.close();
+    }
+    return {
+      queries: (state?.queries ?? []).map((q) => q.queryKey[0]),
+      mutations: state?.mutations.length ?? 0,
+      commands,
+    };
+  });
 }
 
 test.describe('N11 více uživatelů', () => {
@@ -88,7 +97,7 @@ test.describe('N11 více uživatelů', () => {
     await failed;
     await expect(pending).toBeVisible();
     await expect(page.getByText('Data před odhlášením')).toHaveCount(0);
-    await expect.poll(() => storedCache(page)).toEqual({ queries: [], mutations: 0 });
+    await expect.poll(() => storedCache(page)).toEqual({ queries: [], mutations: 0, commands: 0 });
     expect((await page.request.get('/api/auth/me')).status()).toBe(200);
 
     let accountRequests = 0;
@@ -179,13 +188,14 @@ test.describe('N11 více uživatelů', () => {
       await scanA11y(borrowed, 'odvolané přihlášení');
       await expect
         .poll(async () => {
-          const { queries, mutations } = await storedCache(borrowed);
+          const { queries, mutations, commands } = await storedCache(borrowed);
           return {
             data: queries.filter((kind) => !['me', 'auth-config'].includes(kind)),
             mutations,
+            commands,
           };
         })
-        .toEqual({ data: [], mutations: 0 });
+        .toEqual({ data: [], mutations: 0, commands: 0 });
 
       // Původní zařízení zůstalo přihlášené.
       await page.reload();

@@ -1,12 +1,15 @@
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { Collection } from 'mongodb';
+import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { describeDevice } from '../src/security/device.js';
-import { Client, useApp, uuid } from './helpers.js';
+import { Client, testDbUrl, useApp, uuid } from './helpers.js';
 
 const ctx = useApp({ registration: 'open', registerRateLimit: 100 });
 
@@ -135,6 +138,100 @@ describe('přihlášená zařízení (TS7)', () => {
     expect((await old.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
     expect((await legacy(0).get('/api/projects')).data.code).toBe('SESSION_REVOKED');
     expect((await legacy(1).get('/api/projects')).statusCode).toBe(200);
+  });
+});
+
+describe('souběh přihlášení a změny hesla (TS37)', () => {
+  it.each(['web', 'CLI'])(
+    '%s: ověření starého hesla nedovolí ani pozdější přihlášení',
+    async (via) => {
+      const { email, password } = await account();
+      const laptop = await device(email, password, FIREFOX_LINUX);
+      const phone = await device(email, password, SAFARI_IPHONE);
+      const { user } = (await laptop.get('/api/auth/me')).data;
+      const newPassword = 'bezpecne-heslo-pro-novou-verzi';
+      const atInsert = Promise.withResolvers();
+      const resume = Promise.withResolvers();
+      const insertOne = Collection.prototype.insertOne;
+      const pause = vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(async function (
+        ...args
+      ) {
+        const [doc] = args;
+        if (this.collectionName === 'sessions' && doc.userId === user.id) {
+          atInsert.resolve(doc);
+          await resume.promise;
+        }
+        return Reflect.apply(insertOne, this, args);
+      });
+      const delayed = new Client(ctx.app).post('/api/auth/login', { email, password });
+      let lateSession;
+      try {
+        lateSession = await Promise.race([
+          atInsert.promise,
+          delayed.then(() => {
+            throw new Error('Přihlášení nedošlo k vydání relace.');
+          }),
+        ]);
+        if (via === 'web') {
+          const change = await laptop.post('/api/auth/password', {
+            currentPassword: password,
+            newPassword,
+          });
+          expect(change.statusCode).toBe(200);
+        } else {
+          const cli = fileURLToPath(new URL('../src/cli/create-user.js', import.meta.url));
+          await new Promise((resolve, reject) => {
+            const child = execFile(
+              process.execPath,
+              [cli, '--email', email],
+              {
+                env: { ...process.env, MONGO_URL: testDbUrl(ctx.dbName), MONGO_PASSWORD_FILE: '' },
+              },
+              (error, stdout) => (error ? reject(error) : resolve(stdout)),
+            );
+            child.stdin.end(`${newPassword}\n`);
+          });
+        }
+      } finally {
+        pause.mockRestore();
+        resume.resolve(undefined);
+        await delayed;
+      }
+      const login = await delayed;
+      expect(login.statusCode).toBe(401);
+      expect(login.cookies).toEqual([]);
+      expect((await phone.get('/api/auth/me')).data.code).toBe('SESSION_REVOKED');
+      const kept = await laptop.get('/api/auth/sessions');
+      if (via === 'web') {
+        expect(kept.data.sessions).toEqual([expect.objectContaining({ current: true })]);
+      } else {
+        expect(kept.data.code).toBe('SESSION_REVOKED');
+      }
+
+      // Chybějící úklid nebo vložení mezi kontrolou a odpovědí nesmí zpřístupnit data.
+      await ctx.mongo.db.collection('sessions').insertOne(lateSession);
+      const stale = new Client(ctx.app);
+      const cookie = ctx.app.encodeSecureSession(
+        ctx.app.createSecureSession({ sid: lateSession._id }),
+      );
+      stale.cookie = `onward_session=${encodeURIComponent(cookie)}`;
+      expect((await stale.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
+      const fresh = await device(email, newPassword, FIREFOX_LINUX);
+      expect((await fresh.get('/api/auth/me')).data.user).toEqual(user);
+    },
+  );
+
+  it('ponechá platnou relaci z doby před TS37, i když má účet nenulovou verzi staré cookie', async () => {
+    const { email, password } = await account();
+    const laptop = await device(email, password, FIREFOX_LINUX);
+    const { user } = (await laptop.get('/api/auth/me')).data;
+    await ctx.mongo.db
+      .collection('users')
+      .updateOne({ _id: user.id }, { $set: { sessionVersion: 3 } });
+    await ctx.mongo.db
+      .collection('sessions')
+      .updateMany({ userId: user.id }, { $unset: { credentialVersion: '' } });
+    expect((await laptop.get('/api/auth/me')).data.user).toEqual(user);
   });
 });
 
