@@ -15,20 +15,18 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { stepListTarget } from '@onward/domain';
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { useCommand } from '../api/useCommand.js';
-import { api } from '../api/client.js';
 import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
 import { count, initial } from '../format.js';
 import { useT } from '../i18n/index.js';
 import { IconButton } from '../ui/Button.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { cx } from '../ui/cx.js';
-import { finishSignOut } from '../features/auth/session.js';
 import styles from './Sidebar.module.css';
 import { useUiStore } from './uiStore.js';
+import { beginLogout } from './logoutIntent.js';
 
 function ProjectNavItem({ project, onKeyDown }) {
   const t = useT();
@@ -80,8 +78,6 @@ function ProjectNavItem({ project, onKeyDown }) {
 
 export function Sidebar() {
   const t = useT();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const location = useLocation();
   const run = useCommand();
   const { data: active = [] } = useProjects('active');
@@ -133,16 +129,6 @@ export function Sidebar() {
     const to = ids.indexOf(over.id);
     const afterId = to > from ? ids[to] : to > 0 ? ids[to - 1] : null;
     run('project.move', { id: dragged.id, afterId });
-  }
-
-  async function logout() {
-    try {
-      await api.post('/api/auth/logout');
-    } finally {
-      // Data i čekající změny pryč z paměti i ze zařízení (sdílený počítač).
-      await finishSignOut(queryClient);
-      navigate('/login', { replace: true });
-    }
   }
 
   return (
@@ -275,7 +261,7 @@ export function Sidebar() {
             <Icon name="user" />
             <span className={styles.name}>{t('sidebar.account')}</span>
           </NavLink>
-          <button type="button" className={styles.item} onClick={logout} title={user?.email}>
+          <button type="button" className={styles.item} onClick={beginLogout} title={user?.email}>
             <Icon name="logout" />
             <span className={styles.name}>{t('sidebar.logout')}</span>
           </button>

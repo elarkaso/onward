@@ -1,5 +1,6 @@
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { createStore, del, get, set } from 'idb-keyval';
+import { isLogoutPending, logoutRevision } from './logoutIntent.js';
 
 /** Jak dlouho drží zařízení data pro práci offline (N7). */
 export const OFFLINE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -23,11 +24,20 @@ const identity = (value) => value;
  * stav projektu (`createState`). Proto `serialize`/`deserialize` nic nepřevádí.
  */
 const store = createStore('onward', 'query-cache');
+let cacheGeneration = 0;
+const revisions = new WeakMap();
 
-export const persister = createAsyncStoragePersister({
+const asyncPersister = createAsyncStoragePersister({
   storage: {
     getItem: (key) => get(key, store),
-    setItem: (key, value) => set(key, value, store),
+    setItem(key, value) {
+      const state = /** @type {PersistedClient} */ (/** @type {unknown} */ (value));
+      const revision = revisions.get(state);
+      // Throttle může doběhnout i po smazání uložených dat nebo odhlášení z druhé karty.
+      if (revision?.cache === cacheGeneration && revision.logout === logoutRevision()) {
+        return set(key, state, store);
+      }
+    },
     removeItem: (key) => del(key, store),
   },
   key: 'onward-cache',
@@ -35,6 +45,26 @@ export const persister = createAsyncStoragePersister({
   deserialize: /** @type {(data: string) => PersistedClient} */ (/** @type {unknown} */ (identity)),
   throttleTime: 1000,
 });
+
+/** @type {import('@tanstack/react-query-persist-client').Persister} */
+export const persister = {
+  persistClient(client) {
+    const logout = logoutRevision();
+    if (isLogoutPending(logout)) return;
+    revisions.set(client, { cache: cacheGeneration, logout });
+    return asyncPersister.persistClient(client);
+  },
+  async restoreClient() {
+    const revision = logoutRevision();
+    if (isLogoutPending(revision)) return;
+    const restored = await asyncPersister.restoreClient();
+    if (logoutRevision() === revision) return restored;
+  },
+  removeClient() {
+    cacheGeneration++;
+    return asyncPersister.removeClient();
+  },
+};
 
 /** Mění se, když se změní tvar dat v cache; starou uloženou cache pak zahodí. */
 const CACHE_VERSION = 'onward-cache-v1';

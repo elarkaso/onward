@@ -48,6 +48,8 @@ test.describe('N1 tmavé téma', () => {
 test.describe('N2 export a import', () => {
   test('JSON backup downloads and imports back as copies; undo removes them', async ({ page }) => {
     await login(page);
+    const name = 'Projekt pro test zálohy';
+    await createProject(page, name);
     // `count()` nečeká: nejdřív musí být seznam projektů v navigaci načtený.
     await expect(projectLinks(page).first()).toBeVisible();
     const before = await projectLinks(page).count();
@@ -60,13 +62,15 @@ test.describe('N2 export a import', () => {
     ]);
     expect(download.suggestedFilename()).toMatch(/^onward-zaloha-\d{4}-\d{2}-\d{2}\.json$/);
     const backupPath = await download.path();
-    const backup = JSON.parse(await readFile(backupPath, 'utf8'));
+    const buffer = await readFile(backupPath);
+    const backup = JSON.parse(buffer.toString('utf8'));
     expect(backup.format).toBe('onward-export');
+    expect(backup.projects).toContainEqual(expect.objectContaining({ name }));
 
     await dialog.getByLabel('Soubor k importu').setInputFiles({
       name: 'zaloha.json',
       mimeType: 'application/json',
-      buffer: await readFile(backupPath),
+      buffer,
     });
     await expect(dialog.getByText(/^Naimportuje se \d+ projekt/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Importovat' }).click();

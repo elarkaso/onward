@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import {
   DEFAULT_NAMES,
   IMPORT_LIMITS,
@@ -7,7 +8,7 @@ import {
 } from '@onward/domain';
 import { z } from 'zod';
 import { loadProjectState } from '../db/project-state.js';
-import { exportAll, importPlan } from '../db/transfer.js';
+import { importPlan, streamExport } from '../db/transfer.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
 
 // `locale` (N8): v jakém jazyce pojmenovat to, co import doplní sám („Úkoly“ / „Tasks“).
@@ -16,6 +17,9 @@ const importBody = z.discriminatedUnion('format', [
   z.object({ format: z.literal('json'), data: z.unknown(), locale }),
   z.object({ format: z.literal('csv'), name: z.string().max(500), content: z.string(), locale }),
 ]);
+
+const MAX_ACTIVE_EXPORTS = 2;
+const EXPORT_TIMEOUT_MS = 120_000;
 
 /**
  * Hlavička pro stažení souboru. `filename*` (RFC 5987) nese český název v UTF-8,
@@ -34,15 +38,35 @@ function attachment(name) {
 export default async function transferRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
+  const exporting = new Set();
 
   app.get('/api/export', guarded, async (request, reply) => {
-    const data = await exportAll(db, request.userId);
-    const date = data.exportedAt.slice(0, 10);
+    const ownerId = request.userId;
+    if (exporting.has(ownerId) || exporting.size >= MAX_ACTIVE_EXPORTS) {
+      reply.header('retry-after', '5');
+      throw new DomainError('RATE_LIMITED');
+    }
+    exporting.add(ownerId);
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(EXPORT_TIMEOUT_MS)]);
+    const exportedAt = new Date().toISOString();
+    const stream = Readable.from(streamExport(app.mongo, ownerId, exportedAt, signal), {
+      objectMode: false,
+      highWaterMark: 64 * 1024,
+      signal,
+    });
+    reply.raw.once('close', disconnect);
+    stream.once('close', () => {
+      exporting.delete(ownerId);
+      reply.raw.off('close', disconnect);
+    });
+    const date = exportedAt.slice(0, 10);
     return reply
       .header('content-disposition', attachment(`onward-zaloha-${date}.json`))
       .header('cache-control', 'no-store')
       .type('application/json; charset=utf-8')
-      .send(JSON.stringify(data, null, 2));
+      .send(stream);
   });
 
   app.get('/api/projects/:id/export.csv', guarded, async (request, reply) => {
@@ -61,8 +85,8 @@ export default async function transferRoutes(app) {
   app.post(
     '/api/import',
     {
-      // Import je nejdražší požadavek; s registrací ho nesmí jeden uživatel opakovat donekonečna.
-      preHandler: [
+      // TS23: CSRF a session hooky běží před tímto onRequest, parser těla až po něm.
+      onRequest: [
         app.requireUser,
         app.userLimit({ name: 'import', max: 20, windowMs: 60 * 60 * 1000 }),
       ],

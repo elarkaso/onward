@@ -28,6 +28,10 @@ export async function ensureIndexes(db) {
     // TS14: sourozenci (úkoly nejvyšší úrovně oddílu i děti úkolu) a úkoly oddílu bez celého
     // projektu.
     db.collection('tasks').createIndex({ ownerId: 1, sectionId: 1, parentId: 1 }),
+    // TS26: export čte účet v deterministickém pořadí přímo z indexu.
+    ...['projects', 'sections', 'tasks'].map((name) =>
+      db.collection(name).createIndex({ ownerId: 1, rank: 1, _id: 1 }),
+    ),
     db.collection('ops').createIndex({ ownerId: 1, seq: -1 }),
     // N6: seznam koše (smazání vlastníka od nejnovějšího).
     db.collection('ops').createIndex({ ownerId: 1, type: 1, at: -1 }),

@@ -186,6 +186,8 @@ Image `ops/backup` vychází z `mongo:8.0` (stejné nástroje jako server) a př
 
 ### 6.2 Obnova
 
+**Aktualizace (TS8, TS22):** pro ostrou obnovu a reset hesel použijte aktuální [postup TS22](ONWARD-REPORT-TS22-TS26.md#obnova-serverové-zálohy).
+
 ```sh
 # zkouška obnovy vedle ostré DB (doporučeno po nasazení a pravidelně)
 docker compose run --rm -v ./onward-backup.key:/key:ro backup \

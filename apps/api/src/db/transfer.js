@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { buildExport, createState, materializePlan } from '@onward/domain';
+import { EXPORT_FORMAT, EXPORT_VERSION, createState, materializePlan } from '@onward/domain';
 import { fromDb } from './mapping.js';
 import {
   TX_OPTIONS,
@@ -10,19 +10,35 @@ import {
 } from './run-command.js';
 
 /**
- * Záloha všech dat vlastníka (aktivní i archivované projekty).
- * @param {import('mongodb').Db} db
+ * Jeden snapshot všech dat účtu. Čte po dávkách a řadí podle indexu; do proudu
+ * serializuje vždy jediný dokument ve v1 formátu.
+ * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
  * @param {string} ownerId
+ * @param {string} exportedAt
+ * @param {AbortSignal} signal
  */
-export async function exportAll(db, ownerId) {
-  const find = (name) => db.collection(name).find({ ownerId }).toArray();
-  const projects = await find('projects');
-  const sections = await find('sections');
-  const tasks = await find('tasks');
-  return buildExport(
-    { projects: projects.map(fromDb), sections: sections.map(fromDb), tasks: tasks.map(fromDb) },
-    new Date(),
-  );
+export async function* streamExport({ client, db }, ownerId, exportedAt, signal) {
+  const session = client.startSession({ snapshot: true });
+  try {
+    const header = JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt });
+    yield header.slice(0, -1);
+    for (const name of ['projects', 'sections', 'tasks']) {
+      yield `,\n"${name}":[`;
+      const sort = /** @type {const} */ ({ rank: 1, _id: 1 });
+      const cursor = db
+        .collection(name)
+        .find({ ownerId }, { hint: { ownerId: 1, ...sort }, sort, batchSize: 32, session, signal });
+      let separator = '\n';
+      for await (const doc of cursor) {
+        yield separator + JSON.stringify(fromDb(doc));
+        separator = ',\n';
+      }
+      yield ']';
+    }
+    yield '\n}\n';
+  } finally {
+    await session.endSession();
+  }
 }
 
 /**

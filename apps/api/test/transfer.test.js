@@ -1,5 +1,5 @@
-import { parseCsv } from '@onward/domain';
-import { describe, expect, it } from 'vitest';
+import { IMPORT_LIMITS, parseCsv } from '@onward/domain';
+import { describe, expect, it, vi } from 'vitest';
 import { useApp, uuid } from './helpers.js';
 
 const ctx = useApp();
@@ -50,6 +50,49 @@ describe('JSON export (N2)', () => {
     await seed(owner);
     const other = await ctx.signUp();
     expect((await other.get('/api/export')).data.projects).toEqual([]);
+  });
+
+  it('reserves one export per owner and releases the instance slots on completion', async () => {
+    const [one, two, three] = await Promise.all([ctx.signUp(), ctx.signUp(), ctx.signUp()]);
+    const reached = [Promise.withResolvers(), Promise.withResolvers()];
+    const release = Promise.withResolvers();
+    const startSession = ctx.mongo.client.startSession.bind(ctx.mongo.client);
+    let remaining = 0;
+    // Pozastaví úklid dvou snapshotů malých záloh, aby se souběh netestoval podle časování sítě.
+    /** @param {import('mongodb').ClientSessionOptions} options */
+    const mockStart = (options) => {
+      const session = startSession(options);
+      if (options?.snapshot && remaining < reached.length) {
+        const signal = reached[remaining++];
+        const endSession = session.endSession.bind(session);
+        session.endSession = async () => {
+          signal.resolve(undefined);
+          await release.promise;
+          await endSession();
+        };
+      }
+      return session;
+    };
+    const spy = vi.spyOn(ctx.mongo.client, 'startSession').mockImplementation(mockStart);
+    const active = [one.get('/api/export')];
+    const awaitBusy = (index) =>
+      Promise.race([
+        reached[index].promise,
+        active[index].then(() => Promise.reject(new Error('export ended early'))),
+      ]);
+    try {
+      await awaitBusy(0);
+      expect((await one.get('/api/export')).data.code).toBe('RATE_LIMITED');
+      active.push(two.get('/api/export'));
+      await awaitBusy(1);
+      expect((await three.get('/api/export')).statusCode).toBe(429);
+    } finally {
+      release.resolve(undefined);
+      await Promise.all(active);
+      spy.mockRestore();
+    }
+    expect((await one.get('/api/export')).data.projects).toEqual([]);
+    expect((await three.get('/api/export')).statusCode).toBe(200);
   });
 });
 
@@ -154,6 +197,25 @@ describe('import (N2)', () => {
     expect((await client.get('/api/projects')).data.projects).toEqual([]);
   });
 
+  it('authenticates and applies the import limit before reading an unsupported body', async () => {
+    const client = await ctx.signUp();
+    const upload = (headers = {}) =>
+      ctx.app.inject({
+        method: 'POST',
+        url: '/api/import',
+        headers: { 'content-type': 'text/plain', ...headers },
+        payload: 'Soubor má nesprávný typ',
+      });
+    expect((await upload()).statusCode).toBe(401);
+    expect((await upload({ 'sec-fetch-site': 'cross-site' })).json().code).toBe('CROSS_SITE');
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect((await upload({ cookie: client.cookie })).statusCode).toBe(415);
+    }
+    const limited = await upload({ cookie: client.cookie });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers['retry-after']).toBeTruthy();
+  });
+
   it('accepts files larger than the default body limit', async () => {
     const client = await ctx.signUp();
     const rows = Array.from({ length: 3000 }, (_, i) => `Úkol číslo ${i} ${'x'.repeat(80)}`);
@@ -164,6 +226,21 @@ describe('import (N2)', () => {
     expect(
       await ctx.mongo.db.collection('tasks').countDocuments({ projectId: res.data.projectIds[0] }),
     ).toBe(3000);
+  });
+
+  it('accepts a valid import at the body limit but not one byte over it', async () => {
+    const client = await ctx.signUp();
+    const body = JSON.stringify({ format: 'csv', name: 'Malý projekt', content: 'CONTENT\nA' });
+    const atLimit = body + ' '.repeat(IMPORT_LIMITS.bytes + 64 * 1024 - Buffer.byteLength(body));
+    const upload = (payload) =>
+      ctx.app.inject({
+        method: 'POST',
+        url: '/api/import',
+        headers: { 'content-type': 'application/json', cookie: client.cookie },
+        payload,
+      });
+    expect((await upload(atLimit)).statusCode).toBe(200);
+    expect((await upload(`${atLimit} `)).statusCode).toBe(413);
   });
 
   it('CSV export of a foreign project is 404', async () => {

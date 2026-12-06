@@ -121,8 +121,15 @@ export async function registerAuth(
   async function upgradeLegacySession(request) {
     const userId = request.session.get('userId');
     if (!userId) throw new DomainError('UNAUTHORIZED');
-    const user = await users.findOne({ _id: userId }, { projection: { sessionVersion: 1 } });
-    if (!user || (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)) {
+    const user = await users.findOne(
+      { _id: userId },
+      { projection: { sessionVersion: 1, legacySessionsDisabled: 1 } },
+    );
+    if (
+      !user ||
+      user.legacySessionsDisabled ||
+      (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)
+    ) {
       audit(request, 'auth.session_rejected', { reason: 'legacy_revoked', userId });
       request.session.delete();
       throw new DomainError('SESSION_REVOKED', 'session revoked');

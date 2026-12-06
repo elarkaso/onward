@@ -32,45 +32,56 @@ const iso = z.iso.datetime({ offset: true }).nullable().optional();
 const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   version: z.literal(EXPORT_VERSION),
-  projects: z.array(
-    z.object({
-      _id: z.string().min(1),
-      name: z.string(),
-      rank: z.string().optional(),
-      status: z.enum(['active', 'archived']).default('active'),
-      archivedAt: iso,
-      createdAt: iso,
-      // N14, N16 (zálohy ze starších verzí je nemají)
-      view: z.enum(PROJECT_VIEWS).default('list'),
-      doneSectionId: z.string().nullable().default(null),
-    }),
-  ),
-  sections: z.array(
-    z.object({
-      _id: z.string().min(1),
-      projectId: z.string(),
-      name: z.string(),
-      rank: z.string().optional(),
-      collapsed: z.boolean().default(false),
-      archivedAt: iso,
-    }),
-  ),
-  tasks: z.array(
-    z.object({
-      _id: z.string().min(1),
-      sectionId: z.string(),
-      parentId: z.string().nullable().default(null),
-      rank: z.string().optional(),
-      title: z.string(),
-      done: z.boolean().default(false),
-      doneAt: iso,
-      priority: z.enum(PRIORITIES).default('none'),
-      due: z.iso.date().nullable().default(null),
-      note: z.string().default(''),
-      createdAt: iso,
-    }),
-  ),
+  projects: z.unknown(),
+  sections: z.unknown(),
+  tasks: z.unknown(),
 });
+const projectSchema = z.object({
+  _id: z.string().min(1),
+  name: z.string(),
+  rank: z.string().optional(),
+  status: z.enum(['active', 'archived']).default('active'),
+  archivedAt: iso,
+  createdAt: iso,
+  // N14, N16 (zálohy ze starších verzí je nemají)
+  view: z.enum(PROJECT_VIEWS).default('list'),
+  doneSectionId: z.string().nullable().default(null),
+});
+const sectionSchema = z.object({
+  _id: z.string().min(1),
+  projectId: z.string(),
+  name: z.string(),
+  rank: z.string().optional(),
+  collapsed: z.boolean().default(false),
+  archivedAt: iso,
+});
+const taskSchema = z.object({
+  _id: z.string().min(1),
+  sectionId: z.string(),
+  parentId: z.string().nullable().default(null),
+  rank: z.string().optional(),
+  title: z.string(),
+  done: z.boolean().default(false),
+  doneAt: iso,
+  priority: z.enum(PRIORITIES).default('none'),
+  due: z.iso.date().nullable().default(null),
+  note: z.string().default(''),
+  createdAt: iso,
+});
+
+/**
+ * @template T
+ * @param {unknown[]} rows
+ * @param {z.ZodType<T>} schema
+ * @param {string} collection
+ */
+function parseRows(rows, schema, collection) {
+  return Array.from(rows, (row, index) => {
+    const parsed = schema.safeParse(row);
+    if (!parsed.success) throw importError('INVALID_JSON', `Invalid ${collection}[${index}]`);
+    return parsed.data;
+  });
+}
 
 /** Řazení podle pořadí; dokumenty bez `rank` zůstanou v pořadí ze souboru. */
 const byRank = (list) =>
@@ -92,17 +103,23 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
   const parsed = exportSchema.safeParse(data);
   if (!parsed.success) {
     const formatIssue = parsed.error.issues.some((i) => i.path[0] === 'format');
-    throw importError(formatIssue ? 'NOT_ONWARD_EXPORT' : 'INVALID_JSON', parsed.error.message);
+    throw importError(formatIssue ? 'NOT_ONWARD_EXPORT' : 'INVALID_JSON');
   }
-  const { projects, sections, tasks } = parsed.data;
-  // Velikost hlídat před sestavením plánu: obří soubor nesmí zablokovat server ostatním (N11).
+  const { projects: rawProjects, sections: rawSections, tasks: rawTasks } = parsed.data;
+  if (!Array.isArray(rawProjects) || !Array.isArray(rawSections) || !Array.isArray(rawTasks)) {
+    throw importError('INVALID_JSON');
+  }
+  // Než začneme validovat první řádek, ověřit délky všech tří kolekcí.
   if (
-    projects.length > IMPORT_LIMITS.projects ||
-    tasks.length > IMPORT_LIMITS.tasks ||
-    sections.length > IMPORT_LIMITS.sections
+    rawProjects.length > IMPORT_LIMITS.projects ||
+    rawSections.length > IMPORT_LIMITS.sections ||
+    rawTasks.length > IMPORT_LIMITS.tasks
   ) {
-    throw importError('TOO_LARGE', `${projects.length} projects, ${tasks.length} tasks`);
+    throw importError('TOO_LARGE');
   }
+  const projects = parseRows(rawProjects, projectSchema, 'projects');
+  const sections = parseRows(rawSections, sectionSchema, 'sections');
+  const tasks = parseRows(rawTasks, taskSchema, 'tasks');
   const warnings = [];
   const warn = (value) => (code) => warnings.push({ code, value });
 

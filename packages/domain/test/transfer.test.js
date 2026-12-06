@@ -332,18 +332,15 @@ describe('import limits before parsing (N11: one user must not block the server)
     expect(deep.projects[0].sections[0].tasks).toHaveLength(1);
   });
 
-  it('JSON over the limits fails before building the plan', () => {
+  it('JSON over the limits fails before validating any row', () => {
     const data = {
       format: 'onward-export',
       version: 1,
-      projects: [{ _id: 'p', name: 'P' }],
-      sections: Array.from({ length: IMPORT_LIMITS.sections + 1 }, (_, i) => ({
-        _id: `s${i}`,
-        projectId: 'p',
-        name: 'S',
-      })),
+      projects: [null],
+      sections: Array.from({ length: IMPORT_LIMITS.sections + 1 }, () => null),
       tasks: [],
     };
     expect(reason(() => planFromJson(data))).toBe('TOO_LARGE');
+    expect(reason(() => planFromJson({ ...data, sections: [] }))).toBe('INVALID_JSON');
   });
 });

@@ -12,11 +12,13 @@
 #
 # Kolekce z archivu se v cílové databázi před obnovou smažou (--drop). Při obnově ostré
 # databáze předem zastavit API: `docker compose stop api`.
+# Přihlášení se neobnovují. Aktuální heslo zůstane jen účtu se stejným ID i e-mailem
+# v cílové DB; u ostatních musí správce nastavit nové heslo přes user:create.
 #
 # Přihlášení (TS8): uživatel `backup` z MONGO_URL smí jen číst (role backup), obnova potřebuje
-# roli restore. Proto se pro obnovu pod MONGO_RESTORE_USER (výchozí `root`) použije heslo ze
-# souboru MONGO_RESTORE_PASSWORD_FILE; heslo jde do mongorestore přes dočasný soubor 0600, ne
-# přes příkazovou řádku. Heslo root se do služby `backup` záměrně nepřipojuje trvale, jen
+# práva obnovit data, zneplatnit relace a nahradit kolekci users. Proto se pro obnovu
+# pod MONGO_RESTORE_USER (výchozí `root`) použije heslo ze souboru MONGO_RESTORE_PASSWORD_FILE,
+# ne z příkazové řádky. Heslo root se do služby `backup` záměrně nepřipojuje trvale, jen
 # pro jeden běh:
 #
 #   docker compose run --rm --no-deps \
@@ -70,6 +72,11 @@ db_in_url=$(sed -E 's#^[a-z+]+://[^/]*/?([^?]*).*#\1#' <<<"$MONGO_URL")
 server_url=$(sed -E 's#^([a-z+]+://[^/?]*)/?[^?]*#\1/#' <<<"$base_url")
 from_db=${from_db:-${db_in_url:-onward}}
 to_db=${to_db:-$from_db}
+export RESTORE_SERVER_URL="$server_url" RESTORE_TARGET_DB="$to_db"
+RESTORE_STAGING_USERS="restore_users_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+export RESTORE_STAGING_USERS
+auth_script="$(dirname "$0")/restore-auth.js"
+trap 'rm -f "$cfg"; RESTORE_CLEANUP=1 mongosh --nodb --quiet --file "$auth_script" >/dev/null 2>&1 || true' EXIT
 
 read_archive() {
   case "$archive" in
@@ -82,6 +89,11 @@ read_archive() {
   esac
 }
 
+# mongorestore vyhodnocuje poslední odpovídající pravidlo jako první: users vždy stranou.
 read_archive | mongorestore --uri="$server_url" "${auth[@]}" --gzip --archive --drop --stopOnError \
-  --nsInclude="$from_db.*" --nsFrom="$from_db.*" --nsTo="$to_db.*"
+  --nsInclude="$from_db.*" --nsExclude="$from_db.sessions" --nsExclude="$from_db.restore_users_*" \
+  --nsFrom="$from_db.*" --nsTo="$to_db.*" \
+  --nsFrom="$from_db.users" --nsTo="$to_db.$RESTORE_STAGING_USERS"
+RESTORE_CLEANUP='' mongosh --nodb --quiet --file "$auth_script"
+trap 'rm -f "$cfg"' EXIT
 echo "restore: $archive → database $to_db" >&2

@@ -26,10 +26,12 @@ declare module 'fastify' {
 interface UserDoc {
   _id: string;
   email: string;
-  passwordHash: string;
+  /** TS22: po obnově bez současných přihlašovacích údajů ho nastaví až správce. */
+  passwordHash?: string;
   opSeq: number;
   /** N11, přechod na TS7: verze přihlášení starších cookie */
   sessionVersion?: number;
+  legacySessionsDisabled?: boolean;
   /** TS6: využití účtu */
   usage?: Record<string, number>;
   createdAt: Date;

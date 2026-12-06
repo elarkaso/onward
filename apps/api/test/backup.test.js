@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { hash } from '@node-rs/argon2';
 import { GenericContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -112,6 +114,16 @@ describe('zálohy (TS5)', () => {
     expect(noKey.stderr).toContain('--identity');
 
     const target = `${ctx.mongo.db.databaseName}_restored`;
+    const { user } = (await client.get('/api/auth/me')).data;
+    const livePassword = 'nove-heslo-pred-obnovou';
+    const existing = ctx.mongo.client.db(target);
+    await existing.collection('users').insertOne({
+      _id: user.id,
+      email,
+      passwordHash: await hash(livePassword),
+    });
+    const currentSid = uuid();
+    await existing.collection('sessions').insertOne({ _id: currentSid, userId: user.id });
     const restored = await run(
       `restore --identity /root/key.txt --to-db ${target} /backup/${archive}`,
       asRoot,
@@ -119,7 +131,18 @@ describe('zálohy (TS5)', () => {
     expect(restored.exitCode, restored.output).toBe(0);
     await withRestoredApi(target, async (app) => {
       const reader = new Client(app);
-      expect((await reader.post('/api/auth/login', { email, password })).statusCode).toBe(200);
+      const { db } = app.mongo;
+      expect(await db.collection('sessions').countDocuments()).toBe(0);
+      expect(await db.listCollections({ name: /^restore_users_/ }).toArray()).toHaveLength(0);
+      const legacy = app.encodeSecureSession(app.createSecureSession({ userId: user.id, sv: 0 }));
+      const legacyClient = Object.assign(new Client(app), {
+        cookie: `onward_session=${encodeURIComponent(legacy)}`,
+      });
+      expect((await legacyClient.get('/api/auth/me')).data.code).toBe('SESSION_REVOKED');
+      expect((await reader.post('/api/auth/login', { email, password })).statusCode).toBe(401);
+      expect(
+        (await reader.post('/api/auth/login', { email, password: livePassword })).statusCode,
+      ).toBe(200);
       const { projects } = (await reader.get('/api/projects')).data;
       expect(projects.map((p) => p.name)).toEqual(['Zálohovaný projekt']);
       const { tasks } = await reader.project(id);
@@ -134,6 +157,17 @@ describe('zálohy (TS5)', () => {
     );
     expect(fromStdin.exitCode, fromStdin.output).toBe(0);
     await withRestoredApi(piped, async (app) => {
+      const reader = new Client(app);
+      expect((await reader.post('/api/auth/login', { email, password })).statusCode).toBe(401);
+      const reset = 'nove-heslo-po-obnove';
+      execFileSync(
+        process.execPath,
+        [fileURLToPath(new URL('../src/cli/create-user.js', import.meta.url)), '--email', email],
+        { env: { ...process.env, MONGO_URL: testDbUrl(piped) }, input: `${reset}\n` },
+      );
+      expect((await reader.post('/api/auth/login', { email, password: reset })).statusCode).toBe(
+        200,
+      );
       expect(await app.mongo.db.collection('tasks').countDocuments()).toBe(
         await ctx.mongo.db.collection('tasks').countDocuments(),
       );

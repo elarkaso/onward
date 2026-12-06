@@ -69,6 +69,53 @@ test.describe('N11 více uživatelů', () => {
     await expect(page.getByRole('link', { name: /Soukromý projekt/ }).first()).toBeVisible();
   });
 
+  test('a failed sign-out hides data after reload and completes on reconnect (TS25)', async ({
+    page,
+    context,
+  }) => {
+    await registerViaUi(page);
+    await createProject(page, 'Data před odhlášením');
+    await expect.poll(async () => (await storedCache(page)).queries).toContain('projects');
+    let networkError = false;
+    await page.route('**/api/auth/logout', (route) =>
+      networkError ? route.abort('failed') : route.fulfill({ status: 503 }),
+    );
+    const pending = page.getByRole('heading', { name: 'Odhlášení čeká na potvrzení' });
+    const failed = page.waitForResponse(
+      (response) => response.url().endsWith('/api/auth/logout') && response.status() === 503,
+    );
+    await page.getByRole('button', { name: 'Odhlásit se' }).click();
+    await failed;
+    await expect(pending).toBeVisible();
+    await expect(page.getByText('Data před odhlášením')).toHaveCount(0);
+    await expect.poll(() => storedCache(page)).toEqual({ queries: [], mutations: 0 });
+    expect((await page.request.get('/api/auth/me')).status()).toBe(200);
+
+    let accountRequests = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/auth/me')) accountRequests++;
+    });
+    networkError = true;
+    const disconnected = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url().endsWith('/api/auth/logout'),
+    });
+    await page.reload();
+    await disconnected;
+    await expect(pending).toBeVisible();
+    await expect(page.getByLabel('Heslo', { exact: true })).toHaveCount(0);
+    expect(accountRequests).toBe(0);
+
+    await context.setOffline(true);
+    await page.unroute('**/api/auth/logout');
+    const confirmed = page.waitForResponse(
+      (response) => response.url().endsWith('/api/auth/logout') && response.status() === 204,
+    );
+    await context.setOffline(false);
+    await confirmed;
+    await expect(page.getByRole('heading', { name: 'Přihlášení' })).toBeVisible();
+    expect((await page.request.get('/api/auth/me')).status()).toBe(401);
+  });
+
   test('changes the password and deletes the account with all data', async ({ page }) => {
     const account = await registerViaUi(page);
     await createProject(page, 'Ke smazání');

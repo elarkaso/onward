@@ -22,6 +22,9 @@ export default {
     'auth.toLogin': 'Přihlásit se',
     'auth.revoked':
       'Přihlášení na tomto zařízení bylo ukončeno (změna hesla nebo „Odhlásit ostatní zařízení“). Data uložená v zařízení jsme smazali. Přihlaste se znovu.',
+    'auth.logoutPending': 'Odhlášení čeká na potvrzení',
+    'auth.logoutPendingHint':
+      'Aplikace účet nezobrazí, dokud server nepotvrdí odhlášení. Po obnovení připojení se pokus zopakuje.',
   },
   en: {
     'auth.title': 'Sign in',
@@ -47,5 +50,8 @@ export default {
     'auth.toLogin': 'Sign in',
     'auth.revoked':
       'You were signed out on this device (password change or “Sign out other devices”). Data stored on this device has been deleted. Sign in again.',
+    'auth.logoutPending': 'Sign-out is waiting for confirmation',
+    'auth.logoutPendingHint':
+      'The app will not open the account until the server confirms sign-out. It retries when you reconnect.',
   },
 };

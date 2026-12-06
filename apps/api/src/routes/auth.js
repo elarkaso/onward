@@ -142,7 +142,7 @@ export default async function authRoutes(
     const input = parseInputWith(loginSchema, request.body);
     const user = await users.findOne({ email: input.email });
     const ok = await verify(user?.passwordHash ?? DUMMY_HASH, input.password);
-    if (!user || !ok) {
+    if (!user?.passwordHash || !ok) {
       // TS12: neznámý e-mail i špatné heslo; e-mail jen jako pseudonym (stejný účet = stejný hash).
       audit(request, 'auth.login_failed', {
         reason: user ? 'wrong_password' : 'unknown_email',

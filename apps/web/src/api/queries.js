@@ -16,9 +16,9 @@ export function useAuthConfig() {
 export function useMe() {
   return useQuery({
     queryKey: keys.me,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       try {
-        const data = await api.get('/api/auth/me');
+        const data = await api.get('/api/auth/me', { signal });
         return data.user;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null;
