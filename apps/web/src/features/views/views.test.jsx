@@ -3,12 +3,14 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { viewQueryOptions } from '../../api/queries.js';
 import { dayHeading } from '../../i18n/dates.js';
 import { useLocaleStore } from '../../i18n/index.js';
 import { useUndoStore } from '../undo/store.js';
 import { registerCommandDefaults } from '../../api/useCommand.js';
 import { SearchPage, resultSummary } from './SearchPage.jsx';
-import { TodayPage, groupByDue } from './ViewPages.jsx';
+import { TodayPage, UpcomingPage, groupByDue } from './ViewPages.jsx';
+import { useUpcomingRangeStore } from './upcomingRange.js';
 import { TaskGroup } from './ViewTaskRow.jsx';
 
 const PROJECT = crypto.randomUUID();
@@ -86,7 +88,11 @@ function renderWith(element, path = '/') {
   return router;
 }
 
-beforeEach(() => useUndoStore.setState({ toast: null, lastOpId: null }));
+beforeEach(() => {
+  useUndoStore.setState({ toast: null, lastOpId: null });
+  localStorage.clear();
+  useUpcomingRangeStore.setState({ days: 14 });
+});
 afterEach(() => {
   vi.restoreAllMocks();
   useLocaleStore.setState({ preference: 'cs' });
@@ -172,6 +178,189 @@ describe('ViewTaskRow', () => {
     );
     expect(screen.getByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' })).toBeDisabled();
     expect(screen.getByRole('listitem')).toHaveTextContent('v archivu');
+  });
+});
+
+describe('due date menu (N20)', () => {
+  const group = (props = {}) =>
+    renderWith(
+      <TaskGroup
+        id="overdue"
+        title="Po termínu"
+        tasks={[task]}
+        today="2026-12-04"
+        dueMenu
+        {...props}
+      />,
+    );
+
+  it('offers only Today, Tomorrow, In a week and No due date, no custom date', async () => {
+    group();
+    await userEvent.click(screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' }));
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Dnes',
+      'Zítra',
+      'Za týden',
+      'Bez termínu',
+    ]);
+  });
+
+  it('is absent without dueMenu (search)', () => {
+    group({ dueMenu: false });
+    expect(screen.queryByRole('button', { name: /Změnit termín/ })).toBeNull();
+  });
+
+  it('is absent for archived projects', () => {
+    group({
+      tasks: [{ ...task, context: { ...task.context, projectStatus: 'archived' } }],
+    });
+    expect(screen.queryByRole('button', { name: /Změnit termín/ })).toBeNull();
+  });
+
+  it('postponing loads the project, patches only the due date, shows it at once and offers undo', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === `/api/projects/${PROJECT}`) return json(projectResponse);
+      if (url === `/api/tasks/${TASK}` && init.method === 'PATCH') {
+        return json({ opId: 'op-2', rev: {}, changes: { tasks: { upsert: [], remove: [] } } });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    group();
+    await userEvent.click(screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Zítra' }));
+
+    expect(screen.getByRole('listitem')).toHaveTextContent('Zítra');
+    await waitFor(() =>
+      expect(useUndoStore.getState().toast?.message).toBe('Termín změněn: Zítra'),
+    );
+    expect(useUndoStore.getState().lastOpId).toBe('op-2');
+    const patch = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch[1].body))).toEqual({ due: '2026-12-05' });
+  });
+
+  it('“No due date” clears the term and “In a week” is today + 7', async () => {
+    const bodies = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === `/api/projects/${PROJECT}`) return json(projectResponse);
+      bodies.push(JSON.parse(String(init.body)));
+      return json({ opId: 'op-3', rev: {}, changes: { tasks: { upsert: [], remove: [] } } });
+    });
+    group();
+    const open = () => screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' });
+    await userEvent.click(open());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Za týden' }));
+    await waitFor(() => expect(bodies).toEqual([{ due: '2026-12-11' }]));
+    await userEvent.click(open());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bez termínu' }));
+    await waitFor(() => expect(bodies).toEqual([{ due: '2026-12-11' }, { due: null }]));
+    await waitFor(() => expect(useUndoStore.getState().toast?.message).toBe('Termín odebrán'));
+  });
+
+  it('reverts the shown date and explains the error when the server refuses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      url === `/api/projects/${PROJECT}`
+        ? json(projectResponse)
+        : json({ status: 409, code: 'PROJECT_ARCHIVED' }, 409),
+    );
+    group();
+    await userEvent.click(screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Zítra' }));
+    await waitFor(() => expect(useUndoStore.getState().toast?.tone).toBe('error'));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Po termínu · 1. 12.');
+  });
+});
+
+describe('UpcomingPage range (N23)', () => {
+  const upcomingTask = { ...task, due: '2026-12-10' };
+  const respond = (days, tasks) =>
+    json({ today: '2026-12-04', until: '2026-12-18', tasks, truncated: false, days });
+  const daysInUrl = (url) => Number(new URL(String(url), 'http://x').searchParams.get('days'));
+
+  it('keeps a separate cache entry per range (offline variants)', () => {
+    const key = (days) => viewQueryOptions('upcoming', { today: '2026-12-04', days }).queryKey;
+    expect(key(7)).not.toEqual(key(14));
+    expect(key(14)).not.toEqual(key(30));
+    expect(viewQueryOptions('today', { today: '2026-12-04', days: 30 }).queryKey).toEqual([
+      'views',
+      'today',
+      '2026-12-04',
+    ]);
+  });
+
+  it('requests 14 days by default and puts days into the URL for each range', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) => respond(daysInUrl(url), [upcomingTask]));
+    renderWith(<UpcomingPage />);
+    expect(await screen.findByText('1 úkol v příštích 14 dnech')).toBeVisible();
+    expect(fetchSpy.mock.calls[0][0]).toMatch(
+      /^\/api\/views\/upcoming\?today=\d{4}-\d\d-\d\d&days=14$/,
+    );
+
+    const range = screen.getByRole('radiogroup', { name: 'Rozsah nadcházejících úkolů' });
+    expect(within(range).getByRole('radio', { name: '14 dní' })).toBeChecked();
+    await userEvent.click(within(range).getByRole('radio', { name: '30 dní' }));
+    expect(await screen.findByText('1 úkol v příštích 30 dnech')).toBeVisible();
+    expect(fetchSpy.mock.calls.at(-1)[0]).toMatch(/&days=30$/);
+
+    await userEvent.click(within(range).getByRole('radio', { name: '7 dní' }));
+    expect(await screen.findByText('1 úkol v příštích 7 dnech')).toBeVisible();
+    expect(fetchSpy.mock.calls.at(-1)[0]).toMatch(/&days=7$/);
+  });
+
+  it('shows results and empty text for the selected range only, never those of the previous one', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const days = daysInUrl(url);
+      return respond(days, days === 30 ? [upcomingTask] : []);
+    });
+    renderWith(<UpcomingPage />);
+    expect(
+      await screen.findByText('V příštích 14 dnech nemá žádný otevřený úkol termín.'),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: '30 dní' }));
+    expect(await screen.findByRole('link', { name: 'Objednat dlažbu' })).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: '7 dní' }));
+    expect(
+      await screen.findByText('V příštích 7 dnech nemá žádný otevřený úkol termín.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Objednat dlažbu' })).toBeNull();
+  });
+
+  it('remembers the choice in the device and ignores a stored value the server would not get', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond(30, []));
+    localStorage.setItem(
+      'onward.upcomingRange',
+      JSON.stringify({ state: { days: 30 }, version: 0 }),
+    );
+    await useUpcomingRangeStore.persist.rehydrate();
+    renderWith(<UpcomingPage />);
+    expect(await screen.findByText('0 úkolů v příštích 30 dnech')).toBeVisible();
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/&days=30$/);
+    expect(screen.getByRole('radio', { name: '30 dní' })).toBeChecked();
+
+    localStorage.setItem(
+      'onward.upcomingRange',
+      JSON.stringify({ state: { days: 999 }, version: 0 }),
+    );
+    await useUpcomingRangeStore.persist.rehydrate();
+    expect(useUpcomingRangeStore.getState().days).toBe(14);
+  });
+
+  it('persists a new choice so a reload restores it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond(7, []));
+    renderWith(<UpcomingPage />);
+    await userEvent.click(await screen.findByRole('radio', { name: '7 dní' }));
+    expect(JSON.parse(localStorage.getItem('onward.upcomingRange')).state.days).toBe(7);
+  });
+
+  it('English: range options, subtitle and empty text per range', async () => {
+    useLocaleStore.setState({ preference: 'en' });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond(14, []));
+    renderWith(<UpcomingPage />);
+    expect(await screen.findByText('0 tasks in the next 14 days')).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: '30 days' }));
+    expect(await screen.findByText('No open task is due in the next 30 days.')).toBeVisible();
   });
 });
 

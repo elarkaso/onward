@@ -47,8 +47,16 @@
   gap: 8px;
   cursor: pointer;
 }
-.option svg {
+.option[aria-disabled='true'] {
+  cursor: default;
+}
+.current {
   margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+.option:not([aria-disabled]):hover {
+  background: var(--color-bg-selected);
 }
 .active {
   background: var(--color-bg-selected);

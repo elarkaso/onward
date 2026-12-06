@@ -1,7 +1,8 @@
-import { rankAfter } from '../rank.js';
+import { compareRank, rankAfter } from '../rank.js';
 import { ChangeSet } from '../state.js';
 import { projectsByStatus } from '../tree.js';
 import { DomainError } from '../errors.js';
+import { MAX_NEW_SECTIONS } from '../schemas.js';
 import { assertActive, assertSectionActive, getProject, getSection, stamps } from './guards.js';
 
 /**
@@ -50,6 +51,50 @@ export function projectFromTemplate(templateId, { id, name, locale, newId }) {
     })),
     view: template.view,
     doneSectionId: sections.find((s) => s.key === template.doneSection)?.id ?? null,
+  };
+}
+
+/**
+ * N22: oddíly, které se z projektu přenesou do nového: nearchivované, v pořadí na stránce.
+ * @template {{ _id: string, name: string, rank: string, archivedAt?: string | null }} S
+ * @param {{ sections?: S[] }} source souhrn projektu (aktivní projekty chodí s oddíly)
+ * @returns {S[]}
+ */
+export function copyableSections(source) {
+  return (source.sections ?? []).filter((section) => !section.archivedAt).sort(compareRank);
+}
+
+/**
+ * N22: vstup příkazu `project.create` podle existujícího projektu. Převezme názvy a pořadí
+ * nearchivovaných oddílů, rozvržení a oddíl pro dokončené; všechna ID jsou nová, vazba na oddíl
+ * pro dokončené se přemapuje (archivovaný oddíl pro dokončené se nepřenáší). Úkoly se nekopírují.
+ * Oddíly se nikdy neořezávají: nad `MAX_NEW_SECTIONS` (a bez oddílu) vyhodí `VALIDATION`.
+ * @param {{ view?: 'list' | 'board', doneSectionId?: string | null,
+ *   sections?: Array<{ _id: string, name: string, rank: string, archivedAt?: string | null }> }} source
+ * @param {{ id: string, name: string, newId: () => string }} params
+ */
+export function projectFromSource(source, { id, name, newId }) {
+  const copied = copyableSections(source);
+  if (copied.length === 0 || copied.length > MAX_NEW_SECTIONS) {
+    throw new DomainError(
+      'VALIDATION',
+      `a project can be based on 1–${MAX_NEW_SECTIONS} sections, got ${copied.length}`,
+    );
+  }
+  const sections = copied.map((section) => ({
+    sourceId: section._id,
+    id: newId(),
+    name: section.name,
+  }));
+  return {
+    id,
+    name,
+    sections: sections.map(({ id: sectionId, name: sectionName }) => ({
+      id: sectionId,
+      name: sectionName,
+    })),
+    view: source.view ?? 'list',
+    doneSectionId: sections.find((s) => s.sourceId === source.doneSectionId)?.id ?? null,
   };
 }
 

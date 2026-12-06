@@ -71,6 +71,141 @@ test('Nadcházející: next 14 days grouped by day; the title opens the task det
   await expect(page.getByRole('complementary', { name: 'Detail úkolu' })).toBeVisible();
 });
 
+/** Projekt s úkoly `[název, termín]` přes API; vrací název projektu. */
+async function seedProject(page, name, tasks) {
+  const api = page.request;
+  const projectId = crypto.randomUUID();
+  const sectionId = crypto.randomUUID();
+  await api.post('/api/projects', { data: { id: projectId, sectionId, name } });
+  for (const [title, due] of tasks) {
+    const res = await api.post('/api/tasks', {
+      data: { id: crypto.randomUUID(), sectionId, parentId: null, title, due },
+    });
+    expect(res.ok()).toBe(true);
+  }
+}
+
+test('Nadcházející: 7, 14 and 30 days give different results, texts and request, and survive a reload', async ({
+  page,
+}) => {
+  await login(page);
+  await seedProject(page, 'Rozsah', [
+    ['Rozsah za 6 dní', day(6)],
+    ['Rozsah za 10 dní', day(10)],
+    ['Rozsah za 25 dní', day(25)],
+    ['Rozsah za 40 dní', day(40)],
+  ]);
+  const view = (days) =>
+    page.waitForRequest(
+      (request) =>
+        request.url().includes('/api/views/upcoming') && request.url().includes(`days=${days}`),
+    );
+  const range = page.getByRole('radiogroup', { name: 'Rozsah nadcházejících úkolů' });
+  const sub = (days) => page.getByText(new RegExp(`v příštích ${days} dnech`));
+
+  const first = view(14);
+  await page.getByRole('link', { name: 'Nadcházející' }).click();
+  await first;
+  await expect(range.getByRole('radio', { name: '14 dní' })).toBeChecked();
+  await expect(sub(14)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 6 dní' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 10 dní' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 25 dní' })).toHaveCount(0);
+  await scanA11y(page, 'Nadcházející s přepínačem rozsahu');
+
+  const seven = view(7);
+  await range.getByText('7 dní', { exact: true }).click();
+  await expect(range.getByRole('radio', { name: '7 dní' })).toBeChecked();
+  await seven;
+  await expect(sub(7)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 6 dní' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 10 dní' })).toHaveCount(0);
+
+  const thirty = view(30);
+  await range.getByText('30 dní', { exact: true }).click();
+  await expect(range.getByRole('radio', { name: '30 dní' })).toBeChecked();
+  await thirty;
+  await expect(sub(30)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 25 dní' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 40 dní' })).toHaveCount(0);
+
+  // Obnovení stránky: volba zůstane v zařízení a první dotaz už je na 30 dní.
+  const reloaded = view(30);
+  await page.reload();
+  await reloaded;
+  await expect(range.getByRole('radio', { name: '30 dní' })).toBeChecked();
+  await expect(sub(30)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rozsah za 25 dní' })).toBeVisible();
+});
+
+test('Změna termínu z Dnes a Nadcházející: odložení přesune úkol a Zpět ho vrátí', async ({
+  page,
+}) => {
+  await login(page);
+  await seedProject(page, 'Odložení', [
+    ['Odložit nákup', day(0)],
+    ['Odložit po termínu', day(-3)],
+  ]);
+  await page.getByRole('link', { name: /^Dnes/ }).click();
+  const menu = (title) => page.getByRole('button', { name: `Změnit termín: ${title}` });
+
+  // Nabídka: jen čtyři volby, ovladatelná klávesnicí; vlastní datum je v detailu.
+  await menu('Odložit nákup').focus();
+  await page.keyboard.press('Enter');
+  const items = page.getByRole('menu').getByRole('menuitem');
+  await expect(items).toHaveText(['Dnes', 'Zítra', 'Za týden', 'Bez termínu']);
+  await expect(items.first()).toBeDisabled();
+  await scanA11y(page, 'Nabídka termínu');
+  await page.getByRole('menuitem', { name: 'Zítra' }).click();
+  await expect(toast(page)).toContainText('Termín změněn: Zítra');
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Nadcházející' }).click();
+  await expect(page.getByRole('region', { name: /^Zítra · / })).toContainText('Odložit nákup');
+  await toast(page).getByRole('button', { name: 'Zpět' }).click();
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toHaveCount(0);
+  await page.getByRole('link', { name: /^Dnes/ }).click();
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toBeVisible();
+
+  // Po termínu → Dnes zůstane v Dnes, jen přejde ze skupiny „Po termínu“.
+  await menu('Odložit po termínu').click();
+  await page.getByRole('menuitem', { name: 'Dnes' }).click();
+  await expect(toast(page)).toContainText('Termín změněn: Dnes');
+  await expect(
+    page.getByRole('region', { name: /^Po termínu/ }).getByRole('link', {
+      name: 'Odložit po termínu',
+    }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: /^Dnes/ }).getByRole('link', { name: 'Odložit po termínu' }),
+  ).toBeVisible();
+
+  // Zítra → úkol je mezi Nadcházejícími.
+  await menu('Odložit nákup').click();
+  await page.getByRole('menuitem', { name: 'Zítra' }).click();
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Nadcházející' }).click();
+  await expect(page.getByRole('region', { name: /^Zítra · / })).toContainText('Odložit nákup');
+
+  // Z Nadcházejících: za týden a bez termínu (zmizí z přehledu), Zpět vrací.
+  await menu('Odložit nákup').click();
+  await page.getByRole('menuitem', { name: 'Za týden' }).click();
+  await expect(toast(page)).toContainText('Termín změněn:');
+  await expect(page.getByRole('region', { name: /^Zítra · / })).not.toContainText('Odložit nákup');
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toBeVisible();
+  await menu('Odložit nákup').click();
+  await page.getByRole('menuitem', { name: 'Bez termínu' }).click();
+  await expect(toast(page)).toContainText('Termín odebrán');
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toHaveCount(0);
+  await toast(page).getByRole('button', { name: 'Zpět' }).click();
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toBeVisible();
+
+  // Hledání nabídku termínu nemá.
+  await page.keyboard.press('/');
+  await page.getByLabel('Hledat v úkolech').fill('odlozit');
+  await expect(page.getByRole('link', { name: 'Odložit nákup' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Změnit termín/ })).toHaveCount(0);
+});
+
 test('Hledat: „/“ opens search, finds title and note without diacritics, Enter opens result', async ({
   page,
 }) => {

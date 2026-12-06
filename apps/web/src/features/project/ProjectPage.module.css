@@ -69,28 +69,74 @@
 .boardAdd > * {
   padding-left: var(--space-4);
 }
-.boardTabs {
-  display: flex;
-  gap: var(--space-1);
-  overflow-x: auto;
-  margin-bottom: var(--space-3);
-}
-.boardTab {
-  flex: none;
+/* N19: přepínač oddílů na mobilu = jeden řádek bez rámečku a výplně, dotyková plocha 44 px. */
+.boardPicker {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
   min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
-}
-/* Aktuální sloupec: výplň i tučné písmo, nejen barva. */
-.boardTabCurrent {
-  background: var(--color-primary-subtle);
-  color: var(--color-primary-subtle-text);
-  border-color: var(--color-primary);
   font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+  text-align: left;
+}
+.boardPicker[data-hovered],
+.boardPicker[data-pressed] {
+  background: var(--color-bg-hover);
+}
+.boardPicker[data-focus-visible] {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.boardPickerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boardPickerPosition {
+  flex: none;
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+.boardOption {
+  align-items: center;
+  min-height: 44px;
+}
+.boardOptionName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.boardOptionCount {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+/* Sbalený oddíl: ztlumený, a kromě barvy i slovem. */
+.boardOptionCollapsed .boardOptionName,
+.boardOptionCollapsed .boardOptionCount {
+  color: var(--color-text-secondary);
+}
+.boardOptionState {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+/* Aktuální oddíl: tučně a se zaškrtnutím (nejen barva). */
+.boardOption[data-selected] .boardOptionName {
+  font-weight: var(--font-weight-semibold);
+}
+.boardOption[data-selected]::after {
+  content: '✓';
+  content: '✓' / '';
+  color: var(--color-primary);
 }
 
 @media (max-width: 767px) {

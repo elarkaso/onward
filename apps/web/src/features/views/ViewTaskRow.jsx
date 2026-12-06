@@ -1,4 +1,4 @@
-import { highlight, localDateString } from '@onward/domain';
+import { addDays, highlight, localDateString } from '@onward/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -6,9 +6,11 @@ import { projectQueryOptions } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
 import { errorMessage } from '../../errors.js';
 import { completedMessage } from '../../format.js';
-import { t as translate, useT } from '../../i18n/index.js';
+import { dueLabel } from '../../i18n/dates.js';
+import { t as translate, useLocale, useT } from '../../i18n/index.js';
 import { Checkbox } from '../../ui/Checkbox.jsx';
 import { cx } from '../../ui/cx.js';
+import { ActionMenu } from '../../ui/Menu.jsx';
 import { TaskMeta } from '../project/TaskRow.jsx';
 import { showToast } from '../undo/store.js';
 import styles from './ViewTaskRow.module.css';
@@ -25,25 +27,63 @@ export function Highlighted({ text, terms }) {
 }
 
 /**
- * Dokončení / znovuotevření úkolu mimo jeho projekt. Příkazy potřebují stav projektu
- * v cache (stejná doménová funkce jako v S2), proto se projekt nejdřív načte.
- * Díky tomu fungují optimistika, toast „Zpět“ i Ctrl+Z stejně jako v projektu.
+ * Příkaz nad úkolem mimo jeho projekt. Příkazy potřebují stav projektu v cache (stejná
+ * doménová funkce jako v S2), proto se projekt nejdřív načte. Díky tomu fungují optimistika,
+ * toast „Zpět“ i Ctrl+Z stejně jako v projektu. Vrací, zda příkaz uspěl.
  */
-function useToggleDone() {
+function useTaskCommand() {
   const queryClient = useQueryClient();
   const run = useCommand();
-  return async (task) => {
+  return async (/** @type {any} */ task, /** @type {any} */ type, input, options) => {
     try {
       await queryClient.fetchQuery(projectQueryOptions(task.projectId));
     } catch (error) {
       showToast({ message: errorMessage(error), tone: 'error' });
       return false;
     }
-    const result = task.done
-      ? await run('task.reopen', { id: task._id }, { message: translate('toast.reopened') })
-      : await run('task.complete', { id: task._id }, { message: completedMessage });
-    return result.ok;
+    return (await run(type, input, options)).ok;
   };
+}
+
+/** Dokončení / znovuotevření úkolu mimo jeho projekt. */
+function useToggleDone() {
+  const command = useTaskCommand();
+  return (task) =>
+    task.done
+      ? command(task, 'task.reopen', { id: task._id }, { message: translate('toast.reopened') })
+      : command(task, 'task.complete', { id: task._id }, { message: completedMessage });
+}
+
+/** N20: nabídka rychlých termínů — Dnes, Zítra, Za týden, Bez termínu (vlastní datum je v detailu). */
+function DueMenu({ task, today, onChange }) {
+  const t = useT();
+  const locale = useLocale();
+  const options = [
+    { id: 'today', due: today, label: t('views.due.today') },
+    { id: 'tomorrow', due: addDays(today, 1), label: t('views.due.tomorrow') },
+    { id: 'week', due: addDays(today, 7), label: t('views.due.week') },
+    { id: 'none', due: null, label: t('views.due.none'), separatorBefore: true },
+  ];
+  return (
+    <ActionMenu
+      label={t('views.due.menu', { title: task.title })}
+      icon="cal"
+      items={options.map(({ id, due, label, separatorBefore }) => ({
+        id,
+        label,
+        separatorBefore,
+        // Stejný termín jako dnes by nic nezměnil: nabídka ho nezapomene vypnout.
+        disabled: due === task.due,
+        onAction: () =>
+          onChange(
+            due,
+            due
+              ? t('views.due.changed', { date: dueLabel(due, today, locale).text })
+              : t('views.due.removed'),
+          ),
+      }))}
+    />
+  );
 }
 
 /**
@@ -51,13 +91,20 @@ function useToggleDone() {
  * Na rozdíl od S2 nejde o strom: každý řádek je položka seznamu s odkazem
  * do projektu a s cestou „Projekt › Oddíl › rodič“, aby bylo jasné, kam patří.
  *
- * @param {{ task: any, today?: string, terms?: string[] }} props
+ * Se `dueMenu` (Dnes, Nadcházející) nabídne i rychlou změnu termínu; hledání ji nemá.
+ *
+ * @param {{ task: any, today?: string, terms?: string[], dueMenu?: boolean }} props
  */
-export function ViewTaskRow({ task, today = localDateString(), terms }) {
+export function ViewTaskRow({ task: loaded, today = localDateString(), terms, dueMenu = false }) {
   const t = useT();
   const toggle = useToggleDone();
-  // Okamžitá odezva: řádek se přeškrtne hned, pohled se po uložení načte znovu.
+  const command = useTaskCommand();
+  // Okamžitá odezva: řádek se přeškrtne / dostane nový termín hned, pohled se po uložení načte znovu.
   const [doneOverride, setDoneOverride] = useState(null);
+  const [dueOverride, setDueOverride] = useState(
+    /** @type {string | null | undefined} */ (undefined),
+  );
+  const task = dueOverride === undefined ? loaded : { ...loaded, due: dueOverride };
   const done = doneOverride ?? task.done;
   // Archivovaný projekt i oddíl (N16) jsou jen pro čtení.
   const archived = task.context.projectStatus === 'archived' || task.context.sectionArchived;
@@ -67,6 +114,13 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
     setDoneOverride(!done);
     const ok = await toggle({ ...task, done });
     if (!ok) setDoneOverride(null);
+  }
+
+  /** @param {string | null} due @param {string} message */
+  async function onDue(due, message) {
+    setDueOverride(due);
+    const ok = await command(task, 'task.update', { id: task._id, due }, { message });
+    if (!ok) setDueOverride(undefined);
   }
 
   return (
@@ -94,6 +148,11 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
           </p>
         ) : null}
       </div>
+      {dueMenu && !archived ? (
+        <div className={styles.actions}>
+          <DueMenu task={task} today={today} onChange={onDue} />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -101,9 +160,9 @@ export function ViewTaskRow({ task, today = localDateString(), terms }) {
 /**
  * Skupina řádků (karta jako oddíl v S2): „Po termínu (2)“, „Zítra · so 5. 12.“…
  * @param {{ id: string, title: string, tone?: 'warning' | 'accent', tasks: Array<Parameters<typeof ViewTaskRow>[0]['task']>, today?: string,
- *   terms?: string[] }} props
+ *   terms?: string[], dueMenu?: boolean }} props
  */
-export function TaskGroup({ id, title, tone, tasks, today, terms }) {
+export function TaskGroup({ id, title, tone, tasks, today, terms, dueMenu }) {
   const headingId = `group-${id}`;
   return (
     <section className={styles.group} aria-labelledby={headingId}>
@@ -119,6 +178,7 @@ export function TaskGroup({ id, title, tone, tasks, today, terms }) {
             task={task}
             today={today}
             terms={terms}
+            dueMenu={dueMenu}
           />
         ))}
       </ul>

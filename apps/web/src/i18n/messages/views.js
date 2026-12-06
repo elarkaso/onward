@@ -21,6 +21,8 @@ export default {
     'views.upcoming.subtitle': '{tasks} v příštích {days} dnech',
     'views.upcoming.emptyTitle': 'Nic naplánovaného',
     'views.upcoming.emptyText': 'V příštích {days} dnech nemá žádný otevřený úkol termín.',
+    'views.upcoming.range': 'Rozsah nadcházejících úkolů',
+    'views.upcoming.rangeOption': '{days} dní',
 
     // ---------- Hledání ----------
     'views.search.title': 'Hledat',
@@ -40,6 +42,15 @@ export default {
     'views.search.emptyTitle': 'Nic nenalezeno',
     'views.search.emptyText':
       'Zkuste jiné nebo kratší slovo, třeba jen začátek („dlaž“ najde i „dlažbu“).',
+
+    // ---------- změna termínu z přehledu (N20) ----------
+    'views.due.menu': 'Změnit termín: {title}',
+    'views.due.today': 'Dnes',
+    'views.due.tomorrow': 'Zítra',
+    'views.due.week': 'Za týden',
+    'views.due.none': 'Bez termínu',
+    'views.due.changed': 'Termín změněn: {date}',
+    'views.due.removed': 'Termín odebrán',
 
     // ---------- řádek úkolu ----------
     'views.row.location': 'Umístění:',
@@ -68,6 +79,8 @@ export default {
     'views.upcoming.subtitle': '{tasks} in the next {days} days',
     'views.upcoming.emptyTitle': 'Nothing scheduled',
     'views.upcoming.emptyText': 'No open task is due in the next {days} days.',
+    'views.upcoming.range': 'Upcoming range',
+    'views.upcoming.rangeOption': '{days} days',
 
     // ---------- Search ----------
     'views.search.title': 'Search',
@@ -86,6 +99,15 @@ export default {
     'views.search.emptyTitle': 'Nothing found',
     'views.search.emptyText':
       'Try a different or shorter word, or just the beginning of one (“pave” also finds “pavement”).',
+
+    // ---------- changing the due date from a view (N20) ----------
+    'views.due.menu': 'Change due date: {title}',
+    'views.due.today': 'Today',
+    'views.due.tomorrow': 'Tomorrow',
+    'views.due.week': 'In a week',
+    'views.due.none': 'No due date',
+    'views.due.changed': 'Due date changed: {date}',
+    'views.due.removed': 'Due date removed',
 
     // ---------- task row ----------
     'views.row.location': 'Location:',

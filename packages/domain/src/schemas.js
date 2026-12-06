@@ -36,8 +36,8 @@ const afterIdSchema = idSchema.nullable().optional();
 /** N14: rozvržení projektu. Chybí-li u staršího projektu, platí `list`. */
 export const PROJECT_VIEWS = /** @type {const} */ (['list', 'board']);
 
-/** N15: kolik oddílů smí mít nový projekt (šablony jich mají 1–3, víc je spíš chyba). */
-const MAX_NEW_SECTIONS = 20;
+/** N15: kolik oddílů smí mít nový projekt (šablony jich mají 1–3). N22: platí i pro projekt podle existujícího. */
+export const MAX_NEW_SECTIONS = 20;
 
 /**
  * N15: oddíly nového projektu. Klienti z doby před N15 (i změny čekající offline ve frontě)

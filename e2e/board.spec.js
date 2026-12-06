@@ -178,24 +178,68 @@ test.describe('N14–N16 nástěnka', () => {
     ).toBeVisible();
   });
 
-  test('mobile: columns as wide as the screen with section tabs @mobile', async ({ page }) => {
+  test('mobile: one section picker with caption, position and options @mobile', async ({
+    page,
+  }) => {
     await login(page);
-    await page.getByRole('button', { name: 'Nový projekt' }).first().click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Název projektu').fill('Mobilní nástěnka');
-    await dialog.getByText('Kanban', { exact: true }).click();
-    await dialog.getByRole('button', { name: 'Vytvořit projekt' }).click();
-    const tabs = page.getByRole('navigation', { name: 'Oddíly nástěnky' });
-    await expect(tabs.getByRole('button', { name: 'Backlog' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    await tabs.getByRole('button', { name: 'Hotovo' }).click();
-    await expect(tabs.getByRole('button', { name: 'Hotovo' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    await expect(column(page, 'Hotovo')).toBeInViewport();
+    await createFromTemplate(page, 'Mobilní nástěnka', 'Kanban');
+    await addCards(page, 'Backlog', ['Logo']);
+    // N19: žádná řada záložek, jedno tlačítko s názvem, pozicí a šipkou
+    await expect(page.getByRole('navigation', { name: 'Oddíly nástěnky' })).toHaveCount(0);
+    const picker = page.getByRole('button', { name: /^Oddíl / });
+    await expect(picker).toHaveAccessibleName('Oddíl Backlog 1 / 3');
+    await expect(picker).toContainText('Backlog');
+    await expect(picker).toContainText('1 / 3');
+    expect((await picker.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(picker).toHaveCSS('border-top-width', '0px');
     await scanA11y(page, 'mobilní nástěnka');
+
+    // nabídka: všechny oddíly s počtem otevřených úkolů, aktuální zaškrtnutý
+    await picker.click();
+    const menu = page.getByRole('menu');
+    const options = menu.getByRole('menuitemradio');
+    await expect(options).toHaveCount(3);
+    await expect(options.nth(0)).toHaveAccessibleName('Backlog 1 otevřený úkol');
+    await expect(options.nth(0)).toHaveAttribute('aria-checked', 'true');
+    await expect(options.nth(1)).toHaveAttribute('aria-checked', 'false');
+    for (const box of await options.evaluateAll((all) =>
+      all.map((option) => option.getBoundingClientRect().height),
+    )) {
+      expect(box).toBeGreaterThanOrEqual(44);
+    }
+    await scanA11y(page, 'mobilní nástěnka, nabídka oddílů');
+
+    // výběr posune sloupec a přepínač ho ukáže
+    await options.filter({ hasText: 'Hotovo' }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(picker).toHaveAccessibleName('Oddíl Hotovo 3 / 3');
+    await expect(column(page, 'Hotovo')).toBeInViewport();
+    await expect(picker).toBeFocused();
+
+    // posun nástěnky (swipe) mění text tlačítka
+    const board = page.getByRole('group', { name: 'Nástěnka' });
+    await board.evaluate((element) => element.scrollTo({ left: 0, behavior: 'instant' }));
+    await expect(picker).toHaveAccessibleName('Oddíl Backlog 1 / 3');
+    await expect(column(page, 'Backlog')).toBeInViewport();
+
+    // klávesnice: Enter otevře nabídku na aktuálním oddílu, šipka a Enter vyberou další
+    await picker.focus();
+    await page.keyboard.press('Enter');
+    await expect(options.nth(0)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveAccessibleName('Oddíl Tento týden 2 / 3');
+    await expect(column(page, 'Tento týden')).toBeInViewport();
+    await expect(picker).toBeFocused();
+
+    // sbalený oddíl je v nabídce ztlumený a popsaný slovem
+    await page.getByRole('button', { name: 'Sbalit oddíl Tento týden' }).click();
+    await picker.click();
+    await expect(options.nth(1)).toHaveAccessibleName('Tento týden sbalený 0 otevřených úkolů');
+    await expect(options.nth(1)).toContainText('sbalený');
+    await scanA11y(page, 'mobilní nástěnka, sbalený oddíl v nabídce');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(picker).toBeFocused();
   });
 });

@@ -75,18 +75,26 @@ export function useProject(id) {
   return useQuery(projectQueryOptions(id));
 }
 
-/** N4: „Dnes“ (po termínu + dnes) a „Nadcházející“ (14 dní). Klient posílá své místní datum. */
-export function viewQueryOptions(name, today = localDateString()) {
+/**
+ * N4: „Dnes“ (po termínu + dnes) a „Nadcházející“. Klient posílá své místní datum.
+ * N23: `days` (jen „Nadcházející“) je součástí URL i klíče, takže každý rozsah má vlastní cache.
+ * @param {'today' | 'upcoming'} name
+ * @param {{ today?: string, days?: number }} [options]
+ */
+export function viewQueryOptions(name, { today = localDateString(), days } = {}) {
+  const params = new URLSearchParams({ today });
+  if (name === 'upcoming' && days !== undefined) params.set('days', String(days));
   return {
-    queryKey: keys.view(name, today),
-    queryFn: ({ signal }) => api.get(`/api/views/${name}?today=${today}`, { signal }),
+    queryKey: keys.view(name, today, name === 'upcoming' ? days : undefined),
+    queryFn: ({ signal }) => api.get(`/api/views/${name}?${params}`, { signal }),
     // Pohled skládá úkoly ze všech projektů; při každém otevření stránky se načte znovu.
     staleTime: 0,
   };
 }
 
-export function useView(name) {
-  return useQuery(viewQueryOptions(name));
+/** @param {'today' | 'upcoming'} name @param {number} [days] jen pro „Nadcházející“ */
+export function useView(name, days) {
+  return useQuery(viewQueryOptions(name, { days }));
 }
 
 /** Minimální délka dotazu: jedno písmeno by vrátilo skoro všechno. */

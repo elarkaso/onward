@@ -1,4 +1,5 @@
 import { localDateString } from '@onward/domain';
+import { Label, Radio, RadioGroup } from 'react-aria-components';
 import { useView } from '../../api/queries.js';
 import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
@@ -7,11 +8,10 @@ import { dayHeading } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
+import segmented from '../theme/ThemeSwitcher.module.css';
+import { UPCOMING_RANGES, useUpcomingRangeStore } from './upcomingRange.js';
 import { TaskGroup } from './ViewTaskRow.jsx';
 import styles from './ViewPages.module.css';
-
-/** Počet dní, které pokrývá „Nadcházející“ (server výchozí `days=14`). */
-export const UPCOMING_DAYS = 14;
 
 /** Načítání / chyba / obsah — společné pro oba pohledy. */
 function ViewBody({ query, children }) {
@@ -66,6 +66,7 @@ export function TodayPage() {
                       tone="warning"
                       tasks={overdue}
                       today={today}
+                      dueMenu
                     />
                   ) : null}
                   {dueToday.length ? (
@@ -75,6 +76,7 @@ export function TodayPage() {
                       tone="accent"
                       tasks={dueToday}
                       today={today}
+                      dueMenu
                     />
                   ) : null}
                   {data.truncated ? <TruncatedNote /> : null}
@@ -88,28 +90,57 @@ export function TodayPage() {
   );
 }
 
-/** N4 · „Nadcházející“: otevřené úkoly s termínem v příštích 14 dnech, po dnech. */
+/** N23: přepínač rozsahu „Nadcházejících“ (7 / 14 / 30 dní); volba se pamatuje v zařízení. */
+function RangeSwitcher() {
+  const t = useT();
+  const days = useUpcomingRangeStore((s) => s.days);
+  const setDays = useUpcomingRangeStore((s) => s.setDays);
+  return (
+    <RadioGroup
+      value={String(days)}
+      onChange={(value) => setDays(Number(value))}
+      orientation="horizontal"
+      className={segmented.group}
+    >
+      <Label className="sr-only">{t('views.upcoming.range')}</Label>
+      <div className={segmented.segments}>
+        {UPCOMING_RANGES.map((range) => (
+          <Radio key={range} value={String(range)} className={segmented.segment}>
+            {t('views.upcoming.rangeOption', { days: range })}
+          </Radio>
+        ))}
+      </div>
+    </RadioGroup>
+  );
+}
+
+/** N4 · „Nadcházející“: otevřené úkoly s termínem v příštích 7, 14 nebo 30 dnech (N23), po dnech. */
 export function UpcomingPage() {
   const t = useT();
   const locale = useLocale();
-  const query = useView('upcoming');
+  const range = useUpcomingRangeStore((s) => s.days);
+  const query = useView('upcoming', range);
   const today = query.data?.today ?? localDateString();
   const days = groupByDue(query.data?.tasks ?? []);
   const total = query.data?.tasks.length ?? 0;
   const subtitle = query.data
-    ? t('views.upcoming.subtitle', { tasks: count('tasks', total), days: UPCOMING_DAYS })
+    ? t('views.upcoming.subtitle', { tasks: count('tasks', total), days: range })
     : null;
 
   return (
     <>
-      <PageHeader title={t('views.upcoming.title')} subtitle={subtitle} />
+      <PageHeader
+        title={t('views.upcoming.title')}
+        subtitle={subtitle}
+        actions={<RangeSwitcher />}
+      />
       <main className={styles.body}>
         <div className={styles.narrow}>
           <ViewBody query={query}>
             {(data) =>
               data.tasks.length === 0 ? (
                 <EmptyState icon="cal" title={t('views.upcoming.emptyTitle')}>
-                  {t('views.upcoming.emptyText', { days: UPCOMING_DAYS })}
+                  {t('views.upcoming.emptyText', { days: range })}
                 </EmptyState>
               ) : (
                 <>
@@ -120,6 +151,7 @@ export function UpcomingPage() {
                       title={dayHeading(due, today, locale)}
                       tasks={tasks}
                       today={today}
+                      dueMenu
                     />
                   ))}
                   {data.truncated ? <TruncatedNote /> : null}

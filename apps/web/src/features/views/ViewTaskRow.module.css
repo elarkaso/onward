@@ -103,3 +103,7 @@
   font-weight: var(--font-weight-semibold);
   border-radius: 2px;
 }
+/* N20: nabídka termínu; zarovnaná s prvním řádkem (jako zaškrtávátko vlevo). */
+.actions {
+  flex: none;
+}

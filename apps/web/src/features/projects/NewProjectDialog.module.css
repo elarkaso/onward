@@ -61,3 +61,64 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
 }
+
+/* N22: zdrojový projekt a náhled převzatých oddílů */
+.source {
+  display: grid;
+  gap: var(--space-3);
+}
+.field {
+  display: grid;
+  gap: var(--space-2);
+}
+.select {
+  height: var(--control-height);
+  width: 100%;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+}
+.select:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+/* Důvod zákazu nesmí stát jen na barvě: má rámeček a text. */
+.problem {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+.preview {
+  display: grid;
+  gap: var(--space-2);
+}
+.summary {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+.sections {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-size-sm);
+}
+.done {
+  color: var(--color-text-secondary);
+}
+.option[data-disabled] {
+  cursor: not-allowed;
+  color: var(--color-text-secondary);
+}

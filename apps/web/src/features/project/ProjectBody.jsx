@@ -1,10 +1,10 @@
 import { sectionOpenCount } from '@onward/domain';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
 import { useT } from '../../i18n/index.js';
 import { EmptyState } from '../../ui/EmptyState.jsx';
-import { cx } from '../../ui/cx.js';
 import { AddRow } from './AddRow.jsx';
+import { BoardSectionPicker } from './BoardSectionPicker.jsx';
 import { useProjectContext } from './ProjectContext.js';
 import styles from './ProjectPage.module.css';
 import { SectionCard } from './SectionCard.jsx';
@@ -40,7 +40,7 @@ export function ProjectList({ state, sections, sectionIds, rowsBySection, onLong
 
 /**
  * N14: nástěnka. Sloupec = oddíl, karty = úkoly nejvyšší úrovně. Na mobilu je sloupec široký
- * jako obrazovka (`scroll-snap`) a nad ním jsou záložky oddílů.
+ * jako obrazovka (`scroll-snap`) a nad ním je přepínač oddílů (N19).
  * @param {BodyProps} props
  */
 export function ProjectBoard({ state, sections, sectionIds, rowsBySection, onLongPress }) {
@@ -48,40 +48,74 @@ export function ProjectBoard({ state, sections, sectionIds, rowsBySection, onLon
   const t = useT();
   const scroller = useRef(null);
   const [current, setCurrent] = useState(0);
-
-  // Záložka podle sloupce, který je právě u levého okraje.
-  const onScroll = useCallback(() => {
-    const left = scroller.current?.scrollLeft ?? 0;
-    const offsets = columnsOf(scroller.current).map((column) => Math.abs(column.offsetLeft - left));
-    if (offsets.length) setCurrent(offsets.indexOf(Math.min(...offsets)));
+  // Cíl posunu po výběru z nabídky: hladký posun jinak proběhne přes všechny oddíly mezi nimi.
+  const pending = useRef(/** @type {{ index: number, timer: any } | null} */ (null));
+  const settle = useCallback(() => {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
   }, []);
+
+  // Přepínač podle sloupce, který je právě u levého okraje (na konci posunu poslední sloupec).
+  const onScroll = useCallback(() => {
+    const element = scroller.current;
+    const columns = columnsOf(element);
+    if (!element || !columns.length) return;
+    const left = element.scrollLeft;
+    let index = 0;
+    if (left > 0 && left + element.clientWidth >= element.scrollWidth - 1) {
+      index = columns.length - 1;
+    } else {
+      let distance = Math.abs(columns[0].offsetLeft - left);
+      for (let i = 1; i < columns.length; i++) {
+        const next = Math.abs(columns[i].offsetLeft - left);
+        if (next < distance) {
+          distance = next;
+          index = i;
+        }
+      }
+    }
+    if (pending.current) {
+      if (index !== pending.current.index) return;
+      settle();
+    }
+    setCurrent(index);
+  }, [settle]);
   useEffect(() => {
     if (ctx.mobile) onScroll();
-  }, [ctx.mobile, sections.length, onScroll]);
+    return settle;
+  }, [ctx.mobile, sections.length, onScroll, settle]);
 
   const showColumn = (index) => {
     const column = columnsOf(scroller.current)[index];
-    column?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    if (!column) return;
+    settle();
+    // Kdyby se sloupec nedal posunout až k okraji, přepínač se po chvíli vrátí k poloze posunu.
+    pending.current = { index, timer: setTimeout(() => (settle(), onScroll()), 800) };
+    column.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
     setCurrent(index);
   };
+
+  const showPicker = ctx.mobile && sections.length > 1;
+  const counts = useMemo(() => {
+    if (!showPicker) return undefined;
+    const result = new Map();
+    for (const section of sections) {
+      const n = sectionOpenCount(state, section._id);
+      result.set(section._id, { count: n, label: t('count.openTasks', { count: n }) });
+    }
+    return result;
+  }, [sections, showPicker, state, t]);
 
   return (
     <div className={styles.boardWrap}>
       <EmptyProject />
-      {ctx.mobile && sections.length > 1 ? (
-        <nav className={styles.boardTabs} aria-label={t('board.tabs')}>
-          {sections.map((section, index) => (
-            <button
-              key={section._id}
-              type="button"
-              className={cx(styles.boardTab, index === current && styles.boardTabCurrent)}
-              aria-current={index === current ? 'true' : undefined}
-              onClick={() => showColumn(index)}
-            >
-              {section.name}
-            </button>
-          ))}
-        </nav>
+      {counts ? (
+        <BoardSectionPicker
+          sections={sections}
+          counts={counts}
+          current={Math.min(current, sections.length - 1)}
+          onSelect={showColumn}
+        />
       ) : null}
       <div
         ref={scroller}
@@ -89,6 +123,7 @@ export function ProjectBoard({ state, sections, sectionIds, rowsBySection, onLon
         role="group"
         aria-label={t('board.label')}
         onScroll={ctx.mobile ? onScroll : undefined}
+        onTouchStart={ctx.mobile ? settle : undefined}
       >
         <ProjectDnd
           state={state}
@@ -98,7 +133,12 @@ export function ProjectBoard({ state, sections, sectionIds, rowsBySection, onLon
           horizontal
           onLongPress={onLongPress}
         >
-          <Sections state={state} sections={sections} rowsBySection={rowsBySection} />
+          <Sections
+            state={state}
+            sections={sections}
+            rowsBySection={rowsBySection}
+            counts={counts}
+          />
         </ProjectDnd>
         {!ctx.readOnly ? <AddSection className={styles.boardAdd} /> : null}
       </div>
@@ -107,15 +147,15 @@ export function ProjectBoard({ state, sections, sectionIds, rowsBySection, onLon
 }
 
 /** Sloupce nástěnky = přímé potomky posuvného kontejneru s `data-section-id`. */
-const columnsOf = (element) => [...(element?.querySelectorAll(':scope > [data-section-id]') ?? [])];
+const columnsOf = (element) => element?.querySelectorAll(':scope > [data-section-id]') ?? [];
 
-function Sections({ state, sections, rowsBySection }) {
+function Sections({ state, sections, rowsBySection, counts = undefined }) {
   return sections.map((section, index) => (
     <SectionCard
       key={section._id}
       section={section}
       rows={rowsBySection.get(section._id)}
-      openCount={sectionOpenCount(state, section._id)}
+      openCount={counts?.get(section._id)?.count ?? sectionOpenCount(state, section._id)}
       index={index}
       total={sections.length}
     />

@@ -15,9 +15,13 @@ export const keys = {
   project: (id) =>
     // `DataTag` je jen typová značka bez hodnoty za běhu, proto přetypování přes `unknown`.
     /** @type {ReturnType<typeof keys.project>} */ (/** @type {unknown} */ (['project', id])),
-  /** N4: pohledy napříč projekty („Dnes“, „Nadcházející“); `today` je místní datum klienta. */
+  /**
+   * N4: pohledy napříč projekty („Dnes“, „Nadcházející“); `today` je místní datum klienta.
+   * N23: „Nadcházející“ má v klíči i počet dní, aby se každý rozsah ukládal zvlášť (i offline).
+   */
   views: ['views'],
-  view: (name, today) => ['views', name, today],
+  view: (name, today, days) =>
+    days === undefined ? ['views', name, today] : ['views', name, today, days],
   /** N5: výsledky hledání podle dotazu. */
   searchAll: ['search'],
   search: (query) => ['search', query],

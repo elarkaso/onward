@@ -16,17 +16,20 @@ const normalize = (text) =>
     .toLowerCase();
 
 /** Možnosti D3: oddíly aktivních projektů seskupené po projektech, filtrované hledáním. */
-export function buildOptions(projects, query) {
+function buildOptions(projects, query, currentProjectId) {
   const needle = normalize(query.trim());
-  return projects
-    .map((project) => {
-      const projectMatch = !needle || normalize(project.name).includes(needle);
-      const sections = (project.sections ?? []).filter(
-        (section) => projectMatch || normalize(section.name).includes(needle),
-      );
-      return { project, sections };
-    })
-    .filter((group) => group.sections.length > 0);
+  const groups = [];
+  for (const project of projects) {
+    const projectMatch = !needle || normalize(project.name).includes(needle);
+    const sections = (project.sections ?? []).filter(
+      (section) => projectMatch || normalize(section.name).includes(needle),
+    );
+    if (!sections.length) continue;
+    const group = { project, sections };
+    if (project._id === currentProjectId) groups.unshift(group);
+    else groups.push(group);
+  }
+  return groups;
 }
 
 function MoveBody({ task, onClose, onMoved }) {
@@ -34,19 +37,24 @@ function MoveBody({ task, onClose, onMoved }) {
   const run = useCommand();
   const t = useT();
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  const [activeId, setActiveId] = useState(null);
   const listId = useId();
 
-  const groups = useMemo(() => buildOptions(projects, query), [projects, query]);
-  const flat = useMemo(
-    () =>
-      groups.flatMap((group) =>
-        group.sections.map((section) => ({ project: group.project, section })),
-      ),
-    [groups],
+  const groups = useMemo(
+    () => buildOptions(projects, query, task.projectId),
+    [projects, query, task.projectId],
   );
-  const activeIndex = Math.min(active, Math.max(flat.length - 1, 0));
-  const optionId = (index) => `${listId}-o${index}`;
+  const targets = useMemo(
+    () =>
+      groups.flatMap(({ project, sections }) =>
+        sections
+          .filter((section) => section._id !== task.sectionId)
+          .map((section) => ({ project, section })),
+      ),
+    [groups, task.sectionId],
+  );
+  const active = targets.find(({ section }) => section._id === activeId);
+  const optionId = (sectionId) => `${listId}-${sectionId}`;
 
   function choose({ project, section }) {
     onClose();
@@ -60,21 +68,19 @@ function MoveBody({ task, onClose, onMoved }) {
   function onKeyDown(event) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (!flat.length) return;
+      if (!targets.length) return;
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      const next = (activeIndex + delta + flat.length) % flat.length;
-      setActive(next);
-      document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
+      let next = targets.indexOf(active) + delta;
+      if (!active && delta < 0) next = targets.length - 1;
+      const id = targets[(next + targets.length) % targets.length].section._id;
+      setActiveId(id);
+      document.getElementById(optionId(id))?.scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (flat[activeIndex]) choose(flat[activeIndex]);
+      if (active) choose(active);
     }
   }
 
-  const indexed = groups.map((group, i) => ({
-    ...group,
-    start: groups.slice(0, i).reduce((sum, g) => sum + g.sections.length, 0),
-  }));
   return (
     <>
       <label className={styles.search}>
@@ -83,9 +89,9 @@ function MoveBody({ task, onClose, onMoved }) {
         <input
           type="text"
           role="combobox"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-activedescendant={flat.length ? optionId(activeIndex) : undefined}
+          aria-expanded={Boolean(groups.length)}
+          aria-controls={groups.length ? listId : undefined}
+          aria-activedescendant={active ? optionId(active.section._id) : undefined}
           aria-autocomplete="list"
           autoFocus
           autoComplete="off"
@@ -93,49 +99,51 @@ function MoveBody({ task, onClose, onMoved }) {
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setActive(0);
+            setActiveId(null);
           }}
           onKeyDown={onKeyDown}
         />
       </label>
-      <div className={styles.picker} role="listbox" id={listId} aria-label={t('move.sections')}>
-        {groups.length === 0 ? <p className={styles.none}>{t('move.none')}</p> : null}
-        {indexed.map(({ project, sections, start }) => (
-          <div key={project._id} role="group" aria-labelledby={`${listId}-g-${project._id}`}>
-            <div className={styles.group} id={`${listId}-g-${project._id}`}>
-              {project.name}
+      {groups.length ? (
+        <div className={styles.picker} role="listbox" id={listId} aria-label={t('move.sections')}>
+          {groups.map(({ project, sections }) => (
+            <div key={project._id} role="group" aria-labelledby={`${listId}-g-${project._id}`}>
+              <div className={styles.group} id={`${listId}-g-${project._id}`}>
+                {project.name}
+              </div>
+              {sections.map((section) => {
+                const current = section._id === task.sectionId;
+                const selected = active?.section._id === section._id;
+                return (
+                  // Volba se ovládá z pole hledání (aria-activedescendant), položky samy se nefokusují.
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
+                  <div
+                    key={section._id}
+                    id={optionId(section._id)}
+                    role="option"
+                    aria-selected={selected}
+                    aria-disabled={current || undefined}
+                    className={cx(styles.option, selected && styles.active)}
+                    onClick={current ? undefined : () => choose({ project, section })}
+                  >
+                    {section.name}
+                    {current ? <span className={styles.current}>{t('move.current')}</span> : null}
+                  </div>
+                );
+              })}
             </div>
-            {sections.map((section, sectionIndex) => {
-              const index = start + sectionIndex;
-              const current = section._id === task.sectionId;
-              return (
-                // Volba se ovládá z pole hledání (aria-activedescendant), položky samy se nefokusují.
-                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
-                <div
-                  key={section._id}
-                  id={optionId(index)}
-                  role="option"
-                  aria-selected={index === activeIndex}
-                  className={cx(styles.option, index === activeIndex && styles.active)}
-                  onMouseMove={() => index !== activeIndex && setActive(index)}
-                  onClick={() => choose({ project, section })}
-                >
-                  {section.name}
-                  {current ? (
-                    <>
-                      <Icon name="check" />
-                      <span className="sr-only">{t('move.current')}</span>
-                    </>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      <p>
-        {t('move.hint', { title: task.title })} <kbd>Enter</kbd>.
-      </p>
+          ))}
+        </div>
+      ) : (
+        <p className={styles.none}>{t('move.none')}</p>
+      )}
+      {targets.length ? (
+        <p>
+          {t('move.hint', { title: task.title })} <kbd>Enter</kbd>.
+        </p>
+      ) : groups.length ? (
+        <p>{t('move.noTarget')}</p>
+      ) : null}
     </>
   );
 }

@@ -14,6 +14,7 @@
 export { DomainError, ERROR_CODES, HTTP_STATUS } from './errors.js';
 export {
   LIMITS,
+  MAX_NEW_SECTIONS,
   PASSWORD_MIN_LENGTH,
   PRIORITIES,
   PROJECT_VIEWS,
@@ -58,6 +59,8 @@ export {
   DEFAULT_NAMES,
   DEFAULT_SECTION_NAME,
   PROJECT_TEMPLATES,
+  copyableSections,
+  projectFromSource,
   projectFromTemplate,
 } from './commands/projects.js';
 export { doneSectionOf } from './commands/guards.js';
