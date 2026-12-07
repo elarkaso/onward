@@ -362,3 +362,139 @@ describe('rotace klíče session cookie (TS7)', () => {
     expect(() => loadConfig({ MONGO_URL, SESSION_KEY: 'abcd' })).toThrow(/32 bytes/);
   });
 });
+
+describe('strop přihlášení na účet (TS48)', () => {
+  const sessionsOf = async (email) => {
+    const user = await ctx.mongo.db.collection('users').findOne({ email });
+    return ctx.mongo.db
+      .collection('sessions')
+      .find({ userId: user._id })
+      .sort({ createdAt: 1, _id: 1 })
+      .toArray();
+  };
+  const capped = (maxSessionsPerUser) =>
+    buildApp({
+      mongo: ctx.mongo,
+      config: {
+        sessionKey: randomBytes(32),
+        cookieSecure: false,
+        loginRateLimit: 1000,
+        maxSessionsPerUser,
+      },
+    });
+
+  it('nové přihlášení nad strop vyřadí vždy nejstarší, cizí účet se nedotkne', async () => {
+    const app = await capped(3);
+    try {
+      const mine = await account();
+      const other = await account();
+      const bystander = await device(other.email, other.password, FIREFOX_LINUX, app);
+      // `account()` založilo první přihlášení (registrace) na jiné instanci nad stejnou databází.
+      const devices = [];
+      const idsAfterEach = [];
+      for (let i = 0; i < 6; i += 1) {
+        devices.push(await device(mine.email, mine.password, FIREFOX_LINUX, app));
+        idsAfterEach.push((await sessionsOf(mine.email)).map((s) => s._id));
+      }
+      // Právě 3 přihlášení; přežila tři nejnovější a poslední vydané je vždy mezi nimi.
+      const current = await sessionsOf(mine.email);
+      expect(current).toHaveLength(3);
+      const responses = [];
+      for (const d of devices) responses.push(await d.get('/api/projects'));
+      const alive = responses.map((res) => res.statusCode);
+      expect(responses[0].data.code).toBe('SESSION_REVOKED');
+      expect(alive).toEqual([401, 401, 401, 200, 200, 200]);
+      // Každé přihlášení měnilo množinu o jedno: nové přišlo, nejstarší odešlo.
+      for (let i = 3; i < idsAfterEach.length; i += 1) {
+        expect(idsAfterEach[i].filter((id) => !idsAfterEach[i - 1].includes(id))).toHaveLength(1);
+        expect(idsAfterEach[i - 1].filter((id) => !idsAfterEach[i].includes(id))).toHaveLength(1);
+      }
+      expect((await bystander.get('/api/projects')).statusCode).toBe(200);
+      expect(await sessionsOf(other.email)).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('souběžná přihlášení nikdy nepřekročí strop a přežije jen tolik platných cookie', async () => {
+    const app = await capped(4);
+    try {
+      const { email, password } = await account();
+      for (let round = 0; round < 3; round += 1) {
+        const results = await Promise.all(
+          Array.from({ length: 16 }, async () => {
+            const client = new Client(app);
+            const res = await client.post('/api/auth/login', { email, password });
+            return { client, status: res.statusCode };
+          }),
+        );
+        // Přihlášení, které vyřadí souběžné jiné dřív, než ho klient dostane, je 401.
+        for (const { status } of results) expect([200, 401]).toContain(status);
+        expect(await sessionsOf(email)).toHaveLength(4);
+        const valid = [];
+        for (const { client, status } of results) {
+          if (status === 200) valid.push((await client.get('/api/auth/me')).statusCode);
+        }
+        expect(valid.filter((code) => code === 200)).toHaveLength(4);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('záznam po expiresAt, který TTL ještě neuklidil, přihlášení nedrží', async () => {
+    const { email, password } = await account();
+    const laptop = await device(email, password, FIREFOX_LINUX);
+    expect((await laptop.get('/api/projects')).statusCode).toBe(200);
+    const [session] = (await sessionsOf(email)).slice(-1);
+    await ctx.mongo.db
+      .collection('sessions')
+      .updateOne({ _id: session._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const res = await laptop.get('/api/projects');
+    expect(res.statusCode).toBe(401);
+    expect(res.data.code).toBe('SESSION_REVOKED');
+  });
+
+  it('seznam zařízení neukazuje záznam po expiresAt, který TTL ještě neuklidil', async () => {
+    const { email, password } = await account();
+    const laptop = await device(email, password, FIREFOX_LINUX);
+    const phone = await device(email, password, SAFARI_IPHONE);
+    const before = (await laptop.get('/api/auth/sessions')).data.sessions;
+    expect(before).toHaveLength(3);
+    const phoneId = before.find((s) => s.os === 'iOS').id;
+    await ctx.mongo.db
+      .collection('sessions')
+      .updateOne({ _id: phoneId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const after = (await laptop.get('/api/auth/sessions')).data.sessions;
+    expect(after.map((s) => s.id)).not.toContain(phoneId);
+    expect(after).toHaveLength(2);
+    expect((await phone.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
+  });
+
+  it('vypršelé záznamy, které TTL ještě neuklidil, se do stropu nepočítají', async () => {
+    const app = await capped(2);
+    try {
+      const { email, password } = await account();
+      const user = await ctx.mongo.db.collection('users').findOne({ email });
+      const sessions = ctx.mongo.db.collection('sessions');
+      // Dva vypršelé záznamy (TTL je ještě neuklidil) nesmí vytlačit platná přihlášení.
+      const past = new Date(Date.now() - 1000);
+      await sessions.insertMany(
+        [1, 2].map(() => ({
+          _id: uuid(),
+          userId: user._id,
+          credentialVersion: 0,
+          createdAt: new Date(Date.now() + 60_000),
+          lastSeenAt: past,
+          expiresAt: past,
+        })),
+      );
+      const first = await device(email, password, FIREFOX_LINUX, app);
+      const second = await device(email, password, FIREFOX_LINUX, app);
+      expect((await first.get('/api/projects')).statusCode).toBe(200);
+      expect((await second.get('/api/projects')).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+});

@@ -20,9 +20,10 @@ const SIBLING_PROJECTION = Object.fromEntries(SIBLING_FIELDS.map((field) => [fie
  * @param {string} ownerId
  * @param {Scope} scope
  * @param {import('mongodb').ClientSession} [session]
+ * @param {import('mongodb').FindOptions} [options] TS47: `maxTimeMS` pro čtení mimo transakci
  */
-export async function loadProjectState(db, ownerId, scope, session) {
-  return (await loadCommandState(db, ownerId, scope, EVERYTHING, session)).state;
+export async function loadProjectState(db, ownerId, scope, session, options) {
+  return (await loadCommandState(db, ownerId, scope, EVERYTHING, session, options)).state;
 }
 
 /**
@@ -42,13 +43,17 @@ export async function loadProjectState(db, ownerId, scope, session) {
  * @param {Scope} scope
  * @param {import('@onward/domain').Reads} reads
  * @param {import('mongodb').ClientSession} [session]
+ * @param {import('mongodb').FindOptions} [options] TS47: `maxTimeMS` pro čtení mimo transakci
  * @returns {Promise<{ state: import('@onward/domain').ProjectState, partial: Set<string> }>}
  */
-export async function loadCommandState(db, ownerId, scope, reads, session) {
+export async function loadCommandState(db, ownerId, scope, reads, session, options) {
   const ids = scope.projectIds ?? [];
   // Dotazy jdou po sobě: v jedné transakci (session) MongoDB nepovoluje souběžné operace.
   const find = (name, filter, projection) =>
-    db.collection(name).find(filter, { session, projection }).toArray();
+    db
+      .collection(name)
+      .find(filter, { session, projection, ...options })
+      .toArray();
 
   const projectFilter = scope.allProjects ? { ownerId } : { ownerId, _id: { $in: ids } };
   const projects = (await find('projects', projectFilter)).map(fromDb);

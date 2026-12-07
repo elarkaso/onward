@@ -1,5 +1,6 @@
 import { compareRank } from '@onward/domain';
 import { fromDb } from '../db/mapping.js';
+import { READ_OPTIONS } from '../db/mongo.js';
 
 /**
  * Konec agregace úkolů pro seznamy: místo poznámky (až 20 000 znaků, ~60 kB) jen `hasNote`.
@@ -29,13 +30,16 @@ export async function withContext(db, ownerId, tasks) {
 
   const projects = await db
     .collection('projects')
-    .find({ ownerId, _id: { $in: projectIds } }, { projection: { name: 1, status: 1, rank: 1 } })
+    .find(
+      { ownerId, _id: { $in: projectIds } },
+      { projection: { name: 1, status: 1, rank: 1 }, ...READ_OPTIONS },
+    )
     .toArray();
   const sections = await db
     .collection('sections')
     .find(
       { ownerId, _id: { $in: sectionIds } },
-      { projection: { name: 1, rank: 1, archivedAt: 1 } },
+      { projection: { name: 1, rank: 1, archivedAt: 1 }, ...READ_OPTIONS },
     )
     .toArray();
 
@@ -45,7 +49,10 @@ export async function withContext(db, ownerId, tasks) {
   while (missing.length) {
     const parents = await db
       .collection('tasks')
-      .find({ ownerId, _id: { $in: missing } }, { projection: { title: 1, parentId: 1 } })
+      .find(
+        { ownerId, _id: { $in: missing } },
+        { projection: { title: 1, parentId: 1 }, ...READ_OPTIONS },
+      )
       .toArray();
     for (const p of parents) titles.set(p._id, { title: p.title, parentId: p.parentId });
     missing = [...new Set(parents.map((p) => p.parentId).filter((id) => id && !titles.has(id)))];
@@ -54,16 +61,19 @@ export async function withContext(db, ownerId, tasks) {
   // `n/m`: přímé děti nalezených úkolů.
   const children = await db
     .collection('tasks')
-    .aggregate([
-      { $match: { ownerId, parentId: { $in: tasks.map((t) => t._id) } } },
-      {
-        $group: {
-          _id: '$parentId',
-          total: { $sum: 1 },
-          done: { $sum: { $cond: ['$done', 1, 0] } },
+    .aggregate(
+      [
+        { $match: { ownerId, parentId: { $in: tasks.map((t) => t._id) } } },
+        {
+          $group: {
+            _id: '$parentId',
+            total: { $sum: 1 },
+            done: { $sum: { $cond: ['$done', 1, 0] } },
+          },
         },
-      },
-    ])
+      ],
+      READ_OPTIONS,
+    )
     .toArray();
 
   const projectById = new Map(projects.map((p) => [p._id, p]));

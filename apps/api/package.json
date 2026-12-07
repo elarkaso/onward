@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
     "test": "vitest run",
+    "bench:reads": "TS47_BENCHMARK=1 vitest run test/read-benchmark.test.js --disable-console-intercept",
     "user:create": "node --env-file-if-exists=../../.env src/cli/create-user.js",
     "migrate": "node --env-file-if-exists=../../.env src/cli/migrate.js"
   },

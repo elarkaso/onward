@@ -82,6 +82,7 @@ export default {
     'error.UNDO_STALE':
       'Tuto akci už nejde vrátit, protože se data mezitím změnila. Upravte je prosím ručně.',
     'error.RATE_LIMITED': 'Příliš mnoho pokusů za krátkou dobu. Chvíli počkejte a zkuste to znovu.',
+    'error.QUERY_TIMEOUT': 'Server nestihl data načíst včas. Zkuste to za chvíli znovu.',
     'error.INTERNAL': 'Na straně serveru se něco pokazilo. Zkuste to za chvíli znovu.',
     'error.NETWORK': 'Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.',
     'error.TRASH_CONFLICT':
@@ -100,6 +101,10 @@ export default {
       'Tohle heslo patří mezi nejčastější hesla, nebo je to váš e-mail. Zvolte jiné, nejlépe větu, kterou si zapamatujete.',
     'error.QUOTA_EXCEEDED':
       'Účet narazil na limit serveru (počet projektů, oddílů a úkolů nebo velikost poznámek). Smažte, co už nepotřebujete, nebo požádejte správce serveru o vyšší limit.',
+    'error.QUOTA_EXCEEDED.retainedBytes':
+      'Místo pro koš a vrácení změn (Zpět) je plné, proto se změna neprovedla. Trvale smažte položky v koši, nebo požádejte správce serveru o vyšší limit.',
+    'error.QUOTA_EXCEEDED.receipts':
+      'Server si pamatuje příliš mnoho nedávných změn z tohoto účtu, proto se změna neprovedla. Zkuste to později, nejstarší záznamy časem vyprší, nebo požádejte správce serveru o vyšší limit.',
     'error.CROSS_SITE':
       'Požadavek nepřišel ze stránky Onwardu, a proto byl odmítnut. Otevřete aplikaci přímo a zkuste to znovu.',
     'error.COMMAND_EXPIRED':
@@ -190,6 +195,7 @@ export default {
     'error.UNDO_STALE':
       'This action can no longer be undone because the data has changed since. Please fix it manually.',
     'error.RATE_LIMITED': 'Too many attempts in a short time. Wait a moment and try again.',
+    'error.QUERY_TIMEOUT': 'The server could not load the data in time. Try again in a moment.',
     'error.INTERNAL': 'Something went wrong on the server. Try again in a moment.',
     'error.NETWORK': 'Could not reach the server. Check your connection and try again.',
     'error.TRASH_CONFLICT':
@@ -207,6 +213,10 @@ export default {
       'This password is one of the most common passwords or matches your email. Choose another one, ideally a sentence you will remember.',
     'error.QUOTA_EXCEEDED':
       'Your account has reached a server limit (number of projects, sections and tasks, or the size of notes). Delete what you no longer need, or ask the server administrator for a higher limit.',
+    'error.QUOTA_EXCEEDED.retainedBytes':
+      'The space for the trash and Undo is full, so the change was not made. Permanently delete items in the trash, or ask the server administrator for a higher limit.',
+    'error.QUOTA_EXCEEDED.receipts':
+      'The server remembers too many recent changes from this account, so the change was not made. Try again later, the oldest records expire over time, or ask the server administrator for a higher limit.',
     'error.CROSS_SITE':
       'The request did not come from the Onward page and was rejected. Open the app directly and try again.',
     'error.COMMAND_EXPIRED':

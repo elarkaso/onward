@@ -118,6 +118,11 @@ describe('kvóty (TS6)', () => {
     await ctx.mongo.db.collection('users').updateOne({ _id: user.id }, { $unset: { usage: 1 } });
 
     await client.createTask(sectionId, 'y');
-    expect(await usageOf(client)).toEqual({ projects: 1, sections: 1, tasks: 2, noteBytes: 3 });
+    expect(await usageOf(client)).toMatchObject({
+      projects: 1,
+      sections: 1,
+      tasks: 2,
+      noteBytes: 3,
+    });
   });
 });

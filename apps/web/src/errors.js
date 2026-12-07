@@ -15,6 +15,11 @@ export function errorMessage(error) {
     const key = `import.reason.${error.issues?.[0]?.reason}`;
     return t(known(key) ? key : 'import.reason.UNREADABLE');
   }
+  if (code === 'QUOTA_EXCEEDED') {
+    // TS46: kvóty zadržených dat (koš, Zpět, potvrzení příkazů) mají vlastní návod.
+    const key = `error.QUOTA_EXCEEDED.${error.issues?.[0]?.quota}`;
+    if (known(key)) return t(key);
+  }
   return t(known(`error.${code}`) ? `error.${code}` : 'error.INTERNAL');
 }
 

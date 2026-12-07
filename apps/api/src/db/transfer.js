@@ -85,6 +85,7 @@ export async function importPlan(
         at: now,
         projectIds,
         before,
+        quotas,
       });
       event = {
         ownerId,

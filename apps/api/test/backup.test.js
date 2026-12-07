@@ -43,10 +43,20 @@ beforeAll(async () => {
       { content: backupPassword, target: '/run/secrets/mongo_backup_password', mode: 0o400 },
       { content: rootPassword, target: '/run/secrets/mongo_root_password', mode: 0o400 },
     ])
+    .withCopyFilesToContainer([
+      {
+        source: fileURLToPath(new URL('../../../ops/backup/prepare-dir.sh', import.meta.url)),
+        target: '/prepare-dir.sh',
+        mode: 0o755,
+      },
+    ])
     .withEnvironment({
       MONGO_URL: `mongodb://backup@localhost:27017/${ctx.mongo.db.databaseName}?directConnection=true&authSource=admin`,
       MONGO_PASSWORD_FILE: '/run/secrets/mongo_backup_password',
     })
+    // Image běží jako `mongodb`; příprava (mkdir, klíč age) a ostatní testy potřebují root.
+    // Neprivilegovaný běh pokrývá test „bez root“ níž.
+    .withUser('0:0')
     .withCommand(['sleep', 'infinity'])
     .start();
   await run('mkdir -p /backup /remote && age-keygen -o /root/key.txt 2>/dev/null');
@@ -342,6 +352,97 @@ describe('obnova do kandidáta (TS40) a soukromé zálohy (TS38)', () => {
     expect(encrypted.exitCode, encrypted.output).toBe(0);
     const [age] = (await files('/enc')).filter((name) => name.endsWith('.age'));
     expect(await modes('/enc')).toEqual(expect.arrayContaining(['700 /enc', `600 ${age}`]));
+  });
+
+  it('bez root (TS45): záloha složku vlastníka zapíše soukromě, cizí (root) složku odmítne srozumitelně', async () => {
+    const unprivileged = { user: '1000:1000' };
+    await run(
+      'install -m 0444 /run/secrets/mongo_backup_password /tmp/backup-pw && ' +
+        'install -d -o 1000 -g 1000 /own && install -d -m 0755 /foreign',
+    );
+    const env = { MONGO_PASSWORD_FILE: '/tmp/backup-pw' };
+    const own = await backup.exec(['backup', '--once'], {
+      ...unprivileged,
+      env: { ...env, BACKUP_DIR: '/own' },
+    });
+    expect(own.exitCode, own.output).toBe(0);
+    const [archive] = (await files('/own')).filter((name) => name.startsWith('onward-'));
+    expect((await run(`stat -c '%a %u' /own /own/${archive}`)).stdout.trim().split('\n')).toEqual([
+      '700 1000',
+      '600 1000',
+    ]);
+
+    const foreign = await backup.exec(['backup', '--once'], {
+      ...unprivileged,
+      env: { ...env, BACKUP_DIR: '/foreign' },
+    });
+    expect(foreign.exitCode).not.toBe(0);
+    expect(foreign.output).toContain('docker compose run --rm backup-permissions');
+    expect(await files('/foreign')).toEqual([]);
+  });
+
+  it('příprava složky (TS45): předá jen jednoodkazové záznamy zálohy v důvěryhodné složce, jinak nic nezmění', async () => {
+    const prepare = (dir, env = {}) =>
+      backup.exec(['sh', '/prepare-dir.sh', '1000:1000', dir], { env });
+    const owners = async (...paths) =>
+      (await run(`stat -c '%u %a %n' ${paths.join(' ')}`)).stdout.trim().split('\n');
+    await run(
+      'mkdir /outside && echo secret >/outside/secret && ' +
+        'for d in ok hard name link sub shared foreign mount; do install -d -m 0755 /prep/$d; done',
+    );
+
+    // Čerstvá / starší složka roota: záznamy a složka přejdou na uživatele, cizí soubor mimo ne.
+    await run(
+      'cd /prep/ok && touch onward-a.archive.gz onward-b.archive.gz.age .partial-onward-x .last-success',
+    );
+    const ok = await prepare('/prep/ok');
+    expect(ok.exitCode, ok.output).toBe(0);
+    expect(
+      await owners('/prep/ok', '/prep/ok/.last-success', '/prep/ok/onward-a.archive.gz'),
+    ).toEqual([
+      '1000 700 /prep/ok',
+      '1000 644 /prep/ok/.last-success',
+      '1000 644 /prep/ok/onward-a.archive.gz',
+    ]);
+    expect(await owners('/outside/secret')).toEqual(['0 644 /outside/secret']);
+
+    // Hardlink na cizí soubor, cizí jméno, symlink, podsložka, nedůvěryhodná složka, vnořený mount:
+    // chyba a nulová změna (ani platný záznam vedle nich se nepředá).
+    await run(
+      'cd /prep/hard && touch onward-a.archive.gz && ln /outside/secret onward-link.archive.gz',
+    );
+    await run('cd /prep/name && touch onward-a.archive.gz notes.txt');
+    await run(
+      'cd /prep/link && touch onward-a.archive.gz && ln -s /outside/secret onward-s.archive.gz',
+    );
+    await run('cd /prep/sub && touch onward-a.archive.gz && mkdir onward-d.archive.gz');
+    await run('cd /prep/shared && touch onward-a.archive.gz && chmod 0775 /prep/shared');
+    await run('install -d -o 1234 -m 0755 /prep/other && touch /prep/other/onward-a.archive.gz');
+    await run('cd /prep/mount && touch onward-a.archive.gz');
+    await run('echo "1 2 0:3 / /prep/mount/onward-a.archive.gz rw - tmpfs tmpfs rw" >/mountinfo');
+    for (const dir of ['hard', 'name', 'link', 'sub', 'shared', 'other', 'mount']) {
+      const refused = await prepare(`/prep/${dir}`, { PREPARE_DIR_MOUNTINFO: '/mountinfo' });
+      expect(refused.exitCode, dir).not.toBe(0);
+      expect(refused.output, dir).toContain('nothing changed');
+      expect(await owners(`/prep/${dir}/onward-a.archive.gz`), dir).toEqual([
+        `0 644 /prep/${dir}/onward-a.archive.gz`,
+      ]);
+    }
+    expect(await owners('/outside/secret')).toEqual(['0 644 /outside/secret']);
+    expect((await owners('/prep/hard', '/prep/name')).every((line) => line.startsWith('0 '))).toBe(
+      true,
+    );
+
+    // Složka už patří uživateli: nic se nemění ani u souborů roota a cizích souborů.
+    await run(
+      'install -d -o 1000 -m 0700 /prep/own && touch /prep/own/onward-r.archive.gz /prep/own/foreign',
+    );
+    const own = await prepare('/prep/own');
+    expect(own.exitCode, own.output).toBe(0);
+    expect(await owners('/prep/own/onward-r.archive.gz', '/prep/own/foreign')).toEqual([
+      '0 644 /prep/own/onward-r.archive.gz',
+      '0 644 /prep/own/foreign',
+    ]);
   });
 
   it('kandidát je nová databáze s ověřenými daty a bez přenesených přihlášení', async () => {

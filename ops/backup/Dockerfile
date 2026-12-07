@@ -11,4 +11,9 @@ COPY healthcheck.sh /usr/local/bin/backup-healthcheck
 RUN chmod 0755 /usr/local/bin/backup /usr/local/bin/restore /usr/local/bin/backup-healthcheck
 # Vstupní skript image `mongo` patří k mongod; tady se spouští přímo příkazy výše.
 ENTRYPOINT []
+# TS45: nikdy root. Compose (compose.yaml) dosadí UID vlastníka secrets (jen ten je smí číst);
+# `mongodb` (UID 999) je výchozí pro `docker run` mimo Compose. Domov musí být zapisovatelný
+# i u souborového systému jen pro čtení (mongosh, rclone): /tmp je tam tmpfs.
+USER mongodb
+ENV HOME=/tmp
 CMD ["backup"]

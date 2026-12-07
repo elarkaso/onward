@@ -6,7 +6,8 @@
 #
 # Ohlásí:
 # - restart od minulého běhu (RestartCount kontejneru; minulý stav v MONITOR_STATE),
-# - kontejner, který neběží (exited, restarting, …),
+# - kontejner, který neběží (exited, restarting, …); jednorázová služba bez restartu (`restart: "no"`,
+#   např. `backup-permissions`), která skončila kódem 0, je v pořádku,
 # - healthcheck ve stavu unhealthy.
 #
 # Výpis jde na stdout (cron ho pošle e-mailem). S MONITOR_PING_URL navíc ping monitoringu ve
@@ -40,11 +41,11 @@ problems=''
 for id in $ids; do
   # `index`: kontejner bez healthchecku nemá klíč Health (přímý přístup by skončil chybou).
   info=$(docker inspect --format \
-    '{{.Id}} {{.RestartCount}} {{.State.Status}} {{with index .State "Health"}}{{.Status}}{{else}}-{{end}} {{index .Config.Labels "com.docker.compose.service"}}' \
+    '{{.Id}} {{.RestartCount}} {{.State.Status}} {{with index .State "Health"}}{{.Status}}{{else}}-{{end}} {{.State.ExitCode}} {{or .HostConfig.RestartPolicy.Name "no"}} {{index .Config.Labels "com.docker.compose.service"}}' \
     "$id")
   # shellcheck disable=SC2086 # záměrné rozdělení na pole
   set -- $info
-  cid=$1 count=$2 status=$3 health=$4 service=${5:-$1}
+  cid=$1 count=$2 status=$3 health=$4 exitcode=$5 restart=$6 service=${7:-$1}
   current="$current$cid $count
 "
   before=$(printf '%s\n' "$previous" | awk -v id="$cid" '$1 == id { print $2 }')
@@ -56,8 +57,12 @@ for id in $ids; do
     problems="$problems$service: $((count - before))× restart od minulé kontroly (celkem $count)
 "
   fi
-  [ "$status" = running ] || problems="$problems$service: stav $status
+  if [ "$status" = exited ] && [ "$exitcode" = 0 ] && [ "$restart" = no ]; then
+    : # dokončená jednorázová služba
+  elif [ "$status" != running ]; then
+    problems="$problems$service: stav $status
 "
+  fi
   # Healthcheck zastaveného kontejneru je starý údaj, rozhoduje stav výše.
   if [ "$status" = running ] && [ "$health" = unhealthy ]; then
     problems="$problems$service: healthcheck unhealthy

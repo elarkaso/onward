@@ -32,6 +32,8 @@ export const ERROR_CODES = /** @type {const} */ ({
   CROSS_SITE: 'CROSS_SITE',
   COMMAND_EXPIRED: 'COMMAND_EXPIRED',
   COMMAND_KEY_CONFLICT: 'COMMAND_KEY_CONFLICT',
+  // TS47: čtení přesáhlo časový limit databáze (`maxTimeMS`); klient to může za chvíli zkusit znovu.
+  QUERY_TIMEOUT: 'QUERY_TIMEOUT',
 });
 
 /** @type {Record<string, number>} */
@@ -59,6 +61,7 @@ export const HTTP_STATUS = {
   CROSS_SITE: 403,
   COMMAND_EXPIRED: 409,
   COMMAND_KEY_CONFLICT: 409,
+  QUERY_TIMEOUT: 503,
 };
 
 /** Porušení doménového pravidla. Nese strojově čitelný `code`. */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import secureSession from '@fastify/secure-session';
 import { DomainError } from '@onward/domain';
+import { DEFAULT_MAX_SESSIONS_PER_USER } from '../config.js';
 import { attemptLimiter } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
 import { describeDevice } from '../security/device.js';
@@ -29,12 +30,20 @@ const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
  *
  * @param {import('fastify').FastifyInstance} app
  * @param {{ sessionKey: Buffer | Buffer[], cookieSecure?: boolean, cookieMigrationUntil?: number,
- *   userRateLimit?: number }} options
+ *   userRateLimit?: number, maxSessionsPerUser?: number }} options
  */
 export async function registerAuth(
   app,
-  { sessionKey, cookieSecure, cookieMigrationUntil = 0, userRateLimit = 600 },
+  {
+    sessionKey,
+    cookieSecure,
+    cookieMigrationUntil = 0,
+    userRateLimit = 600,
+    maxSessionsPerUser = DEFAULT_MAX_SESSIONS_PER_USER,
+  },
 ) {
+  // TS48: strop současně platných přihlášení jednoho účtu (`signIn` vyřadí nejstarší).
+  app.decorate('maxSessionsPerUser', maxSessionsPerUser);
   await app.register(secureSession, {
     key: sessionKey,
     cookieName: cookieSecure ? HOST_COOKIE : LEGACY_COOKIE,
@@ -94,7 +103,8 @@ export async function registerAuth(
     const [session] = await sessions
       .aggregate(
         [
-          { $match: { _id: sid } },
+          // Záznam po `expiresAt` platí jen do úklidu TTL indexem (až ~1 min): už neplatí.
+          { $match: { _id: sid, expiresAt: { $gt: new Date() } } },
           {
             $lookup: {
               from: 'users',
@@ -161,7 +171,15 @@ export async function registerAuth(
 /**
  * Přihlásí uživatele v tomto zařízení (přihlášení, registrace): nový záznam v `sessions`
  * a jeho id v cookie. Obsah předchozí cookie (jiný účet, starý formát) se zahodí.
+ *
+ * TS48: účet má nejvýš `app.maxSessionsPerUser` platných přihlášení; nejstarší (`createdAt`,
+ * při shodě `_id`) se po vložení nového smažou a jejich SSE spojení skončí. Strop drží i při
+ * souběžných přihlášeních: každé nejdřív vloží svůj záznam a potom smaže všechny za prvními N
+ * v jednom pevném pořadí, takže poslední z nich vidí všechny vložené záznamy. Slouží-li pořadí
+ * nově vydanému přihlášení hůř než N souběžným (vyřadí ho jiné přihlášení dřív, než ho
+ * klient dostane), vrací se `null`.
  * @returns {Promise<string | null>} id přihlášení nebo null při změně verze během vydávání
+ *   nebo při vyřazení souběžným přihlášením
  */
 export async function signIn(app, request, user) {
   const now = new Date();
@@ -186,7 +204,43 @@ export async function signIn(app, request, user) {
     await sessions.deleteOne({ _id: sid });
     return null;
   }
+  await evictOldestSessions(app, request, user._id);
+  // Souběžné přihlášení mohlo záznam vyřadit už před dotazem výše; takové cookie se nevydává.
+  // Vyřazení až po téhle kontrole je stejné jako vyřazení po vydání: příští požadavek dostane
+  // `SESSION_REVOKED`.
+  if (!(await sessions.findOne({ _id: sid }, { projection: { _id: 1 } }))) return null;
   request.session.regenerate();
   request.session.set('sid', sid);
   return sid;
+}
+
+/** Kolik záznamů se smaže v jednom kole (účet před zavedením stropu může mít tisíce přihlášení). */
+const EVICTION_BATCH = 500;
+
+/**
+ * TS48: smaže přihlášení účtu nad strop, od nejstaršího, a ukončí jejich SSE spojení. Spojení
+ * jiné instance API zavře change stream (smazání záznamu z `sessions`); u `memory` je jediná
+ * instance tahle. V paměti je vždy jen jedno kolo.
+ * @returns {Promise<number>} kolik záznamů tohle volání skutečně smazalo
+ */
+async function evictOldestSessions(app, request, userId) {
+  const sessions = app.mongo.db.collection('sessions');
+  let deleted = 0;
+  for (;;) {
+    const surplus = await sessions
+      .find({ userId, expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(app.maxSessionsPerUser)
+      .limit(EVICTION_BATCH)
+      .toArray();
+    if (surplus.length === 0) break;
+    const ids = surplus.map((s) => s._id);
+    // Souběžné přihlášení mohlo některé z nich smazat dřív: počítá se jen to, co smazalo toto.
+    const { deletedCount } = await sessions.deleteMany({ _id: { $in: ids }, userId });
+    deleted += deletedCount;
+    for (const id of ids) app.events.revokeSession(id);
+    if (ids.length < EVICTION_BATCH) break;
+  }
+  if (deleted > 0) audit(request, 'auth.sessions_evicted', { userId, evictedSessions: deleted });
+  return deleted;
 }

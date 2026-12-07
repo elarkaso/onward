@@ -10,6 +10,8 @@ declare module 'fastify' {
     quotas: typeof DEFAULT_QUOTAS;
     /** N18: spojení SSE a rozesílání změn. */
     events: EventHub;
+    /** TS48: strop současně platných přihlášení jednoho účtu (`signIn`). */
+    maxSessionsPerUser: number;
     requireUser: (request: FastifyRequest) => Promise<void>;
     userLimit: (options: {
       name: string;

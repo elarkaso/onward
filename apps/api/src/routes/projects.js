@@ -1,7 +1,10 @@
 import { localDateString } from '@onward/domain';
 import { z } from 'zod';
 import { fromDb } from '../db/mapping.js';
+import { READ_OPTIONS } from '../db/mongo.js';
+import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
+import { PROJECT_READ_LIMIT } from '../http/read-limits.js';
 import { projectSummaries } from '../read-models/project-summaries.js';
 import { commandHandler, scopes } from './command-route.js';
 
@@ -28,14 +31,16 @@ export default async function projectRoutes(app) {
     return { projects };
   });
 
-  app.get('/api/projects/:id', guarded, async (request) => {
+  // TS47: celý projekt s poznámkami je drahé čtení, proto vlastní limit a `maxTimeMS`.
+  const projectRead = { preHandler: [app.requireUser, app.userLimit(PROJECT_READ_LIMIT)] };
+  app.get('/api/projects/:id', projectRead, async (request) => {
     const ownerId = request.userId;
     const { id } = request.params;
-    const project = await db.collection('projects').findOne({ _id: id, ownerId });
+    const project = await db.collection('projects').findOne({ _id: id, ownerId }, READ_OPTIONS);
     if (!project) throw new DomainError('NOT_FOUND');
     const [sections, tasks] = await Promise.all([
-      db.collection('sections').find({ ownerId, projectId: id }).toArray(),
-      db.collection('tasks').find({ ownerId, projectId: id }).toArray(),
+      db.collection('sections').find({ ownerId, projectId: id }, READ_OPTIONS).toArray(),
+      db.collection('tasks').find({ ownerId, projectId: id }, READ_OPTIONS).toArray(),
     ]);
     return {
       project: fromDb(project),
@@ -72,11 +77,14 @@ export default async function projectRoutes(app) {
     guarded,
     commandHandler(app, 'project.restore', scope.project('id')),
   );
-  app.delete(
-    '/api/projects/:id',
-    guarded,
-    commandHandler(app, 'project.delete', scope.project('id')),
-  );
+  const remove = commandHandler(app, 'project.delete', scope.project('id'));
+  app.delete('/api/projects/:id', guarded, async (request) => {
+    const result = await remove(request);
+    if (!('replayed' in result)) {
+      audit(request, 'project.delete', { projectId: request.params.id, opId: result.opId });
+    }
+    return result;
+  });
   app.post(
     '/api/projects/:projectId/sections',
     guarded,

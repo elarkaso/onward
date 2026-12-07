@@ -7,6 +7,7 @@ import {
   registerSchema,
 } from '@onward/domain';
 import { z } from 'zod';
+import { SESSION_LIST_LIMIT } from '../config.js';
 import { LOGIN_CLIENT_MULTIPLIER, attemptLimiter, clientKey } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
@@ -259,9 +260,11 @@ export default async function authRoutes(
       .find({
         userId: request.userId,
         credentialVersion: atVersion(request.credentialVersion ?? 0),
+        // Záznam po `expiresAt` už neplatí, i když ho TTL index ještě neuklidil.
+        expiresAt: { $gt: new Date() },
       })
       .sort({ lastSeenAt: -1 })
-      .limit(200)
+      .limit(SESSION_LIST_LIMIT)
       .toArray();
     const list = found.map((session) => ({
       id: session._id,

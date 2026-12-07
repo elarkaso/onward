@@ -1,5 +1,6 @@
 import { DELETE_OP_TYPES } from '@onward/domain';
 import { trashSummary } from './op-before.js';
+import { backfillRetention } from './retention.js';
 
 /**
  * TS19: migrace dat s evidencí. Každá migrace má trvalé `id` a v kolekci `migrations` po ní
@@ -46,6 +47,12 @@ export const MIGRATIONS = [
         await ops.updateOne({ _id: op._id }, { $set: { trash: trashSummary(op.before) } });
       }
     },
+  },
+  {
+    id: 'ts46-retained-bytes',
+    description:
+      'TS46: `ops.retainedBytes`, úklid nepotřebných operací a počítadla `usage.retainedBytes`/`receipts`',
+    up: backfillRetention,
   },
 ];
 

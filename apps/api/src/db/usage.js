@@ -15,10 +15,22 @@ export const DEFAULT_QUOTAS = {
   tasksPerProject: 5_000,
   /** Součet poznámek všech úkolů v bajtech UTF-8. */
   noteBytes: 50 * 1024 * 1024,
+  /**
+   * TS46: zadržená data účtu pro „Zpět“ a koš v bajtech (skutečná velikost uložených operací:
+   * smazané položky na 30 dní, ostatní operace do další změny). Změna, která je zvětší nad strop,
+   * vrací `QUOTA_EXCEEDED`; neutrální a klesající změny, „Zpět“ a trvalé smazání projdou vždy.
+   * Strop má přesáhnout několik plných účtů: nejvíc zabírá `noteBytes`.
+   */
+  retainedBytes: 256 * 1024 * 1024,
+  /** TS46: potvrzení příkazů (`commandReceipts`) účtu; po 14 dnech vyprší. */
+  receipts: 50_000,
 };
 
 /** Pole `users.usage`: počet dokumentů po kolekcích a velikost poznámek. */
 const USAGE_FIELDS = [...COLLECTIONS, 'noteBytes'];
+
+/** Pole `users.usage` spravovaná mimo `applyUsage`: zadržené bajty operací a počet potvrzení (TS46). */
+const RETENTION_FIELDS = ['retainedBytes', 'receipts'];
 
 const noteBytes = (task) => (task?.note ? Buffer.byteLength(task.note) : 0);
 
@@ -116,7 +128,85 @@ export async function measureUsage(db, ownerId, session) {
     )
     .toArray();
   usage.noteBytes = notes?.bytes ?? 0;
-  return usage;
+  return { ...usage, ...(await measureRetention(db, ownerId, session)) };
+}
+
+/**
+ * TS46: zadržená data z databáze: součet `retainedBytes` operací a jejich částí (`opChunks`,
+ * podle `ownerId`) a počet potvrzení. Co už vypršelo, ale TTL monitor to ještě nesmazal, se
+ * počítá, dokud dokument existuje. Počítadlo se tak s vypršením vyrovná při dalším měření a
+ * nespadne pod skutečný stav: ani části, jejichž operaci TTL smazal dřív (vyprší o hodinu později).
+ * Zadržené jsou i drobná pole, která operace dostane později (`undoneAt`, `restoredAt`,
+ * `purgedAt`); jejich velikost je rezervovaná už při zápisu (`op-before.js`).
+ */
+export async function measureRetention(db, ownerId, session) {
+  const sum = async (collection) => {
+    const [total] = await db
+      .collection(collection)
+      .aggregate(
+        [{ $match: { ownerId } }, { $group: { _id: null, bytes: { $sum: '$retainedBytes' } } }],
+        { session },
+      )
+      .toArray();
+    return total?.bytes ?? 0;
+  };
+  return {
+    retainedBytes: (await sum('ops')) + (await sum('opChunks')),
+    receipts: await db.collection('commandReceipts').countDocuments({ ownerId }, { session }),
+  };
+}
+
+/**
+ * TS46: připočte (nebo odečte) zadržená data ve stejné transakci jako zápis, který je změnil.
+ * `enforce` = `{ pole: strop }`: růst pole (kladná změna) nad stropem vyhodí `QUOTA_EXCEEDED`,
+ * neutrální nebo klesající změna projde vždy (i když je účet nad stropem). Počítadlo zná jen zápisy API; vypršení (TTL)
+ * ho nesníží, proto se nad stropem před odmítnutím přeměří z dat.
+ * Účet bez počítadel se změří celý (transakce už vidí vlastní zápisy).
+ * @param {Partial<Record<'retainedBytes' | 'receipts', number>>} delta
+ * @param {Partial<Record<'retainedBytes' | 'receipts', number | undefined>>} [enforce]
+ */
+export async function applyRetention(db, ownerId, delta, session, enforce = {}) {
+  const inc = Object.fromEntries(
+    RETENTION_FIELDS.map((field) => [`usage.${field}`, delta[field] ?? 0]),
+  );
+  if (RETENTION_FIELDS.every((field) => !delta[field])) return;
+  const users = db.collection('users');
+  const options = {
+    session,
+    returnDocument: /** @type {const} */ ('after'),
+    projection: { usage: 1 },
+  };
+  let measured = false;
+  let user = await users.findOneAndUpdate(
+    {
+      _id: ownerId,
+      ...Object.fromEntries(RETENTION_FIELDS.map((f) => [`usage.${f}`, { $exists: true }])),
+    },
+    { $inc: inc },
+    options,
+  );
+  if (!user) {
+    const usage = await measureUsage(db, ownerId, session);
+    user = await users.findOneAndUpdate({ _id: ownerId }, { $set: { usage } }, options);
+    if (!user) return;
+    measured = true;
+  }
+  for (const field of RETENTION_FIELDS) {
+    const limit = enforce[field];
+    // Změna, která zadržená data nezvětší, projde i nad stropem (po snížení stropu, po upgradu).
+    if (limit === undefined || !(delta[field] > 0) || user.usage[field] <= limit) continue;
+    if (!measured) {
+      const fresh = await measureRetention(db, ownerId, session);
+      await users.updateOne(
+        { _id: ownerId },
+        { $set: { 'usage.retainedBytes': fresh.retainedBytes, 'usage.receipts': fresh.receipts } },
+        { session },
+      );
+      user.usage = { ...user.usage, ...fresh };
+      measured = true;
+    }
+    if (user.usage[field] > limit) throw quotaError(field, limit);
+  }
 }
 
 function quotaError(quota, limit, projectId) {

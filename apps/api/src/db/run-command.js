@@ -11,9 +11,16 @@ import {
 } from '@onward/domain';
 import { commandReceipt, replayReceipt } from './command-receipts.js';
 import { fromDb, toDb } from './mapping.js';
-import { storeBefore, trashSummary } from './op-before.js';
+import { opRetainedBytes, storeBefore, trashSummary } from './op-before.js';
 import { loadCommandState } from './project-state.js';
-import { applyUsage, assertProjectTaskQuota, changedDocs, usageDelta } from './usage.js';
+import { pruneSuperseded } from './retention.js';
+import {
+  applyRetention,
+  applyUsage,
+  assertProjectTaskQuota,
+  changedDocs,
+  usageDelta,
+} from './usage.js';
 
 /**
  * Volby transakce: čtení ze snímku, zápis potvrzený většinou replica setu.
@@ -94,6 +101,10 @@ export async function runCommand(
         const finish = async (result, projectIds) => {
           if (receipt) {
             await receipts.insertOne({ ...receipt, opId: result.opId, projectIds }, { session });
+            // TS46: počet potvrzení na účet je omezený (replay nic nepřidává, vrací se dřív).
+            await applyRetention(db, ownerId, { receipts: 1 }, session, {
+              receipts: quotas.receipts,
+            });
           }
           return result;
         };
@@ -142,6 +153,7 @@ export async function runCommand(
             at: now,
             projectIds: affected.all,
             before,
+            quotas,
             ...opFields,
           });
         }
@@ -277,11 +289,12 @@ export async function bumpRevisions(db, ownerId, projectIds, session) {
  *
  * TS13: smazání nese popis položky koše (`trash`) a velký před-obraz jde do `opChunks`
  * (op-before.js), takže smazání velkého projektu nenarazí na limit dokumentu 16 MiB.
+ * TS46: `quotas` ověří strop zadržených dat (retention.js); bez nich se jen účtuje.
  */
 export async function recordOperation(
   db,
   session,
-  { ownerId, type, at, projectIds, before, ...extra },
+  { ownerId, type, at, projectIds, before, quotas, ...extra },
 ) {
   const user = await db
     .collection('users')
@@ -295,22 +308,39 @@ export async function recordOperation(
   // TTL: smazané položky drží koš 30 dní, ostatní operace stačí pro „Zpět“ 24 h.
   const expiresAt = new Date(at.getTime() + opRetentionMs(type));
   const trash = DELETE_OP_TYPES.includes(type) ? { trash: trashSummary(before) } : {};
-  const stored = await storeBefore(db, session, { opId, ownerId, expiresAt, before });
-  await db.collection('ops').insertOne(
-    {
-      _id: opId,
-      ownerId,
-      seq: user.opSeq,
-      type,
-      at,
-      expiresAt,
-      projectIds,
-      ...stored,
-      ...trash,
-      undoneAt: null,
-      ...extra,
-    },
-    { session },
+  const { stored, chunkBytes } = await storeBefore(db, session, {
+    opId,
+    ownerId,
+    expiresAt,
+    before,
+  });
+  const doc = {
+    _id: opId,
+    ownerId,
+    seq: user.opSeq,
+    type,
+    at,
+    expiresAt,
+    projectIds,
+    ...stored,
+    ...(chunkBytes > 0 && { chunkBytes }),
+    ...trash,
+    undoneAt: null,
+    ...extra,
+  };
+  // TS46: předchozí operaci, která už není potřeba, uvolní zápis nové.
+  const freed = await pruneSuperseded(db, session, ownerId, user.opSeq);
+  const retainedBytes = opRetainedBytes(doc);
+  await db.collection('ops').insertOne({ ...doc, retainedBytes }, { session });
+  // TS46: strop zadržených dat platí pro každou operaci (velké hromadné změny, import, obnova
+  // z koše i smazání). Nad stropem projde jen změna, která zadržená data nezvětší, a při chybě
+  // se celá transakce včetně zápisu dokumentů vrátí.
+  await applyRetention(
+    db,
+    ownerId,
+    { retainedBytes: retainedBytes + chunkBytes - freed },
+    session,
+    quotas ? { retainedBytes: quotas.retainedBytes } : {},
   );
   return opId;
 }

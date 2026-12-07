@@ -9,16 +9,48 @@ x-logging: &logging
     max-size: 10m
     max-file: '5'
 
+# TS45: omezení kontejnerů. Kořenový souborový systém jen pro čtení (zapisuje se jen do svazků
+# a `tmpfs`), žádné Linuxové capabilities navíc a zákaz získání oprávnění přes setuid / file caps.
+# Výjimky (`cap_add`) má jen služba, která je skutečně potřebuje, vždy s komentářem.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+# TS10: připnuto digestem (aktualizuje Dependabot, ekosystém docker-compose). Stejný image
+# používá `mongo` i jednorázová příprava složky záloh `backup-permissions`.
+x-mongo-image: &mongo-image mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+
 services:
   mongo:
-    # TS10: připnuto digestem (aktualizuje Dependabot, ekosystém docker-compose).
-    image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+    <<: *hardening
+    image: *mongo-image
+    # Entrypoint běží jako root: čte Docker secrets (soubory 0600 uživatele z hostitele) a vytváří
+    # soubor klíče, a to potřebuje DAC_OVERRIDE; CHOWN a FOWNER (klíč i /data/db patří mongodb)
+    # a SETUID / SETGID (přechod na uživatele mongodb); mongod potom běží bez capabilities.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    # Paměť: mezní hodnota kontejneru a cache WiredTiger (výchozí: polovina RAM hostitele) vždy menší,
+    # aby jeden náročný dotaz nezabral paměť celého hostitele. Obojí jde nastavit v .env.
+    mem_limit: ${MONGO_MEM_LIMIT:-1g}
+    pids_limit: 1024
+    # /tmp: soubor klíče (entrypoint), unixový socket a domov mongosh (healthcheck).
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777']
     # TS8: přístup jen s heslem. `--keyFile` (i pro jediný uzel) zapíná autentizaci, klíč vytvoří
     # entrypoint z hesla root (ops/mongo/entrypoint.sh).
     entrypoint: ['sh', '/ops/mongo/entrypoint.sh']
-    command: ['--replSet', 'rs0', '--bind_ip_all', '--keyFile', '/tmp/mongo-keyfile']
+    command:
+      [
+        '--replSet',
+        'rs0',
+        '--bind_ip_all',
+        '--keyFile',
+        '/tmp/mongo-keyfile',
+        '--wiredTigerCacheSizeGB',
+        '${MONGO_CACHE_GB:-0.5}',
+      ]
     environment:
       MONGO_APP_DATABASES: ${ONWARD_DATABASE:-onward}
+      HOME: /tmp
     volumes:
       - mongo-data:/data/db
       - ./ops/mongo:/ops/mongo:ro
@@ -35,9 +67,17 @@ services:
     logging: *logging
 
   api:
+    <<: *hardening
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    # Compose bind-mountuje secrets/ s režimem 0600 a původním UID z hostitele.
+    # Compose bind-mountuje secrets/ s režimem 0600 a původním UID z hostitele. Bez capabilities
+    # (cap_drop ALL) smí secrets číst jen vlastník, proto API běží pod UID vlastníka souborů.
     user: '${ONWARD_API_UID:-1000}:1000'
+    mem_limit: ${API_MEM_LIMIT:-768m}
+    pids_limit: 256
+    # /tmp: import zálohy (`importBackup`) ukládá ověřené záznamy do dočasného souboru. Velikost
+    # (paměť RAM, počítá se do mem_limit) musí stačit na největší import při kvótách účtu;
+    # po vyčerpání import skončí chybou, ne zaplněním disku hostitele.
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=${API_TMPFS_SIZE:-256m},mode=1777']
     environment:
       NODE_ENV: production
       # TS8: heslo uživatele `onward` doplní API z MONGO_PASSWORD_FILE (src/config.js).
@@ -57,11 +97,17 @@ services:
       REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
       # TS6: limit požadavků přihlášeného uživatele a kvóty účtu (prázdné = výchozí, viz .env.example).
       USER_RATE_LIMIT: ${USER_RATE_LIMIT:-}
+      # TS48: přihlášení a spojení živé synchronizace na účet (prázdné = výchozí).
+      MAX_SESSIONS_PER_USER: ${MAX_SESSIONS_PER_USER:-}
+      EVENTS_MAX_PER_OWNER: ${EVENTS_MAX_PER_OWNER:-}
       QUOTA_PROJECTS: ${QUOTA_PROJECTS:-}
       QUOTA_SECTIONS: ${QUOTA_SECTIONS:-}
       QUOTA_TASKS: ${QUOTA_TASKS:-}
       QUOTA_TASKS_PER_PROJECT: ${QUOTA_TASKS_PER_PROJECT:-}
       QUOTA_NOTES_MB: ${QUOTA_NOTES_MB:-}
+      # TS46: strop zadržených dat (koš, „Zpět“) a potvrzení příkazů (prázdné = výchozí).
+      QUOTA_RETAINED_MB: ${QUOTA_RETAINED_MB:-}
+      QUOTA_RECEIPTS: ${QUOTA_RECEIPTS:-}
       # TS5: lhůta záloh pro text u smazání účtu (stejná proměnná jako služba backup).
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     secrets: [session_key, mongo_api_password]
@@ -76,14 +122,28 @@ services:
           "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
     logging: *logging
 
   web:
+    <<: *hardening
     build: { context: ., dockerfile: apps/web/Dockerfile }
+    # Caddy běží jako uživatel 10001 (Dockerfile). Porty 80 / 443 smí otevřít díky NET_BIND_SERVICE
+    # (Docker ve výchozím stavu snižuje i hranici privilegovaných portů; capability je pojistka).
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    pids_limit: 256
+    # Certifikáty a ACME účet patří do caddy-data (/data). Caddyfile je jen pro čtení;
+    # autosave je vypnutý a /tmp slouží pouze pro dočasné soubory.
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777']
     environment:
       # Pro samotné mongo není doména nutná. Web bez explicitní domény odmítne start.
       DOMAIN: ${DOMAIN:-}
+      # TS45: limit příjmu těla požadavku v Caddyfile; mění ho jen smoke test (zkrácení).
+      CADDY_READ_BODY_TIMEOUT: ${CADDY_READ_BODY_TIMEOUT:-2m}
     ports: ['80:80', '443:443']
     volumes:
       - caddy-data:/data
@@ -98,9 +158,41 @@ services:
       start_period: 30s
     logging: *logging
 
+  # TS45: jednorázová příprava složky záloh (ops/backup/prepare-dir.sh). Služba `backup` už
+  # neběží jako root, ale pod UID vlastníka secrets, takže složka (a starší archivy z doby běhu
+  # jako root nebo složka, kterou vytvořil Docker jako root) musí patřit jemu. Složka patřící už
+  # tomuto UID zůstane beze změny; jinak musí být důvěryhodná (root, bez zápisu pro ostatní) a
+  # obsahovat jen jednoodkazové záznamy zálohy, jinak skript skončí chybou a nic nezmění.
+  # Nerekurzivní, bez sítě, bez secrets. Běží před `backup` a skončí (restart: no).
+  backup-permissions:
+    <<: *hardening
+    image: *mongo-image
+    user: '0:0'
+    # CHOWN: jediná potřebná změna (vlastník záznamů a složky); root je vlastníkem složky,
+    # kterou skript upravuje, takže výpis ani chmod nevyžadují další capabilities.
+    cap_add: [CHOWN]
+    network_mode: none
+    mem_limit: 64m
+    pids_limit: 32
+    entrypoint: ['sh', '/prepare-dir.sh']
+    command: ['${ONWARD_API_UID:-1000}:1000']
+    volumes:
+      - ${ONWARD_BACKUP_DIR:-./backup}:/backup
+      - ./ops/backup/prepare-dir.sh:/prepare-dir.sh:ro
+    restart: 'no'
+    logging: *logging
+
   backup:
+    <<: *hardening
     # TS5: šifrovaná záloha (age), kopie mimo server (rclone), healthcheck, obnova: ops/backup
     build: { context: ops/backup }
+    # TS45: bez root. Secrets (0600) čte jen vlastník, proto stejné UID jako API; složka záloh
+    # mu patří díky `backup-permissions`.
+    user: '${ONWARD_API_UID:-1000}:1000'
+    mem_limit: 512m
+    pids_limit: 256
+    # /tmp: dočasný soubor s heslem pro mongodump / mongorestore (0600), domov mongosh a rclone.
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777']
     environment:
       # TS8: uživatel `backup` (role backup) jen čte; heslo z MONGO_PASSWORD_FILE (backup.sh).
       MONGO_URL: mongodb://backup@mongo:27017/${ONWARD_DATABASE:-onward}?directConnection=true&authSource=admin
@@ -115,13 +207,15 @@ services:
         required: false
     secrets: [mongo_backup_password]
     volumes:
-      - ./backup:/backup
+      - ${ONWARD_BACKUP_DIR:-./backup}:/backup
     depends_on:
       mongo: { condition: service_healthy }
+      backup-permissions: { condition: service_completed_successfully }
     healthcheck:
       # poslední úspěšná záloha (včetně kopie mimo server) mladší než 26 h
       test: ['CMD', 'backup-healthcheck']
       interval: 10m
+      timeout: 30s
       start_period: 1h
     restart: unless-stopped
     logging: *logging

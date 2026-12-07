@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import https from 'node:https';
+import tls from 'node:tls';
 import { expect, test } from '@playwright/test';
 
 /**
@@ -8,6 +9,7 @@ import { expect, test } from '@playwright/test';
  * co E2E nad Vite a `node` nevidí: Caddyfile (směrování, `try_files`, hlavičky, komprese),
  * sestavené image (Caddy jako uživatel 10001, API s produkčními závislostmi), TRUST_PROXY
  * a kontrolu cizího původu (TS9) za Caddy, přihlášení a start aplikace bez sítě (service worker).
+ * TS45: omezení kontejnerů (`docker inspect` i uvnitř běžících procesů) a časové limity Caddy.
  */
 const EMAIL = process.env.SMOKE_EMAIL ?? 'smoke@onward.local';
 const PASSWORD = process.env.SMOKE_PASSWORD ?? 'smoke-onward-2026';
@@ -253,6 +255,9 @@ test('přihlášení v prohlížeči, CSP bez porušení a start aplikace bez s�
   );
 
   // Service worker převezme stránku po prvním obnovení; cache se uloží s krátkým zpožděním.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
   await page.reload();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
   await expect(page.getByRole('heading', { name: 'Projekty', level: 1 })).toBeVisible();
@@ -265,4 +270,159 @@ test('přihlášení v prohlížeči, CSP bez porušení a start aplikace bez s�
   await context.setOffline(false);
 
   expect(violations).toEqual([]);
+});
+
+// ---------- TS45: omezení kontejnerů a časové limity ----------
+
+/** Pomocník: výstup příkazu uvnitř služby (i při nenulovém kódu, ten se vrací zvlášť). */
+function execIn(service, script) {
+  try {
+    return { status: 0, out: compose('exec', '-T', service, 'sh', '-c', script) };
+  } catch (error) {
+    return { status: error.status, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+  }
+}
+
+/** `docker inspect` kontejneru služby (i zastaveného nebo jen vytvořeného). */
+function inspect(service) {
+  const id = compose('ps', '-a', '-q', service).trim().split('\n')[0];
+  expect(id, `kontejner služby ${service}`).toBeTruthy();
+  return JSON.parse(execFileSync('docker', ['inspect', id], { encoding: 'utf8' }))[0];
+}
+
+const caps = (list) => (list ?? []).map((cap) => cap.replace(/^CAP_/, '')).sort();
+
+test('TS45: každá služba má read-only kořen, cap_drop ALL, no-new-privileges, paměť, pids a tmpfs', () => {
+  const uid = process.env.ONWARD_API_UID;
+  expect(uid, 'ONWARD_API_UID z scripts/smoke.sh').toBeTruthy();
+  const expected = {
+    mongo: { capAdd: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'], user: '' },
+    api: { capAdd: [], user: `${uid}:1000` },
+    web: { capAdd: ['NET_BIND_SERVICE'], user: 'caddy:caddy' },
+    backup: { capAdd: [], user: `${uid}:1000` },
+    'backup-permissions': { capAdd: ['CHOWN'], user: '0:0' },
+  };
+  for (const [service, { capAdd, user }] of Object.entries(expected)) {
+    const { HostConfig: host, Config: config } = inspect(service);
+    const label = (what) => `${service}: ${what}`;
+    expect(host.ReadonlyRootfs, label('read_only')).toBe(true);
+    expect(host.CapDrop, label('cap_drop')).toEqual(['ALL']);
+    expect(caps(host.CapAdd), label('cap_add')).toEqual(capAdd);
+    expect(host.SecurityOpt, label('no-new-privileges')).toContain('no-new-privileges:true');
+    expect(host.Memory, label('mem_limit')).toBeGreaterThan(0);
+    expect(host.PidsLimit, label('pids_limit')).toBeGreaterThan(0);
+    expect(config.User, label('user')).toBe(user);
+    if (service !== 'backup-permissions') {
+      expect(host.Tmpfs?.['/tmp'], label('tmpfs /tmp')).toMatch(/(^|,)size=\d+[mg](,|$)/);
+    }
+  }
+  expect(inspect('backup-permissions').HostConfig.NetworkMode).toBe('none');
+  // Samotný stack běží s omezeními z compose.yaml (MongoDB a API: paměť, kterou doplňují limity).
+  expect(inspect('mongo').Config.Cmd).toContain('--wiredTigerCacheSizeGB');
+  expect(inspect('api').HostConfig.Tmpfs['/tmp']).toContain('size=256m');
+});
+
+test('TS45: procesy uvnitř běží bez capabilities, mongod i cache jsou omezené, zápis jen do tmpfs', () => {
+  const uid = process.env.ONWARD_API_UID;
+  for (const service of ['api', 'web']) {
+    const state = execIn(service, 'id -u; grep ^CapEff /proc/1/status');
+    expect(state.out, service).toContain(service === 'api' ? uid : '10001');
+    expect(state.out, service).toMatch(/CapEff:\s0+\s*$/);
+    // kořen je read-only, /tmp je zapisovatelný a omezený
+    expect(execIn(service, 'touch /ts45-root').status, service).not.toBe(0);
+    expect(execIn(service, 'touch /tmp/ts45-tmp && rm /tmp/ts45-tmp').status, service).toBe(0);
+  }
+  const mongod = execIn('mongo', 'grep -E "^(Uid|CapEff)" /proc/1/status');
+  expect(mongod.out).toMatch(/Uid:\s+999\s/);
+  expect(mongod.out).toMatch(/CapEff:\s0+\s*$/);
+  const cache = execIn(
+    'mongo',
+    `mongosh --quiet --norc --eval 'const admin = db.getSiblingDB("admin"); admin.auth("root", require("fs").readFileSync("/run/secrets/mongo_root_password", "utf8").trim()); admin.serverStatus().wiredTiger.cache["maximum bytes configured"]'`,
+  );
+  expect(cache.status, cache.out).toBe(0);
+  expect(Number(cache.out.trim())).toBe(512 * 1024 * 1024);
+});
+
+const BODY_TIMEOUT_S = Number.parseInt(process.env.CADDY_READ_BODY_TIMEOUT ?? '', 10);
+
+/**
+ * Rozpracovaný požadavek přes TLS: pošle `head` a potom každou sekundu jeden bajt `trickle`
+ * (pomalý, ale ne nečinný klient). Vrátí, za jak dlouho server spojení ukončil a jaký stavový řádek
+ * případně poslal. Po 40 s ho ukončí sám klient a test selže.
+ */
+function stalledRequest(head, trickle) {
+  const base = new URL(test.info().project.use.baseURL ?? 'https://localhost');
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    let received = '';
+    const socket = tls.connect(
+      {
+        host: base.hostname,
+        port: Number(base.port) || 443,
+        servername: base.hostname,
+        rejectUnauthorized: false,
+      },
+      () => socket.write(head),
+    );
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk) => (received += chunk));
+    socket.on('error', () => {});
+    const drip = setInterval(() => socket.writable && socket.write(trickle), 1000);
+    const giveUp = setTimeout(() => {
+      socket.destroy();
+      reject(new Error('Caddy pomalý požadavek do 40 s neukončil'));
+    }, 40_000);
+    socket.on('close', () => {
+      clearInterval(drip);
+      clearTimeout(giveUp);
+      resolve({
+        seconds: (Date.now() - started) / 1000,
+        status: /^HTTP\/1\.1 (\d{3})/.exec(received)?.[1],
+      });
+    });
+  });
+}
+
+test('TS45: Caddy ukončí pomalé (po bajtu posílané) tělo požadavku a nic nezpracuje', async ({
+  request,
+}) => {
+  expect(BODY_TIMEOUT_S, 'CADDY_READ_BODY_TIMEOUT z scripts/smoke.sh').toBeGreaterThan(0);
+  const { seconds, status } = await stalledRequest(
+    'POST /api/auth/login HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n' +
+      'Content-Length: 4096\r\n\r\n',
+    ' ',
+  );
+  // Ne dřív než zadaný limit (nejde o okamžité odmítnutí) a dlouho před zadaným stropem testu.
+  expect(seconds).toBeGreaterThanOrEqual(BODY_TIMEOUT_S - 1);
+  expect(seconds).toBeLessThan(BODY_TIMEOUT_S + 10);
+  expect(status === undefined || Number(status) >= 400, `stav ${status}`).toBe(true);
+  expect((await request.get('/api/health')).ok()).toBe(true);
+});
+
+test('TS45: Caddy ukončí pomalé hlavičky požadavku (read_header 10 s)', async ({ request }) => {
+  const { seconds, status } = await stalledRequest(
+    'GET /api/health HTTP/1.1\r\nHost: localhost\r\nX-Slow: ',
+    'a',
+  );
+  expect(seconds).toBeGreaterThanOrEqual(8);
+  expect(seconds).toBeLessThan(25);
+  expect(status === undefined || Number(status) >= 400, `stav ${status}`).toBe(true);
+  expect((await request.get('/api/health')).ok()).toBe(true);
+});
+
+test('TS45: limit těla se týká příjmu požadavku, stream SSE ho přežije', async ({ request }) => {
+  expect(BODY_TIMEOUT_S).toBeGreaterThan(0);
+  const login = await request.post('/api/auth/login', {
+    data: { email: EMAIL, password: PASSWORD },
+  });
+  expect(login.ok()).toBe(true);
+  const stream = await openEvents(request);
+  try {
+    expect(stream.response.statusCode).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, (BODY_TIMEOUT_S + 3) * 1000));
+    expect(stream.ended).toBe(false);
+    expect(stream.raw).toContain('retry:');
+  } finally {
+    stream.destroy();
+  }
 });

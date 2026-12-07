@@ -37,7 +37,10 @@ async function write(name, content) {
   await chmod(file(name), 0o600); // `mode` se u přepisu existujícího souboru nepoužije
 }
 
-await mkdir(dir, { recursive: true });
+// TS45: složka secrets/ jen pro vlastníka. Kontejnery bez capabilities (cap_drop ALL) čtou soubory
+// jen jako jejich vlastník, ostatní uživatelé hostitele je číst nemají.
+await mkdir(dir, { recursive: true, mode: 0o700 });
+await chmod(dir, 0o700);
 
 if (flags.has('--rotate-session-key')) {
   const current = await readFile(file('session_key')).catch(() => Buffer.alloc(0));
@@ -73,4 +76,8 @@ for (const [name, generate] of Object.entries(missing)) {
   if (existsSync(file(name))) continue;
   await write(name, generate());
   console.log(`secrets/${name} vytvořen`);
+}
+// Dříve vytvořené soubory (i starším skriptem nebo ručně) nesmí být čitelné pro ostatní.
+for (const name of Object.keys(missing)) {
+  await chmod(file(name), 0o600);
 }

@@ -332,6 +332,7 @@ export async function importBackup(
           projectIds,
           before: [],
           backupImport: true,
+          quotas,
         });
         // Projekty se vkládají s `rev: 1`.
         event = {

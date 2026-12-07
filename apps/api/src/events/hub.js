@@ -24,6 +24,8 @@ export const EVENT_DEFAULTS = {
   revalidateMs: 15_000,
   /** Souběžných spojení jednoho přihlášení (víc panelů téhož prohlížeče sdílí cookie). */
   maxPerSession: 8,
+  /** TS48: spojení všech přihlášení jednoho účtu; jeden účet nesmí zaplnit `maxTotal`. */
+  maxPerOwner: 32,
   maxTotal: 2000,
   /** Kolik bajtů smí čekat v odesílací frontě spojení, než se pomalý klient odpojí. */
   maxBufferedBytes: 64 * 1024,
@@ -94,6 +96,11 @@ export class EventHub {
     return this.#bySession.get(sessionId)?.size ?? 0;
   }
 
+  /** Počet spojení všech přihlášení jednoho účtu (testy, diagnostika). */
+  ownerSize(ownerId) {
+    return this.#byOwner.get(ownerId)?.size ?? 0;
+  }
+
   /**
    * Zaregistruje spojení. Synchronní, takže žádné odvolání mezi kontrolou mezí a registrací
    * nevznikne. Překročená mez = 429 dřív, než se spojení otevře.
@@ -103,7 +110,8 @@ export class EventHub {
     if (
       this.#closed ||
       this.#size >= this.options.maxTotal ||
-      this.sessionSize(conn.sessionId) >= this.options.maxPerSession
+      this.sessionSize(conn.sessionId) >= this.options.maxPerSession ||
+      this.ownerSize(conn.ownerId) >= this.options.maxPerOwner
     ) {
       throw Object.assign(new DomainError('RATE_LIMITED', 'too many event streams'), {
         retryAfter: 5,

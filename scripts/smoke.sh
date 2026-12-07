@@ -1,8 +1,10 @@
 #!/bin/sh
 # TS16: smoke test produkčního stacku. Sestaví image z Dockerfile, spustí `compose.yaml`
-# (bez služby backup) jako samostatný projekt compose, založí účet přes CLI v image API,
-# pustí Playwright proti https://localhost (playwright.smoke.config.js) a ověří, že MongoDB
-# přežije restart téhož kontejneru (TS21). Nakonec stack i jeho svazky smaže.
+# jako samostatný projekt compose, založí účet přes CLI v image API, pustí Playwright proti
+# https://localhost (playwright.smoke.config.js) a ověří, že MongoDB přežije restart téhož
+# kontejneru (TS21). TS45: ověří i omezení kontejnerů (`docker inspect`, procesy uvnitř), pomalé
+# požadavky v Caddy a službu backup bez root nad dočasnou složkou (záloha, obnova do kandidáta,
+# příprava složky). Nakonec stack i jeho svazky smaže.
 #
 #   npm run secrets && npm run smoke
 #
@@ -28,7 +30,24 @@ unset SMOKE_EMAIL SMOKE_PASSWORD
 export DOMAIN=localhost COOKIE_SECURE=true SESSION_COOKIE_MIGRATE_UNTIL='' COMPOSE_REMOVE_ORPHANS=false
 export ONWARD_API_UID="$api_uid"
 
-dc() { docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"; }
+# TS45: kontejnery čtou secrets jako vlastník souborů (cap_drop ALL): jen on smí mít přístup.
+for secret in secrets/session_key secrets/mongo_root_password secrets/mongo_api_password secrets/mongo_backup_password; do
+  if [ "$(stat -c '%u %a' "$secret")" != "$api_uid 600" ]; then
+    echo "$secret musí patřit uživateli $api_uid s právy 0600 (npm run secrets)." >&2
+    exit 1
+  fi
+done
+
+# TS45: izolace od provozu. Složka záloh je dočasná (ne ./backup), `env_file` služby backup
+# (secrets/backup.env: rclone) se v override zahodí a proměnné pro kopii mimo server, šifrování
+# a monitoring i meze zdrojů se z prostředí volajícího nepřebírají.
+backup_dir=''
+override=''
+unset MONGO_MEM_LIMIT MONGO_CACHE_GB API_MEM_LIMIT API_TMPFS_SIZE ONWARD_DATABASE BACKUP_KEEP_DAYS
+export BACKUP_AGE_RECIPIENTS='' BACKUP_RCLONE_REMOTE='' BACKUP_PING_URL=''
+# Zkrácený limit těla požadavku v Caddy (ve výrobě 2 min), aby kontrola pomalého těla netrvala minuty.
+export CADDY_READ_BODY_TIMEOUT=8s
+dc() { docker compose --env-file /dev/null -f compose.yaml -f "$override" -p "$project" "$@"; }
 
 check_empty() {
   resources=$(docker "$@")
@@ -56,21 +75,67 @@ finish() {
     dc logs --tail 200 mongo api web >&2 || true
   fi
   if [ "${SMOKE_KEEP:-}" = 1 ]; then
-    echo "Stack ponechán. Úklid: docker compose --env-file /dev/null -f compose.yaml -p $project down --volumes --rmi local"
+    echo "Stack ponechán (složka záloh $backup_dir). Úklid: docker compose --env-file /dev/null -f compose.yaml -f $override -p $project down --volumes --rmi local"
   elif ! dc down --volumes --rmi local; then
     echo "Úklid Compose projektu $project selhal." >&2
     if [ "$status" -eq 0 ]; then status=1; fi
   fi
+  # Soubory ve složce patří uživateli (backup-permissions); bez root nejde smazat cizí.
+  if [ "${SMOKE_KEEP:-}" != 1 ]; then rm -rf "$backup_dir" "$override" || echo "Smazání $backup_dir selhalo." >&2; fi
   exit "$status"
 }
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+backup_dir=$(mktemp -d)
+override=$(mktemp)
+printf 'services:\n  backup:\n    env_file: !reset []\n' >"$override"
+export ONWARD_BACKUP_DIR="$backup_dir"
+
 # Healthcheck mongo zakládá uživatele (TS8), api čeká na zdravou mongo, web na zdravé api.
 dc up --detach --build --wait --wait-timeout 300 mongo api web
 printf '%s\n' "$password" |
   dc exec -T api node apps/api/src/cli/create-user.js --email "$email"
+
+# TS45: služba backup bez root nad dočasnou složkou záloh (nikdy ./backup, secrets/backup.env,
+# kopie mimo server ani monitoring). Čerstvá složka patří uživateli: backup-permissions nic nemění.
+# Potom stav jako po aktualizaci: složka a archiv patří rootovi (zbytek po záloze z doby běhu
+# jako root); backup-permissions je předá vlastníkovi secrets, ale odmítne (beze změny) cizí
+# soubor i hardlink mezi záznamy.
+prepare() { dc run --rm --no-deps -T backup-permissions; }
+as_root() { dc run --rm --no-deps -T --cap-add DAC_OVERRIDE --entrypoint sh backup-permissions -ec "$1"; }
+legacy=onward-1999-01-01T000000Z.archive.gz
+prepare
+test "$(stat -c '%u %a' "$backup_dir")" = "$api_uid 700"
+as_root "echo legacy >/backup/$legacy && chmod 0600 /backup/$legacy && chown -R 0:0 /backup && chmod 0755 /backup"
+test "$(stat -c %u "$backup_dir")" -eq 0 || { echo 'Příprava starého stavu složky záloh selhala.' >&2; exit 1; }
+as_root "ln /backup/$legacy /backup/onward-1999-01-02T000000Z.archive.gz"
+if prepare; then
+  echo 'backup-permissions nesmí přijmout záznam s hardlinkem.' >&2
+  exit 1
+fi
+test "$(stat -c %u "$backup_dir")" -eq 0
+as_root 'rm /backup/onward-1999-01-02T000000Z.archive.gz && touch /backup/foreign.txt'
+if prepare; then
+  echo 'backup-permissions nesmí zasáhnout složku s cizím souborem.' >&2
+  exit 1
+fi
+test "$(stat -c %u "$backup_dir")" -eq 0
+as_root 'rm /backup/foreign.txt'
+prepare
+test "$(stat -c '%u %a' "$backup_dir")" = "$api_uid 700"
+test "$(stat -c '%u %a' "$backup_dir/$legacy")" = "$api_uid 600"
+dc run --rm --no-deps -T backup backup --once
+archive=$(cd "$backup_dir" && ls onward-20*.archive.gz)
+test "$(stat -c '%u %a' "$backup_dir/$archive")" = "$api_uid 600"
+dc run --rm --no-deps -T backup backup-healthcheck
+# Obnova (root heslo jen pro tento běh) do nové kandidátní databáze, také bez root.
+dc run --rm --no-deps -T -v "$PWD/secrets/mongo_root_password:/run/secrets/mongo_root_password:ro" \
+  -e MONGO_RESTORE_PASSWORD_FILE=/run/secrets/mongo_root_password \
+  backup restore --to-db onward_smoke_restore "/backup/$archive"
+# Kontejnery backup a backup-permissions pro `docker inspect` ve smoke testu (nespouští se).
+dc create --no-recreate backup backup-permissions
 
 SMOKE_PROJECT="$project" SMOKE_EMAIL="$email" SMOKE_PASSWORD="$password" \
   npx playwright test --config playwright.smoke.config.js "$@"

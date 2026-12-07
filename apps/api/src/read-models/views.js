@@ -1,4 +1,5 @@
 import { SEARCH_LIMITS, searchTerms, snippet, termPattern } from '@onward/domain';
+import { READ_OPTIONS } from '../db/mongo.js';
 import { WITHOUT_NOTE, compareByPlace, withContext } from './task-context.js';
 
 /** Nejvýš tolik úkolů v jednom pohledu (osobní měřítko; víc by stejně nikdo neprošel). */
@@ -14,32 +15,35 @@ const VIEW_LIMIT = 500;
 export async function dueTasks(db, { ownerId, after, until }) {
   const active = await db
     .collection('projects')
-    .find({ ownerId, status: 'active' }, { projection: { _id: 1 } })
+    .find({ ownerId, status: 'active' }, { projection: { _id: 1 }, ...READ_OPTIONS })
     .toArray();
   if (active.length === 0) return { tasks: [], truncated: false };
 
   // N16: úkoly archivovaných oddílů jsou jen pro čtení a v pohledech se neukazují.
   const archivedSections = await db
     .collection('sections')
-    .find({ ownerId, archivedAt: { $ne: null } }, { projection: { _id: 1 } })
+    .find({ ownerId, archivedAt: { $ne: null } }, { projection: { _id: 1 }, ...READ_OPTIONS })
     .toArray();
 
   const due = after === null ? { $ne: null, $lte: until } : { $gt: after, $lte: until };
   const found = await db
     .collection('tasks')
-    .aggregate([
-      {
-        $match: {
-          ownerId,
-          done: false,
-          due,
-          projectId: { $in: active.map((p) => p._id) },
-          sectionId: { $nin: archivedSections.map((s) => s._id) },
+    .aggregate(
+      [
+        {
+          $match: {
+            ownerId,
+            done: false,
+            due,
+            projectId: { $in: active.map((p) => p._id) },
+            sectionId: { $nin: archivedSections.map((s) => s._id) },
+          },
         },
-      },
-      { $limit: VIEW_LIMIT + 1 },
-      ...WITHOUT_NOTE,
-    ])
+        { $limit: VIEW_LIMIT + 1 },
+        ...WITHOUT_NOTE,
+      ],
+      READ_OPTIONS,
+    )
     .toArray();
 
   const tasks = await withContext(db, ownerId, found.slice(0, VIEW_LIMIT));
@@ -71,7 +75,7 @@ export async function searchTasks(db, { ownerId, query }) {
   // TS14: regulární výraz vyhodnotí databáze; do API jdou úkoly bez poznámek.
   const found = await db
     .collection('tasks')
-    .aggregate([{ $match: filter }, { $limit: VIEW_LIMIT }, ...WITHOUT_NOTE])
+    .aggregate([{ $match: filter }, { $limit: VIEW_LIMIT }, ...WITHOUT_NOTE], READ_OPTIONS)
     .toArray();
 
   const regexes = terms.map((term) => new RegExp(termPattern(term), 'i'));
@@ -90,7 +94,7 @@ export async function searchTasks(db, { ownerId, query }) {
   const notes = withNote.length
     ? await db
         .collection('tasks')
-        .find({ ownerId, _id: { $in: withNote } }, { projection: { note: 1 } })
+        .find({ ownerId, _id: { $in: withNote } }, { projection: { note: 1 }, ...READ_OPTIONS })
         .toArray()
     : [];
   const noteById = new Map(notes.map((t) => [t._id, t.note]));

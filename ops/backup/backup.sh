@@ -55,6 +55,13 @@ once() {
   trap 'log "FAILED (line $LINENO)"; ping_monitor /fail' ERR
   ping_monitor /start
 
+  # TS45: záloha neběží jako root. Složka (i starší archivy z doby běhu jako root) musí patřit
+  # našemu UID, jinak `chmod` níž selže nesrozumitelně; nejdřív srozumitelná zpráva.
+  if [ -e "$DIR" ] && [ ! -O "$DIR" ]; then
+    log "$DIR is not owned by uid $(id -u); run once: docker compose run --rm backup-permissions"
+    false
+  fi
+
   # TS38: soukromá složka i soubory dřív, než vznikne první bajt zálohy.
   mkdir -p "$DIR"
   chmod 0700 "$DIR"

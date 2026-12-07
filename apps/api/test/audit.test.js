@@ -1,3 +1,4 @@
+import { BACKUP_MEDIA_TYPE } from '@onward/domain';
 import { describe, expect, it } from 'vitest';
 import { emailHasher } from '../src/http/audit.js';
 import { Client, useApp, uuid } from './helpers.js';
@@ -18,15 +19,72 @@ const INFO = 30;
 describe('auditní log (TS12)', () => {
   it('request log keeps the path and request ID, but not the search term', async () => {
     const client = await ctx.signUp();
+    const { user } = (await client.get('/api/auth/me')).data;
     const from = lines.length;
     expect((await client.get('/api/search?q=private-search-term')).statusCode).toBe(200);
     const found = lines.slice(from);
     const incoming = found.find((line) => line.req?.url === '/api/search');
     expect(incoming).toMatchObject({ reqId: expect.any(String), req: { method: 'GET' } });
     expect(found).toContainEqual(
-      expect.objectContaining({ reqId: incoming.reqId, res: { statusCode: 200 } }),
+      expect.objectContaining({ reqId: incoming.reqId, res: { statusCode: 200, userId: user.id } }),
     );
     expect(JSON.stringify(found)).not.toContain('private-search-term');
+  });
+
+  it('audituje přenosy a mazání bez obsahu, opakované potvrzení není další smazání', async () => {
+    const client = await ctx.signUp();
+    const userId = (await client.get('/api/auth/me')).data.user.id;
+    const from = lines.length;
+    const name = 'Soukromý název projektu';
+    const note = 'Soukromá poznámka v úkolu';
+    const { id, sectionId } = await client.createProject(name);
+    await client.createTask(sectionId, 'Soukromý úkol', { note });
+    const json = await client.get('/api/export');
+    const csv = await client.get(`/api/projects/${id}/export.csv`);
+    const backup = await client.get('/api/export?format=jsonl');
+    for (const payload of [
+      { format: 'json', data: json.data },
+      { format: 'csv', name, content: csv.body },
+    ]) {
+      expect((await client.post('/api/import', payload)).statusCode).toBe(200);
+    }
+    const restored = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/import/backup',
+      headers: { cookie: client.cookie, 'content-type': BACKUP_MEDIA_TYPE },
+      payload: backup.body,
+    });
+    expect(restored.statusCode).toBe(200);
+    const remove = {
+      method: 'DELETE',
+      url: `/api/projects/${id}`,
+      headers: { cookie: client.cookie, 'idempotency-key': `${Date.now()}:${uuid()}` },
+    };
+    const opId = (await ctx.app.inject(remove)).json().opId;
+    expect((await ctx.app.inject(remove)).json().replayed).toBe(true);
+    expect((await client.delete(`/api/trash/${opId}`)).statusCode).toBe(204);
+    const second = await client.createProject(name);
+    expect((await client.delete(`/api/projects/${second.id}`)).statusCode).toBe(200);
+    expect((await client.delete('/api/trash')).data).toEqual({ purged: 1 });
+    expect((await client.get(`/api/projects/${id}/export.csv`)).statusCode).toBe(404);
+    expect((await client.post('/api/import', { format: 'json', data: {} })).statusCode).toBe(400);
+
+    expect(events(from)).toMatchObject([
+      { event: 'data.export', userId, format: 'json' },
+      { event: 'data.export', userId, format: 'csv', projectId: id },
+      { event: 'data.export', userId, format: 'jsonl' },
+      { event: 'data.import', userId, format: 'json', projects: 1 },
+      { event: 'data.import', userId, format: 'csv', projects: 1 },
+      { event: 'data.import', userId, format: 'jsonl', tasks: 1 },
+      { event: 'project.delete', userId, projectId: id, opId },
+      { event: 'trash.purge', userId, opId, purged: 1 },
+      { event: 'project.delete', userId, projectId: second.id },
+      { event: 'trash.purge', userId, purged: 1 },
+    ]);
+    const logged = JSON.stringify(lines.slice(from));
+    for (const secret of [name, note, 'Soukromý úkol', client.cookie]) {
+      expect(logged).not.toContain(secret);
+    }
   });
 
   it('přihlášení: neúspěch s pseudonymem e-mailu, jedno 429 na okno, úspěch se zařízením', async () => {

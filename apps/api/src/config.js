@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_QUOTAS } from './db/usage.js';
+import { EVENT_DEFAULTS } from './events/hub.js';
 import { LOGIN_CLIENT_MULTIPLIER } from './http/attempts.js';
 
 // Počítadlo limitu i databázová kvóta potřebují reprezentovat také hodnotu limit + 1.
@@ -7,6 +8,10 @@ const MAX_COUNT = Number.MAX_SAFE_INTEGER - 1;
 const MAX_RETENTION_DAYS = 106_751; // nejvíc celých dnů v časové hodnotě rclone; viz backup.sh
 const MEBIBYTE = 1024 * 1024;
 const quotaRange = { min: 0 };
+/** TS48: kolik přihlášení (zařízení) smí mít účet současně platných; nejstarší se vyřadí. */
+export const DEFAULT_MAX_SESSIONS_PER_USER = 20;
+/** Kolik přihlášení vrací `GET /api/auth/sessions`; strop na účet ho nesmí přesáhnout (skrytá zařízení). */
+export const SESSION_LIST_LIMIT = 200;
 
 /**
  * Konfigurace z proměnných prostředí. Ve vývoji je načte `node --env-file` z `.env`.
@@ -53,7 +58,7 @@ export function loadConfig(env = process.env) {
     registerRateLimit: integer(env, 'REGISTER_RATE_LIMIT', 5),
     /** TS6: požadavků za minutu na přihlášeného uživatele (všechny trasy s přihlášením). */
     userRateLimit: integer(env, 'USER_RATE_LIMIT', 600),
-    /** TS6: kvóty na objem dat jednoho účtu (`QUOTA_NOTES_MB` v MiB). */
+    /** TS6: kvóty na objem dat jednoho účtu (`QUOTA_NOTES_MB`, `QUOTA_RETAINED_MB` v MiB). */
     quotas: {
       projects: integer(env, 'QUOTA_PROJECTS', DEFAULT_QUOTAS.projects, quotaRange),
       sections: integer(env, 'QUOTA_SECTIONS', DEFAULT_QUOTAS.sections, quotaRange),
@@ -64,13 +69,31 @@ export function loadConfig(env = process.env) {
         DEFAULT_QUOTAS.tasksPerProject,
         quotaRange,
       ),
-      noteBytes: readNoteQuota(env.QUOTA_NOTES_MB),
+      noteBytes: readMebibyteQuota('QUOTA_NOTES_MB', env.QUOTA_NOTES_MB, DEFAULT_QUOTAS.noteBytes),
+      // TS46: zadržená data „Zpět“ a koše (`QUOTA_RETAINED_MB` v MiB) a potvrzení příkazů.
+      retainedBytes: readMebibyteQuota(
+        'QUOTA_RETAINED_MB',
+        env.QUOTA_RETAINED_MB,
+        DEFAULT_QUOTAS.retainedBytes,
+      ),
+      receipts: integer(env, 'QUOTA_RECEIPTS', DEFAULT_QUOTAS.receipts, quotaRange),
     },
+    /** TS48: přihlášení na účet; nové přihlášení nad strop vyřadí nejstarší. */
+    maxSessionsPerUser: integer(env, 'MAX_SESSIONS_PER_USER', DEFAULT_MAX_SESSIONS_PER_USER, {
+      max: SESSION_LIST_LIMIT,
+    }),
     /**
      * N18: zdroj živých změn. `memory` (výchozí): jedna instance API, událost jde z paměti.
      * `changestream`: víc instancí API nad stejnou replica set (události přes change stream).
      */
-    events: { backend: eventsBackend(env.EVENTS_BACKEND) },
+    events: {
+      backend: eventsBackend(env.EVENTS_BACKEND),
+      /** TS48: souběžných spojení jednoho účtu (všechna jeho přihlášení dohromady). */
+      maxPerOwner: integer(env, 'EVENTS_MAX_PER_OWNER', EVENT_DEFAULTS.maxPerOwner, {
+        // Nejvýš polovina hubu: jeden účet ho nesmí zaplnit ani omylem nastaveným stropem.
+        max: EVENT_DEFAULTS.maxTotal / 2,
+      }),
+    },
     // Chybnou konfiguraci odmítnout dřív, než se začnou číst soubory s přihlašovacími údaji.
     mongoUrl: readMongoUrl(env),
     sessionKey: readSessionKey(env),
@@ -95,14 +118,12 @@ function integer(env, name, fallback, { min = 1, max = MAX_COUNT } = {}) {
   return value;
 }
 
-function readNoteQuota(raw) {
-  if (!raw) return DEFAULT_QUOTAS.noteBytes;
+function readMebibyteQuota(name, raw, fallback) {
+  if (!raw) return fallback;
   // Kvóta se porovnává s celými bajty; zaokrouhlení dolů zachová význam i u zlomku MiB.
   const bytes = Math.floor(Number(raw) * MEBIBYTE);
   if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) || !Number.isSafeInteger(bytes)) {
-    throw new Error(
-      'QUOTA_NOTES_MB must be a non-negative decimal MiB value within safe byte range',
-    );
+    throw new Error(`${name} must be a non-negative decimal MiB value within safe byte range`);
   }
   return bytes;
 }

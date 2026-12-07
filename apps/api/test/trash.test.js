@@ -215,9 +215,13 @@ describe('velký před-obraz (TS13)', () => {
     expect(purged.beforeChunks).toBeUndefined();
     expect((await client.post(`/api/ops/${third.data.opId}/undo`)).data.code).toBe('UNDO_STALE');
 
-    // Části obnovené položky zůstávají do vypršení; smazání účtu je odstraní.
+    // TS46: po obnově a další operaci se uvolní i části zdrojového smazání a zadržená data
+    // účtu zůstanou jen na značce poslední operace.
     const ownerId = op.ownerId;
-    expect(await chunks.countDocuments({ ownerId })).toBeGreaterThan(0);
+    expect(await chunks.countDocuments({ ownerId })).toBe(0);
+    expect(await ops.countDocuments({ _id: again.data.opId })).toBe(0);
+    const { usage } = await ctx.mongo.db.collection('users').findOne({ _id: ownerId });
+    expect(usage.retainedBytes).toBeLessThan(10_000);
     const gone = await client.delete('/api/auth/account', { password: 'heslo-123' });
     expect(gone.statusCode).toBe(204);
     expect(await chunks.countDocuments({ ownerId })).toBe(0);

@@ -1,4 +1,24 @@
 # Caddyfile — statika SPA a /api na stejném původu (žádné CORS, cookie SameSite=Strict)
+# TS45: časové limity příjmu požadavku. Výchozí Caddy pomalého klienta (zdlouhavě posílané hlavičky
+# nebo tělo) neukončí. `read_header` hlídá hlavičky, `read_body` celý požadavek včetně těla (import
+# má až ~10 MiB; 2 min stačí i pro pomalou linku) a `idle` spojení bez provozu mezi požadavky.
+# `write` se záměrně nenastavuje: omezil by dlouhé odpovědi, tedy stream SSE (N18) a export.
+# `read_body` se týká jen příjmu požadavku: stream SSE, otevřený delší dobu, zůstává otevřený.
+# Hodnotu `read_body` bere web z `CADDY_READ_BODY_TIMEOUT` (jen smoke test ji zkracuje).
+{
+	# Zdrojem konfigurace je Caddyfile, nikoli autosave. Úložiště důvěry hostitele
+	# nespravuje neprivilegovaný kontejner ani při použití interní CA pro localhost.
+	persist_config off
+	skip_install_trust
+	servers {
+		timeouts {
+			read_header 10s
+			read_body {$CADDY_READ_BODY_TIMEOUT:2m}
+			idle 2m
+		}
+	}
+}
+
 {$DOMAIN} {
 	# N18: SSE (`/api/events`) se nekomprimuje. `encode` by odpověď držel v bufferu kompresoru
 	# a zprávy by klient dostal se zpožděním nebo vůbec. Bez `flush_interval -1`: `reverse_proxy`

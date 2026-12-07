@@ -732,7 +732,7 @@ describe('více instancí API: change stream (N18)', () => {
     return client;
   }
 
-  async function instance() {
+  async function instance(extra = {}) {
     const app = await buildApp({
       mongo: ctx.mongo,
       // Kontrola platnosti je tu vypnutá (1 h): spojení musí zavřít change stream, ne časovač.
@@ -740,6 +740,7 @@ describe('více instancí API: change stream (N18)', () => {
         sessionKey,
         cookieSecure: false,
         events: { backend: 'changestream', revalidateMs: 3_600_000, heartbeatMs: 60 },
+        ...extra,
       },
     });
     apps.push(app);
@@ -812,5 +813,160 @@ describe('více instancí API: change stream (N18)', () => {
     const user = await ctx.mongo.db.collection('users').findOne({ email });
     await ctx.mongo.db.collection('sessions').deleteMany({ userId: user._id });
     expect(await stream.next()).toEqual({ event: 'session-revoked', data: {} });
+  });
+
+  it('přihlášení nad strop účtu na jedné instanci zavře spojení vyřazeného zařízení na druhé (TS48)', async () => {
+    const a = await instance({ maxSessionsPerUser: 2 });
+    const b = await instance({ maxSessionsPerUser: 2 });
+    const { email } = await account();
+    // Strop jsou 2 přihlášení: `account()` jedno založilo, `oldest` druhé, `newer` vyřadí to první.
+    const oldest = await loginOn(b.app, email);
+    const oldestStream = await openStream(b.url, oldest);
+    const newer = await loginOn(b.app, email);
+    const newerStream = await openStream(b.url, newer);
+
+    const newest = await loginOn(a.app, email);
+    await expectRevoked(oldestStream);
+    expect(newerStream.ended).toBe(false);
+    expect((await oldest.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
+    expect((await newest.get('/api/projects')).statusCode).toBe(200);
+    await newerStream.close();
+  });
+});
+
+describe('limity na účet (TS48)', () => {
+  const apps = [];
+  afterAll(async () => {
+    for (const app of apps) await app.close();
+  });
+
+  /** Vlastní aplikace s malými mezemi; `inject` ani `fetch` nesdílejí paměť s ostatními testy. */
+  async function limited(events, extra = {}) {
+    const app = await buildApp({
+      mongo: ctx.mongo,
+      config: {
+        sessionKey,
+        cookieSecure: false,
+        events: { heartbeatMs: 60, revalidateMs: 3_600_000, ...events },
+        ...extra,
+      },
+    });
+    apps.push(app);
+    return { app, url: await listen(app) };
+  }
+
+  async function login(app, email) {
+    const client = new Client(app);
+    const res = await client.post('/api/auth/login', { email, password: PASSWORD });
+    expect(res.statusCode).toBe(200);
+    return client;
+  }
+
+  const newEmail = async () => {
+    const email = `${uuid()}@test.cz`;
+    await ctx.signUp(email, PASSWORD);
+    return email;
+  };
+
+  it('jeden účet nezaplní hub: spojení na vlastníka mají strop, jiný účet se připojí, uvolněné místo jde znovu použít', async () => {
+    const { app, url } = await limited({ maxPerOwner: 3, maxPerSession: 2, maxTotal: 6 });
+    const greedy = await newEmail();
+    const [first, second, third] = [
+      await login(app, greedy),
+      await login(app, greedy),
+      await login(app, greedy),
+    ];
+    const greedyStreams = [
+      await openStream(url, first),
+      await openStream(url, first),
+      await openStream(url, second),
+    ];
+    for (const s of greedyStreams) expect(s.res.status).toBe(200);
+    expect(
+      app.events.ownerSize((await ctx.mongo.db.collection('users').findOne({ email: greedy }))._id),
+    ).toBe(3);
+
+    // Strop vlastníka: další přihlášení téhož účtu (a nové spojení) se odmítne.
+    const refused = await openStream(url, third);
+    expect(refused.res.status).toBe(429);
+    expect((await problem(refused)).code).toBe('RATE_LIMITED');
+    expect(refused.res.headers.get('retry-after')).toBeTruthy();
+
+    // Jiný účet se připojí, i když první je na stropu; strop jednoho přihlášení platí dál.
+    const other = await login(app, await newEmail());
+    const otherStreams = [await openStream(url, other), await openStream(url, other)];
+    for (const s of otherStreams) expect(s.res.status).toBe(200);
+    expect((await openStream(url, other)).res.status).toBe(429);
+    // Globální strop platí dál: šesté spojení ještě projde, sedmé ne.
+    const sixth = await openStream(url, await login(app, await newEmail()));
+    expect(sixth.res.status).toBe(200);
+    expect(app.events.size).toBe(6);
+    expect((await openStream(url, await login(app, await newEmail()))).res.status).toBe(429);
+
+    // Zavřené spojení uvolní místo vlastníkovi, ne jinému účtu.
+    await greedyStreams[0].close();
+    await expect
+      .poll(async () => {
+        const again = await openStream(url, third);
+        if (again.res.status === 200) {
+          await again.close();
+          return again.res.status;
+        }
+        return again.res.status;
+      })
+      .toBe(200);
+    await Promise.all([...greedyStreams.slice(1), ...otherStreams, sixth].map((s) => s.close()));
+    await expect.poll(() => app.events.size).toBe(0);
+  });
+
+  it('po zavření všech spojení hub o vlastníkovi nic nedrží', async () => {
+    const { app, url } = await limited({ maxPerOwner: 2 });
+    const email = await newEmail();
+    const user = await ctx.mongo.db.collection('users').findOne({ email });
+    const client = await login(app, email);
+    for (let round = 0; round < 3; round += 1) {
+      const streams = [await openStream(url, client), await openStream(url, client)];
+      for (const s of streams) expect(s.res.status).toBe(200);
+      expect((await openStream(url, client)).res.status).toBe(429);
+      expect(app.events.ownerSize(user._id)).toBe(2);
+      await Promise.all(streams.map((s) => s.close()));
+      await expect.poll(() => app.events.ownerSize(user._id)).toBe(0);
+    }
+    expect(app.events.size).toBe(0);
+  });
+
+  it('přihlášení nad strop účtu vyřadí nejstarší: jeho spojení skončí, ostatní zařízení i jiný účet běží dál', async () => {
+    const { app, url } = await limited({}, { maxSessionsPerUser: 3 });
+    const email = await newEmail(); // `signUp` už jedno přihlášení založilo
+    const user = await ctx.mongo.db.collection('users').findOne({ email });
+    const other = await login(app, await newEmail());
+    const otherStream = await openStream(url, other);
+
+    const oldest = await login(app, email);
+    const middle = await login(app, email);
+    const newer = await login(app, email);
+    const streams = [await openStream(url, oldest), await openStream(url, middle)];
+    const sessions = ctx.mongo.db.collection('sessions');
+    expect(await sessions.countDocuments({ userId: user._id })).toBe(3);
+    const oldestId = (await oldest.get('/api/auth/sessions')).data.sessions.find(
+      (s) => s.current,
+    ).id;
+    expect(app.events.sessionSize(oldestId)).toBe(1);
+
+    // Čtvrté přihlášení: nejstarší (`oldest`; „signUp“ přihlášení vypadlo už u třetího) odchází.
+    const newest = await login(app, email);
+    await expectRevoked(streams[0]);
+    expect(app.events.sessionSize(oldestId)).toBe(0);
+    expect(streams[1].ended).toBe(false);
+    expect(await streams[1].quiet()).toBe(true);
+    expect(await sessions.countDocuments({ userId: user._id })).toBe(3);
+    expect((await oldest.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
+    for (const client of [middle, newer, newest]) {
+      expect((await client.get('/api/projects')).statusCode).toBe(200);
+    }
+    // Cizí účet se nedotkl.
+    expect(otherStream.ended).toBe(false);
+    expect((await other.get('/api/projects')).statusCode).toBe(200);
+    await Promise.all([streams[1], otherStream].map((s) => s.close()));
   });
 });

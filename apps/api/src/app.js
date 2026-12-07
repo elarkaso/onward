@@ -18,16 +18,33 @@ import trashRoutes from './routes/trash.js';
 import viewRoutes from './routes/views.js';
 
 /**
+ * TS45: Fastify má `requestTimeout` i `connectionTimeout` ve výchozím stavu vypnuté, pomalý klient
+ * by držel spojení donekonečna. `requestTimeout` omezuje příjem celého požadavku (hlavičky i tělo;
+ * import má až ~10 MiB, tedy dost i pro pomalou linku) a odpovědi se netýká, takže stream
+ * SSE (N18) ani export tím nekončí. Musí být větší než `headersTimeout` Node (výchozí 60 s),
+ * jinak ho Node neuplatní. `connectionTimeout` zavře spojení bez jakéhokoli provozu;
+ * je delší než nejdelší běh exportu / importu (120 s) a než srdeční tep SSE (25 s), který
+ * provoz na spojení udržuje. Node meze kontroluje jen v intervalu `connectionsCheckingInterval`
+ * (výchozí 30 s), skutečné ukončení tedy může přijít o tento interval později.
+ */
+export const HTTP_TIMEOUTS = {
+  requestTimeout: 120_000,
+  connectionTimeout: 150_000,
+};
+
+/**
  * Sestaví Fastify aplikaci. Připojení k DB dostane zvenku, takže testy mohou
  * podstrčit vlastní MongoDB (Testcontainers) a volat `app.inject()` bez sítě.
  *
  * @param {{ mongo: { client: import('mongodb').MongoClient, db: import('mongodb').Db },
  *   config: Omit<Partial<ReturnType<typeof import('./config.js').loadConfig>>, 'sessionKey' | 'events'> &
  *     { events?: Partial<typeof import('./events/hub.js').EVENT_DEFAULTS> } &
+ *     { timeouts?: Partial<typeof HTTP_TIMEOUTS> & { http?: import('node:http').ServerOptions } } &
  *     { sessionKey: Buffer | Buffer[] }, logger?: any }} deps
  *   `config`: testy předávají jen to, co potřebují (ostatní má výchozí hodnotu)
  */
 export async function buildApp({ mongo, config, logger = false }) {
+  const timeouts = { ...HTTP_TIMEOUTS, ...config.timeouts }; // `http`: jen testy (kratší meze)
   // trustProxy: request.ip = skutečný klient za Caddy (limity pokusů podle IP, N11).
   const app = Fastify({
     logger: logger && {
@@ -46,14 +63,19 @@ export async function buildApp({ mongo, config, logger = false }) {
             remotePort: request.socket?.remotePort,
           };
         },
+        // Účet známe až po autentizaci; příchozí řádek se spojí přes reqId.
+        res(reply) {
+          return { statusCode: reply.statusCode, userId: reply.request?.userId ?? undefined };
+        },
       },
     },
     bodyLimit: 256 * 1024,
+    ...timeouts,
     trustProxy: config.trustProxy ?? false,
   });
   app.decorate('mongo', mongo);
   // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“).
-  app.decorate('quotas', config.quotas ?? DEFAULT_QUOTAS);
+  app.decorate('quotas', { ...DEFAULT_QUOTAS, ...config.quotas });
   // N18: živá synchronizace (SSE). Konec aplikace spojení ukončí dřív, než server čeká na ně.
   const events = new EventHub(mongo.db, { ...config.events, log: app.log });
   app.decorate('events', events);

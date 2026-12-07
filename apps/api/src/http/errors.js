@@ -1,4 +1,5 @@
 import { DomainError, HTTP_STATUS } from '@onward/domain';
+import { isQueryTimeout } from '../db/mongo.js';
 import { audit } from './audit.js';
 
 const TITLES = {
@@ -9,6 +10,7 @@ const TITLES = {
   409: 'Conflict',
   429: 'Too Many Requests',
   500: 'Internal Server Error',
+  503: 'Service Unavailable',
 };
 
 /**
@@ -34,6 +36,12 @@ export function registerErrorHandling(app) {
       if (limited.retryAfter) reply.header('retry-after', String(limited.retryAfter));
       if (limited.firstOverLimit) audit(request, 'rate_limited', { limit: limited.limit });
       return sendProblem(reply, status, error.code, error.issues ? { issues: error.issues } : {});
+    }
+    // TS47: čtení překročilo `maxTimeMS`; dotaz databáze zrušila, klient to zkusí za chvíli.
+    if (isQueryTimeout(error)) {
+      request.log.warn({ err: error }, 'query timeout');
+      reply.header('retry-after', '5');
+      return sendProblem(reply, HTTP_STATUS.QUERY_TIMEOUT, 'QUERY_TIMEOUT');
     }
     // Duplicitní klíč: klientem zvolené id už existuje u jiného dokumentu.
     if (error.code === 11000) return sendProblem(reply, 409, 'CONFLICT');
