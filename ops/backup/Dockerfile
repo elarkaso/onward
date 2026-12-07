@@ -1,9 +1,15 @@
 # TS5: záloha MongoDB. mongodump / mongorestore z oficiálního image (stejná verze jako
 # server) + age (šifrování na veřejný klíč), rclone (kopie mimo server), curl (ping monitoringu).
 FROM mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+# TS10: pryč je vše, co záloha nepoužívá a sken Trivy by v tom hlásil zranitelnosti: vstupní
+# skript image `mongo` s pomocníky gosu a js-yaml (ENTRYPOINT níže je prázdný) a nástroje
+# mimo mongodump / mongorestore.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends age rclone curl ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/bin/docker-entrypoint.sh /usr/local/bin/gosu /opt/js-yaml \
+    /usr/bin/bsondump /usr/bin/mongoexport /usr/bin/mongofiles /usr/bin/mongoimport \
+    /usr/bin/mongostat /usr/bin/mongotop
 COPY backup.sh /usr/local/bin/backup
 COPY restore.sh /usr/local/bin/restore
 COPY restore-auth.js /usr/local/bin/restore-auth.js

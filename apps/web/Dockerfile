@@ -17,7 +17,9 @@ FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9
 # stačí tedy uživatel s pevným UID/GID a vlastnictví /data (certifikáty, ACME účet) a /config.
 # Pevné UID/GID, aby šlo jednorázově předat vlastnictví existujícímu svazku caddy-data
 # (starý image běžel jako root): chown -R 10001:10001 /data.
-RUN apk add --no-cache curl \
+# TS10: `apk upgrade` doplní opravené balíčky Alpine (busybox, openssl), které základní image ještě nemá.
+RUN apk upgrade --no-cache \
+  && apk add --no-cache curl \
   && addgroup -g 10001 -S caddy \
   && adduser -u 10001 -S -G caddy -H -h /nonexistent -s /sbin/nologin caddy \
   && chown -R caddy:caddy /data /config

@@ -170,6 +170,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
       # CRITICAL/HIGH s dostupnou opravou shodí job; bez opravy (unfixed) nelze nic udělat.
+      # Výjimky (jen nedosažitelný kód v cizích binárkách, s datem vypršení) jsou v .trivyignore.yaml.
       - name: Trivy sken
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -177,6 +178,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: 1
+          trivyignores: .trivyignore.yaml
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ matrix.context }}

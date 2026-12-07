@@ -1,0 +1,17 @@
+# TS10: výjimky skenu Trivy v CI (job `images`). Jen zranitelnosti v binárkách ze základních
+# image, pro které ještě nevyšla opravená verze, a jen tam, kde kód není dosažitelný. Každá výjimka
+# má `expired_at`: po něm sken znovu selže a výjimku je nutné znovu posoudit (nebo smazat po
+# aktualizaci digestu image, která opravu přinese).
+vulnerabilities:
+  # GO-2026-6860, golang.org/x/net/html: kvadratická složitost v html.Parse (DoS), oprava v x/net
+  # 0.62.0. Caddy 2.11.9 (poslední vydání) má x/net 0.60.0; html.Parse volá jen přes
+  # smallstep/cli-utils/usage (nápověda příkazové řádky), ne při obsluze HTTP
+  # (`go mod why golang.org/x/net/html`). mongodump / mongorestore 100.20.1 (poslední ve větvi
+  # 8.0) ho podle `govulncheck -mode=binary` nevolají vůbec.
+  - id: CVE-2026-78661
+    paths:
+      - usr/bin/caddy
+      - usr/bin/mongodump
+      - usr/bin/mongorestore
+    statement: Kód zranitelný v html.Parse není v image dosažitelný; opravené vydání Caddy ani MongoDB Database Tools zatím není.
+    expired_at: 2027-01-07
