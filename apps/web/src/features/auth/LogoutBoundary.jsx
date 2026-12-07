@@ -6,6 +6,7 @@ import {
   subscribeAccountChange,
   subscribeLogout,
 } from '../../app/logoutIntent.js';
+import { resetUserState } from '../../app/resetUserState.js';
 import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import styles from './Login.module.css';
@@ -57,9 +58,12 @@ export function LogoutBoundary({ client, children }) {
 
   // TS41: jiná karta smazala data zařízení (jiný účet, 401). Data a čekající příkazy v paměti
   // této karty patří předchozímu přihlášení a nesmí se odeslat pod novým.
+  // TS51: totéž platí pro stav rozhraní (toast, `lastOpId`, odmítnuté změny). Zařízení už vymazala
+  // karta, která účet změnila, a mohla do něj zapsat nové přihlášení, proto jen paměť této karty.
   useEffect(
     () =>
       subscribeAccountChange(() => {
+        void resetUserState({ device: false });
         void client.cancelQueries().then(() => {
           client.clear();
         });
@@ -75,6 +79,7 @@ export function LogoutBoundary({ client, children }) {
     }
     if (applied !== revision) {
       // I v jiné kartě vyřadit starou cache v paměti. Původní pokus už smazal IndexedDB.
+      void resetUserState({ device: false });
       let active = true;
       void client.cancelQueries().then(() => {
         if (!active) return;

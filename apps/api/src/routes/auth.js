@@ -19,7 +19,7 @@ import { isWeakPassword } from '../security/passwords.js';
 const DUMMY_HASH = await hash('onward-dummy-password');
 
 /** Kolekce s daty uživatele (`ownerId`), které smazání účtu odstraní (N18: i výstupní fronta změn). */
-const OWNED_COLLECTIONS = [
+export const OWNED_COLLECTIONS = [
   'projects',
   'sections',
   'tasks',

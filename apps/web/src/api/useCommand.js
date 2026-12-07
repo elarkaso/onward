@@ -10,7 +10,9 @@ import { MutationObserver, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { commandKey, discardCommand, saveCommand, updateCommand } from '../app/commandQueue.js';
 import { accountToken, isLogoutPending, isSameAccount } from '../app/logoutIntent.js';
+import { describeRejected, recordRejectedCommand } from '../app/rejectedCommands.js';
 import { errorMessage } from '../errors.js';
+import { t } from '../i18n/index.js';
 import { showToast, useUndoStore } from '../features/undo/store.js';
 import {
   applyChangesToLists,
@@ -25,6 +27,7 @@ import {
 } from './cache.js';
 import { ApiError, request } from './client.js';
 import { invalidateDerived, keys } from './keys.js';
+import { applyChangesToViews } from './viewCache.js';
 
 /** Klíč všech příkazů v cache mutací (`['command', typ]`). */
 export const COMMAND_KEY = ['command'];
@@ -141,9 +144,24 @@ export function registerCommandDefaults(queryClient) {
       }
     },
 
-    /** Chyba vždy jako toast ⚠; data se po dokončení fronty načtou ze serveru znovu. */
+    /**
+     * Chyba vždy jako toast ⚠; data se po dokončení fronty načtou ze serveru znovu. Odmítnutý
+     * příkaz z fronty zmizí, proto se zapíše do seznamu odmítnutých změn (TS55) a toast řekne,
+     * o kterou položku šlo. 401 (konec přihlášení) a chyba před odesláním se nezapisují.
+     */
     onError: (error, /** @type {CommandVariables} */ variables) => {
-      showToast({ message: errorMessage(error), tone: 'error' });
+      const rejected =
+        !(error instanceof DomainError) &&
+        error?.status !== 401 &&
+        isSameAccount(variables.accountRevision ?? accountToken());
+      const reason = errorMessage(error);
+      const message = rejected
+        ? t('rejected.toast', {
+            item: describeRejected(recordRejectedCommand(queryClient, variables, error)),
+            reason,
+          })
+        : reason;
+      showToast({ message, tone: 'error' });
       if (error instanceof DomainError) return; // nic se neodeslalo, cache vrátí volající
       const scopeId = variables.projectId ?? 'orphan';
       const dirty = dirtyProjects(queryClient, scopeId);
@@ -187,6 +205,7 @@ async function applyOptimistic(queryClient, type, input, projectId, targetProjec
   await Promise.all([
     queryClient.cancelQueries({ queryKey: keys.project(projectId) }),
     queryClient.cancelQueries({ queryKey: keys.allProjects }),
+    queryClient.cancelQueries({ queryKey: keys.views }),
   ]);
   const snapshot = takeSnapshot(queryClient, projectId);
   const now = new Date();
@@ -201,6 +220,7 @@ async function applyOptimistic(queryClient, type, input, projectId, targetProjec
         pruneToProject(applyChanges(own, changes), projectId),
       );
     }
+    applyChangesToViews(queryClient, changes);
     return { snapshot, changes };
   }
 
@@ -208,9 +228,12 @@ async function applyOptimistic(queryClient, type, input, projectId, targetProjec
   if (!state) throw new DomainError('NOT_FOUND', `project ${projectId} not loaded`);
   const base = targetProjectId ? withTargetProject(queryClient, state, targetProjectId) : state;
   const { changes } = executeCommand(type, base, input, now);
+  const applied = applyChanges(base, changes);
   const next = pruneToProject(applyChanges(state, changes), projectId);
   queryClient.setQueryData(keys.project(projectId), next);
   patchListStats(queryClient, projectId, next);
+  // Pohledy („Dnes“, „Nadcházející“) a počet „Dnes“ v navigaci: i přesunutý úkol se stavem obou projektů.
+  applyChangesToViews(queryClient, changes, applied);
   return { snapshot, changes };
 }
 

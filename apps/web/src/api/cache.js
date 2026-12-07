@@ -170,12 +170,16 @@ export function mergeServerChanges(queryClient, changes, projectIds) {
   }
 }
 
+/** Cache pohledů a hledání, které příkaz upravuje u úkolů (TS54). */
+const viewRoots = [keys.views, keys.searchAll];
+
 /** Snímek cachí, které příkaz mění, pro vrácení při chybě. */
 export function takeSnapshot(queryClient, projectId) {
   return {
     projectId,
     project: projectId ? projectStateOf(queryClient, projectId) : undefined,
     lists: queryClient.getQueriesData({ queryKey: keys.allProjects }),
+    views: viewRoots.flatMap((queryKey) => queryClient.getQueriesData({ queryKey })),
   };
 }
 
@@ -186,4 +190,5 @@ export function restoreSnapshot(queryClient, snapshot) {
     else queryClient.removeQueries({ queryKey: keys.project(snapshot.projectId), exact: true });
   }
   for (const [key, data] of snapshot.lists) queryClient.setQueryData(key, data);
+  for (const [key, data] of snapshot.views) queryClient.setQueryData(key, data);
 }

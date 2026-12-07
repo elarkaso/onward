@@ -1,8 +1,9 @@
-import { addDays, highlight, localDateString } from '@onward/domain';
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { addDays, highlight } from '@onward/domain';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { projectStateOf } from '../../api/cache.js';
 import { projectQueryOptions } from '../../api/queries.js';
+import { useToday } from '../../api/today.js';
 import { useCommand } from '../../api/useCommand.js';
 import { errorMessage } from '../../errors.js';
 import { completedMessage } from '../../format.js';
@@ -28,18 +29,35 @@ export function Highlighted({ text, terms }) {
 
 /**
  * Příkaz nad úkolem mimo jeho projekt. Příkazy potřebují stav projektu v cache (stejná
- * doménová funkce jako v S2), proto se projekt nejdřív načte. Díky tomu fungují optimistika,
- * toast „Zpět“ i Ctrl+Z stejně jako v projektu. Vrací, zda příkaz uspěl.
+ * doménová funkce jako v S2), díky tomu fungují optimistika, toast „Zpět“ i Ctrl+Z stejně jako
+ * v projektu. Uložený stav se použije hned, i offline (TS54): příkaz vznikne, zapíše se do
+ * fronty v zařízení a změna se promítne i do dat pohledů. Stav se načítá jen tehdy, když
+ * v cache není (nebo v něm úkol chybí, např. přibyl na jiném zařízení) a zařízení je online.
+ * Bez uloženého stavu offline se nic nezmění a toast to řekne. Vrací, zda příkaz uspěl.
  */
 function useTaskCommand() {
   const queryClient = useQueryClient();
   const run = useCommand();
   return async (/** @type {any} */ task, /** @type {any} */ type, input, options) => {
-    try {
-      await queryClient.fetchQuery(projectQueryOptions(task.projectId));
-    } catch (error) {
-      showToast({ message: errorMessage(error), tone: 'error' });
-      return false;
+    const cached = projectStateOf(queryClient, task.projectId);
+    if (!cached?.tasks.has(task._id)) {
+      if (!onlineManager.isOnline()) {
+        if (!cached) {
+          showToast({
+            message: translate('views.offlineNotCached', { project: task.context.projectName }),
+            tone: 'error',
+          });
+          return false;
+        }
+        // Úkol ve stavu chybí a síť taky: doména příkaz odmítne a toast řekne proč.
+      } else {
+        try {
+          await queryClient.fetchQuery({ ...projectQueryOptions(task.projectId), staleTime: 0 });
+        } catch (error) {
+          showToast({ message: errorMessage(error), tone: 'error' });
+          return false;
+        }
+      }
     }
     return (await run(type, input, options)).ok;
   };
@@ -94,38 +112,32 @@ function DueMenu({ task, today, onChange }) {
  * Se `dueMenu` (Dnes, Nadcházející) nabídne i rychlou změnu termínu; hledání ji nemá.
  *
  * @param {{ task: any, today?: string, terms?: string[], dueMenu?: boolean }} props
+ *   `today` bez hodnoty = dnešní místní datum (mění se o půlnoci).
  */
-export function ViewTaskRow({ task: loaded, today = localDateString(), terms, dueMenu = false }) {
+export function ViewTaskRow({ task, today: shownToday, terms, dueMenu = false }) {
   const t = useT();
   const toggle = useToggleDone();
   const command = useTaskCommand();
-  // Okamžitá odezva: řádek se přeškrtne / dostane nový termín hned, pohled se po uložení načte znovu.
-  const [doneOverride, setDoneOverride] = useState(null);
-  const [dueOverride, setDueOverride] = useState(
-    /** @type {string | null | undefined} */ (undefined),
-  );
-  const task = dueOverride === undefined ? loaded : { ...loaded, due: dueOverride };
-  const done = doneOverride ?? task.done;
+  const currentDay = useToday();
+  const today = shownToday ?? currentDay;
+  // Řádek ukazuje jen data z cache: změnu do ní zapíše optimistický příkaz (offline i online)
+  // a vrátí ji při odmítnutí, takže se nemůže rozejít s frontou.
+  const done = task.done;
   // Archivovaný projekt i oddíl (N16) jsou jen pro čtení.
   const archived = task.context.projectStatus === 'archived' || task.context.sectionArchived;
   const path = [task.context.projectName, task.context.sectionName, ...task.context.parents];
 
-  async function onToggle() {
-    setDoneOverride(!done);
-    const ok = await toggle({ ...task, done });
-    if (!ok) setDoneOverride(null);
-  }
-
   /** @param {string | null} due @param {string} message */
-  async function onDue(due, message) {
-    setDueOverride(due);
-    const ok = await command(task, 'task.update', { id: task._id, due }, { message });
-    if (!ok) setDueOverride(undefined);
-  }
+  const onDue = (due, message) => command(task, 'task.update', { id: task._id, due }, { message });
 
   return (
     <li className={cx(styles.row, done && styles.done)}>
-      <Checkbox checked={done} title={task.title} disabled={archived} onChange={onToggle} />
+      <Checkbox
+        checked={done}
+        title={task.title}
+        disabled={archived}
+        onChange={() => toggle(task)}
+      />
       <div className={styles.body}>
         <Link to={`/p/${task.projectId}/u/${task._id}`} className={styles.title}>
           <Highlighted text={task.title} terms={terms} />
@@ -172,14 +184,7 @@ export function TaskGroup({ id, title, tone, tasks, today, terms, dueMenu }) {
       </h2>
       <ul className={styles.list}>
         {tasks.map((task) => (
-          // Klíč s `updatedAt`: když přijdou čerstvá data, okamžitý stav se zahodí.
-          <ViewTaskRow
-            key={`${task._id}:${task.updatedAt}`}
-            task={task}
-            today={today}
-            terms={terms}
-            dueMenu={dueMenu}
-          />
+          <ViewTaskRow key={task._id} task={task} today={today} terms={terms} dueMenu={dueMenu} />
         ))}
       </ul>
     </section>

@@ -7,6 +7,7 @@ import { PageHeader } from '../../app/PageHeader.jsx';
 import { api } from '../../api/client.js';
 import { invalidateDerived, keys } from '../../api/keys.js';
 import { useTrash } from '../../api/queries.js';
+import { useToday } from '../../api/today.js';
 import { errorMessage } from '../../errors.js';
 import { count, describeDeletion } from '../../format.js';
 import { formatDate, formatTime } from '../../i18n/dates.js';
@@ -63,6 +64,7 @@ export function TrashPage() {
   const locale = useLocale();
   const queryClient = useQueryClient();
   const query = useTrash();
+  useToday(); // „dnes“ / „včera“ v popisech se po půlnoci přepočítají (TS53)
   const { data, isPending, isError, refetch } = query;
   const [busy, setBusy] = useState(null);
   const [confirm, setConfirm] = useState(null); // položka, nebo 'all'

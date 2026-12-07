@@ -68,6 +68,13 @@ const projectResponse = {
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+const TODAY = '2026-12-04';
+const viewUrl = (url) => String(url).startsWith('/api/views/today?');
+const todayView = (tasks) => json({ today: TODAY, tasks, truncated: false });
+
+/** Řádky v pohledu „Dnes“ ukazují data z cache: příkazy je mění přes optimistickou změnu. */
+const renderToday = () => renderWith(<TodayPage />);
+
 function renderWith(element, path = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Jako v aplikaci (app/queryClient.js): odeslání a společné zpracování příkazů.
@@ -137,20 +144,32 @@ describe('ViewTaskRow', () => {
     );
   });
 
-  it('completing loads the project, runs the domain command, ticks at once and offers undo', async () => {
+  it('completing loads a missing project, runs the domain command, ticks at once and offers undo', async () => {
+    let completed = false;
+    let release;
+    const gate = new Promise((resolve) => (release = resolve)); // odpověď serveru čeká na kontrolu řádku
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (viewUrl(url)) return todayView(completed ? [] : [task]);
       if (url === `/api/projects/${PROJECT}`) return json(projectResponse);
       if (url === `/api/tasks/${TASK}/complete` && init.method === 'POST') {
+        await gate;
+        completed = true;
         return json({ opId: 'op-1', rev: {}, changes: { tasks: { upsert: [], remove: [] } } });
       }
       throw new Error(`unexpected ${url}`);
     });
-    renderGroup();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' }));
-    expect(screen.getByRole('checkbox', { name: 'Znovu otevřít: Objednat dlažbu' })).toBeChecked();
+    renderToday();
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' }),
+    );
+    expect(
+      await screen.findByRole('checkbox', { name: 'Znovu otevřít: Objednat dlažbu' }),
+    ).toBeChecked();
+    release();
     await waitFor(() => expect(useUndoStore.getState().toast?.message).toBe('Dokončeno'));
     expect(useUndoStore.getState().lastOpId).toBe('op-1');
-    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+    const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => !viewUrl(url))).toEqual([
       `/api/projects/${PROJECT}`,
       `/api/tasks/${TASK}/complete`,
     ]);
@@ -158,14 +177,20 @@ describe('ViewTaskRow', () => {
 
   it('reverts the tick and explains the error when the server refuses', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
-      url === `/api/projects/${PROJECT}`
-        ? json(projectResponse)
-        : json({ status: 409, code: 'PROJECT_ARCHIVED' }, 409),
+      viewUrl(url)
+        ? todayView([task])
+        : url === `/api/projects/${PROJECT}`
+          ? json(projectResponse)
+          : json({ status: 409, code: 'PROJECT_ARCHIVED' }, 409),
     );
-    renderGroup();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' }));
+    renderToday();
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' }),
+    );
     await waitFor(() => expect(useUndoStore.getState().toast?.tone).toBe('error'));
-    expect(screen.getByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' })).not.toBeChecked();
+    expect(
+      await screen.findByRole('checkbox', { name: 'Dokončit: Objednat dlažbu' }),
+    ).not.toBeChecked();
   });
 
   it('disables completing in archived projects (read-only)', () => {
@@ -218,19 +243,25 @@ describe('due date menu (N20)', () => {
     expect(screen.queryByRole('button', { name: /Změnit termín/ })).toBeNull();
   });
 
-  it('postponing loads the project, patches only the due date, shows it at once and offers undo', async () => {
+  it('postponing loads a missing project, patches only the due date, moves the row at once and offers undo', async () => {
+    let patched = false;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (viewUrl(url)) return todayView(patched ? [] : [task]);
       if (url === `/api/projects/${PROJECT}`) return json(projectResponse);
       if (url === `/api/tasks/${TASK}` && init.method === 'PATCH') {
+        patched = true;
         return json({ opId: 'op-2', rev: {}, changes: { tasks: { upsert: [], remove: [] } } });
       }
       throw new Error(`unexpected ${url}`);
     });
-    group();
-    await userEvent.click(screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' }));
+    renderToday();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Změnit termín: Objednat dlažbu' }),
+    );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Zítra' }));
 
-    expect(screen.getByRole('listitem')).toHaveTextContent('Zítra');
+    // Termín zítra už do „Dnes“ nepatří: řádek zmizí z pohledu hned.
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Objednat dlažbu' })).toBeNull());
     await waitFor(() =>
       expect(useUndoStore.getState().toast?.message).toBe('Termín změněn: Zítra'),
     );
@@ -239,35 +270,41 @@ describe('due date menu (N20)', () => {
     expect(JSON.parse(String(patch[1].body))).toEqual({ due: '2026-12-05' });
   });
 
-  it('“No due date” clears the term and “In a week” is today + 7', async () => {
+  it.each([
+    ['In a week is today + 7', 'Za týden', { due: '2026-12-11' }, 'Termín změněn: 11. 12.'],
+    ['No due date clears the term', 'Bez termínu', { due: null }, 'Termín odebrán'],
+  ])('%s', async (_name, item, body, message) => {
     const bodies = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (viewUrl(url)) return todayView([task]);
       if (url === `/api/projects/${PROJECT}`) return json(projectResponse);
       bodies.push(JSON.parse(String(init.body)));
       return json({ opId: 'op-3', rev: {}, changes: { tasks: { upsert: [], remove: [] } } });
     });
-    group();
-    const open = () => screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' });
-    await userEvent.click(open());
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Za týden' }));
-    await waitFor(() => expect(bodies).toEqual([{ due: '2026-12-11' }]));
-    await userEvent.click(open());
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Bez termínu' }));
-    await waitFor(() => expect(bodies).toEqual([{ due: '2026-12-11' }, { due: null }]));
-    await waitFor(() => expect(useUndoStore.getState().toast?.message).toBe('Termín odebrán'));
+    renderToday();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Změnit termín: Objednat dlažbu' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: item }));
+    await waitFor(() => expect(bodies).toEqual([body]));
+    await waitFor(() => expect(useUndoStore.getState().toast?.message).toBe(message));
   });
 
   it('reverts the shown date and explains the error when the server refuses', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
-      url === `/api/projects/${PROJECT}`
-        ? json(projectResponse)
-        : json({ status: 409, code: 'PROJECT_ARCHIVED' }, 409),
+      viewUrl(url)
+        ? todayView([task])
+        : url === `/api/projects/${PROJECT}`
+          ? json(projectResponse)
+          : json({ status: 409, code: 'PROJECT_ARCHIVED' }, 409),
     );
-    group();
-    await userEvent.click(screen.getByRole('button', { name: 'Změnit termín: Objednat dlažbu' }));
+    renderToday();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Změnit termín: Objednat dlažbu' }),
+    );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Zítra' }));
     await waitFor(() => expect(useUndoStore.getState().toast?.tone).toBe('error'));
-    expect(screen.getByRole('listitem')).toHaveTextContent('Po termínu · 1. 12.');
+    expect(await screen.findByRole('listitem')).toHaveTextContent('Po termínu · 1. 12.');
   });
 });
 

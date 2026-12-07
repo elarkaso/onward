@@ -1,4 +1,4 @@
-import { localDateString } from '@onward/domain';
+import { useToday } from '../../api/today.js';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
 import { Badge } from '../../ui/Badge.jsx';
@@ -18,7 +18,8 @@ const BANGS = { low: '!', medium: '!!', high: '!!!' };
 export function QuickParseHint({ id, result, onKeep, className }) {
   const t = useT();
   const locale = useLocale();
-  const due = result?.due ? dueLabel(result.due, localDateString(), locale) : null;
+  const today = useToday();
+  const due = result?.due ? dueLabel(result.due, today, locale) : null;
   const priority = result && result.priority !== 'none' ? result.priority : null;
 
   return (

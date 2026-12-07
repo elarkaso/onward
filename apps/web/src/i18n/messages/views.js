@@ -6,6 +6,10 @@ export default {
     'views.loadFailed': 'Úkoly se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.',
     'views.retry': 'Zkusit znovu',
     'views.truncated': 'Zobrazeno prvních 500 úkolů. Ostatní najdete v projektech.',
+    'views.derived':
+      'Zobrazují se úkoly uložené v tomto zařízení ({date}), upravené pro dnešek. Po připojení se obnoví.',
+    'views.offlineNotCached':
+      'Bez připojení nejde změnit úkol z projektu „{project}“: projekt zatím není uložený v tomto zařízení. Otevřete ho po připojení.',
 
     // ---------- Dnes ----------
     'views.today.title': 'Dnes',
@@ -64,6 +68,10 @@ export default {
     'views.loadFailed': 'Couldn’t load tasks. Check your connection and try again.',
     'views.retry': 'Try again',
     'views.truncated': 'Showing the first 500 tasks. Find the rest in your projects.',
+    'views.derived':
+      'Showing tasks saved on this device ({date}), adjusted for today. They refresh once you’re back online.',
+    'views.offlineNotCached':
+      'Can’t change a task from “{project}” offline: the project isn’t saved on this device yet. Open it once while online.',
 
     // ---------- Today ----------
     'views.today.title': 'Today',

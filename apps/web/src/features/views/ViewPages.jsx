@@ -1,10 +1,10 @@
-import { localDateString } from '@onward/domain';
 import { Label, Radio, RadioGroup } from 'react-aria-components';
 import { useView } from '../../api/queries.js';
+import { useToday } from '../../api/today.js';
 import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
 import { count } from '../../format.js';
-import { dayHeading } from '../../i18n/dates.js';
+import { dayHeading, shortDate } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { EmptyState } from '../../ui/EmptyState.jsx';
@@ -13,13 +13,18 @@ import { UPCOMING_RANGES, useUpcomingRangeStore } from './upcomingRange.js';
 import { TaskGroup } from './ViewTaskRow.jsx';
 import styles from './ViewPages.module.css';
 
-/** Načítání / chyba / obsah — společné pro oba pohledy. */
+/**
+ * Načítání / chyba / obsah — společné pro oba pohledy. Data mají přednost před chybou: když se
+ * obnovení nepovede (offline, výpadek), zůstanou vidět uložená data; ta odvozená pro nový den
+ * (TS53) jsou označená.
+ */
 function ViewBody({ query, children }) {
   const t = useT();
+  const locale = useLocale();
   if (query.isPending) {
     return <LoadingMessage query={query} label={t('views.loading')} className={styles.state} />;
   }
-  if (query.isError) {
+  if (query.isError && query.data === undefined) {
     return (
       <div className={styles.state} role="alert">
         <p>{t('views.loadFailed')}</p>
@@ -27,20 +32,34 @@ function ViewBody({ query, children }) {
       </div>
     );
   }
-  return children(query.data);
+  const derivedFrom = query.data.derivedFrom;
+  return (
+    <>
+      {derivedFrom && query.fetchStatus !== 'fetching' ? (
+        <p className={styles.state} role="status">
+          {t('views.derived', { date: shortDate(derivedFrom, locale, query.data.today) })}
+        </p>
+      ) : null}
+      {children(query.data)}
+    </>
+  );
 }
 
 /** N4 · „Dnes“: úkoly po termínu a s dnešním termínem ze všech aktivních projektů. */
 export function TodayPage() {
   const t = useT();
   const query = useView('today');
-  const today = query.data?.today ?? localDateString();
+  const currentDay = useToday();
+  const today = query.data?.today ?? currentDay;
+  // Dokončený úkol zůstane v seznamu přeškrtnutý, do počtů v podtitulku se nezapočítává.
   const overdue = query.data?.tasks.filter((task) => task.due < today) ?? [];
   const dueToday = query.data?.tasks.filter((task) => task.due === today) ?? [];
+  const overdueOpen = overdue.filter((task) => !task.done).length;
+  const dueTodayOpen = dueToday.filter((task) => !task.done).length;
   const subtitle = query.data
     ? [
-        overdue.length ? t('views.today.overdue', { tasks: count('tasks', overdue.length) }) : null,
-        t('views.today.dueToday', { tasks: count('tasks', dueToday.length) }),
+        overdueOpen ? t('views.today.overdue', { tasks: count('tasks', overdueOpen) }) : null,
+        t('views.today.dueToday', { tasks: count('tasks', dueTodayOpen) }),
       ]
         .filter(Boolean)
         .join(' · ')
@@ -120,7 +139,8 @@ export function UpcomingPage() {
   const locale = useLocale();
   const range = useUpcomingRangeStore((s) => s.days);
   const query = useView('upcoming', range);
-  const today = query.data?.today ?? localDateString();
+  const currentDay = useToday();
+  const today = query.data?.today ?? currentDay;
   const days = groupByDue(query.data?.tasks ?? []);
   const total = query.data?.tasks.length ?? 0;
   const subtitle = query.data

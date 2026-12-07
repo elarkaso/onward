@@ -94,5 +94,7 @@ export async function ensureIndexes(db) {
     db.collection('sessions').createIndex({ userId: 1, createdAt: -1, _id: -1 }),
     // N18: výstupní fronta změn pro více instancí API (doručuje se hned, TTL jen uklízí).
     db.collection('changeEvents').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // TS52: smazání účtu odstraní události vlastníka z indexu, ne průchodem celé kolekce.
+    db.collection('changeEvents').createIndex({ ownerId: 1 }),
   ]);
 }

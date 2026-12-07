@@ -1,8 +1,9 @@
 import { createState, projectFromTemplate } from '@onward/domain';
 import { persistQueryClientRestore } from '@tanstack/query-persist-client-core';
 import { QueryClient, QueryClientProvider, dehydrate, onlineManager } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { createStore, del, get, set } from 'idb-keyval';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { clear, createStore, del, entries, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keys } from '../api/keys.js';
 import { registerCommandDefaults, runCommand } from '../api/useCommand.js';
@@ -15,7 +16,7 @@ import {
   updateCommand,
 } from './commandQueue.js';
 import { LogoutBoundary } from '../features/auth/LogoutBoundary.jsx';
-import { finishSignIn, signOutOnUnauthorized } from '../features/auth/session.js';
+import { finishSignIn, finishSignOut, signOutOnUnauthorized } from '../features/auth/session.js';
 import { accountToken, advanceAccountEpoch } from './logoutIntent.js';
 import { clearDeviceData } from './persist.js';
 
@@ -28,6 +29,7 @@ const PROJECT = crypto.randomUUID();
 const SECTION = crypto.randomUUID();
 const now = '2026-12-01T10:00:00.000Z';
 const cacheStore = createStore('onward', 'query-cache');
+const rejectedStore = createStore('onward-rejected', 'rejected');
 
 const state = () =>
   createState({
@@ -120,10 +122,12 @@ async function holdQueue() {
 /** Nová „karta“: vlastní moduly aplikace a vlastní QueryClient nad společnou IndexedDB. */
 async function openPage() {
   vi.resetModules();
-  const [queue, persist, useCommand] = await Promise.all([
+  const [queue, persist, useCommand, rejected, status] = await Promise.all([
     import('./commandQueue.js'),
     import('./persist.js'),
     import('../api/useCommand.js'),
+    import('./rejectedCommands.js'),
+    import('./ConnectionStatus.jsx'),
   ]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   useCommand.registerCommandDefaults(client);
@@ -131,6 +135,14 @@ async function openPage() {
     queue,
     persist,
     client,
+    rejected,
+    /** Lišta stavu připojení této karty (TS55). */
+    renderStatus: () =>
+      render(
+        <QueryClientProvider client={client}>
+          <status.ConnectionStatus />
+        </QueryClientProvider>,
+      ),
     run: (type, input) => useCommand.runCommand(client, type, input),
     /** Otevření stránky: obnova cache a fronty jako v `PersistQueryClientProvider`. */
     async reload() {
@@ -201,6 +213,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup(); // Před opětovným připojením už žádný QueryClientProvider nesmí obnovovat mutace.
   await del('onward-cache', cacheStore);
+  await clear(rejectedStore);
   await new Promise((resolve, reject) => {
     // Vyčkat i při zablokování: jinak následující test může načíst příkazy z předchozího.
     const request = indexedDB.deleteDatabase('onward-queue');
@@ -638,5 +651,128 @@ describe('account boundary across tabs (TS41)', () => {
     expect(client.getMutationCache().getAll()).toEqual([]);
     expect(client.getQueryData(keys.project(PROJECT))).toBeUndefined();
     expect(screen.getByText('aplikace')).toBeInTheDocument();
+  });
+});
+
+describe('rejected commands (TS55)', () => {
+  const notFound = () =>
+    Response.json(
+      { type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' },
+      { status: 404 },
+    );
+  const storedRejected = async () => (await entries(rejectedStore)).map(([, value]) => value);
+  const statusBar = () => screen.getByText(/se neuložil/).closest('[role="status"]');
+
+  /** Dvě změny čekají v zařízení, po obnově stránky je server odmítne (položka mezitím zmizela). */
+  async function rejectTwoAfterReload() {
+    localStorage.setItem('onward.lastUser', 'u1');
+    const writer = await openPage();
+    writer.client.setQueryData(keys.project(PROJECT), state());
+    for (const title of ['První úkol', 'Druhý úkol']) {
+      await writer.run('task.create', taskInput(title)).applied;
+    }
+    await waitFor(async () => expect(await stored()).toHaveLength(2));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => notFound()),
+    );
+    onlineManager.setOnline(true);
+    const tab = await openPage();
+    await tab.reload();
+    await waitFor(() => expect(tab.rejected.useRejectedStore.getState().entries).toHaveLength(2));
+    await waitFor(async () => expect(await storedRejected()).toHaveLength(2));
+    expect(await stored()).toEqual([]); // z fronty zmizely, v seznamu zůstaly
+    return tab;
+  }
+
+  it('two restored commands rejected with 404 stay visible, survive another reload, and dismissing works from the keyboard', async () => {
+    const tab = await rejectTwoAfterReload();
+    tab.renderStatus();
+    const bar = statusBar();
+    expect(bar).toHaveTextContent('2 změny se neuložily');
+    expect(bar).toHaveAttribute('aria-live', 'polite');
+    // Toast neříká jen „něco selhalo“, ale kterou položku.
+    expect(
+      tab.rejected.describeRejected(tab.rejected.useRejectedStore.getState().entries[0]),
+    ).toMatch(/Přidání úkolu „(První|Druhý) úkol“/);
+    cleanup();
+
+    // Další obnova stránky: seznam se načte ze zařízení.
+    const reloaded = await openPage();
+    reloaded.renderStatus();
+    await waitFor(() => expect(statusBar()).toHaveTextContent('2 změny se neuložily'));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Zobrazit seznam' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Neuložené změny' });
+    const list = within(dialog).getByRole('list', { name: 'Odmítnuté změny' });
+    expect(list).toHaveAttribute('aria-live', 'polite');
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/Přidání úkolu „Druhý úkol“.*Obnovte stránku/s),
+      expect.stringMatching(/Přidání úkolu „První úkol“.*Obnovte stránku/s),
+    ]);
+
+    // Klávesnicí: tlačítko „Odstranit“ první položky.
+    const dismiss = within(items[0]).getByRole('button', {
+      name: /Odstranit ze seznamu: Přidání úkolu „Druhý úkol“/,
+    });
+    dismiss.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1));
+    await waitFor(async () => expect(await storedRejected()).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(list).getByRole('button', { name: /První úkol/ })).toHaveFocus(),
+    );
+    cleanup();
+
+    // Odstranění přežije obnovení stránky.
+    const third = await openPage();
+    third.renderStatus();
+    await waitFor(() => expect(statusBar()).toHaveTextContent('1 změna se neuložila'));
+    await user.click(screen.getByRole('button', { name: 'Zobrazit seznam' }));
+    await user.click(await screen.findByRole('button', { name: 'Vymazat vše' }));
+    await waitFor(() => expect(screen.queryByText(/se neuložil/)).not.toBeInTheDocument());
+    await waitFor(async () => expect(await storedRejected()).toEqual([]));
+  });
+
+  it('another account on the device never sees the list, and sign-out clears it', async () => {
+    const tab = await rejectTwoAfterReload();
+    cleanup();
+
+    localStorage.setItem('onward.lastUser', 'u2');
+    const other = await openPage();
+    other.renderStatus();
+    await act(async () => {
+      await sleep(50);
+    });
+    expect(screen.queryByText(/se neuložil/)).not.toBeInTheDocument();
+    expect(other.rejected.useRejectedStore.getState().entries).toEqual([]);
+    cleanup();
+
+    // Odhlášení původního účtu seznam smaže i ze zařízení.
+    localStorage.setItem('onward.lastUser', 'u1');
+    await finishSignOut(tab.client);
+    expect(await storedRejected()).toEqual([]);
+  });
+
+  it('keeps only the newest entries when too many changes are rejected', async () => {
+    localStorage.setItem('onward.lastUser', 'u1');
+    const tab = await openPage();
+    const { MAX_REJECTED } = tab.rejected;
+    for (let i = 0; i < MAX_REJECTED + 5; i++) {
+      tab.rejected.addRejected({
+        id: `r${i}`,
+        type: 'task.delete',
+        title: `T${i}`,
+        code: 'NOT_FOUND',
+        at: i,
+      });
+    }
+    await waitFor(async () => expect(await storedRejected()).toHaveLength(MAX_REJECTED));
+    const kept = tab.rejected.useRejectedStore.getState().entries;
+    expect(kept).toHaveLength(MAX_REJECTED);
+    expect(kept[0].title).toBe(`T${MAX_REJECTED + 4}`);
+    expect(kept.some((entry) => entry.title === 'T0')).toBe(false);
   });
 });

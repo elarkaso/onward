@@ -142,7 +142,10 @@ describe('useCommand', () => {
     expect(task()).toBe(original.tasks.get(TASK));
     const toast = useUndoStore.getState().toast;
     expect(toast.tone).toBe('error');
-    expect(toast.message).toBe(errorMessage({ code: 'NOT_FOUND' }));
+    // TS55: toast říká, která změna se neuložila, a proč.
+    expect(toast.message).toBe(
+      `Změna se neuložila: Dokončení úkolu „Úkol“. ${errorMessage({ code: 'NOT_FOUND' })}`,
+    );
     expect(toast.message).toMatch(/Obnovte stránku/);
     expect(useUndoStore.getState().lastOpId).toBeNull();
   });

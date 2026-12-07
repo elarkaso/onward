@@ -104,14 +104,15 @@ export async function purgeTrash({ client, db }, filter) {
         await deleteBeforeChunks(db, marker, session);
         const purgedAt = new Date();
         for (const op of marker) {
-          // Značka zůstane bez před-obrazu a částí; účtuje se její skutečná velikost.
-          const { beforeChunks: _chunks, chunkBytes: _bytes, ...rest } = op;
+          // Značka zůstane bez před-obrazu, částí i souhrnu položky (název, počty, ID): trvale
+          // smazaná položka po sobě nesmí nechat nic čitelného. Účtuje se její skutečná velikost.
+          const { beforeChunks: _chunks, chunkBytes: _bytes, trash: _trash, ...rest } = op;
           const retainedBytes = opRetainedBytes({ ...rest, before: [], purgedAt });
           await ops.updateOne(
             { _id: op._id, ownerId },
             {
               $set: { before: [], purgedAt, retainedBytes },
-              $unset: { beforeChunks: '', chunkBytes: '' },
+              $unset: { beforeChunks: '', chunkBytes: '', trash: '' },
             },
             { session },
           );
@@ -122,6 +123,31 @@ export async function purgeTrash({ client, db }, filter) {
       return { matchedCount: found.length, modifiedCount: found.length };
     }, TX_OPTIONS),
   );
+}
+
+/**
+ * Migrace TS50 (`migrations.js`): trvale smazané položky z doby před TS50 si v poslední operaci
+ * ponechaly souhrn (`ops.trash`: název, počty, ID). Odstraní ho, přepočte `retainedBytes` značek
+ * a počítadla dotčených účtů, které je mají. Idempotentní.
+ * @param {import('mongodb').Db} db
+ */
+export async function stripPurgedSummaries(db) {
+  const ops = db.collection('ops');
+  const owners = new Set();
+  for await (const op of ops.find({ purgedAt: { $ne: null }, trash: { $exists: true } })) {
+    const { trash: _trash, ...rest } = op;
+    await ops.updateOne(
+      { _id: op._id },
+      { $set: { retainedBytes: opRetainedBytes(rest) }, $unset: { trash: '' } },
+    );
+    owners.add(op.ownerId);
+  }
+  const users = db.collection('users');
+  for (const ownerId of owners) {
+    if (!(await users.countDocuments({ _id: ownerId, usage: { $exists: true } }))) continue;
+    const { retainedBytes } = await measureRetention(db, ownerId);
+    await users.updateOne({ _id: ownerId }, { $set: { 'usage.retainedBytes': retainedBytes } });
+  }
 }
 
 /**

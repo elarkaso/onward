@@ -12,6 +12,16 @@ export function localDateString(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Kolik milisekund zbývá do nejbližší MÍSTNÍ půlnoci (začátek dalšího kalendářního dne).
+ * Půlnoc se skládá z místních složek data, takže den s letním časem (23 nebo 25 hodin) vyjde správně.
+ * @param {Date} [date]
+ */
+export function msUntilNextLocalDay(date = new Date()) {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  return next.getTime() - date.getTime();
+}
+
 const toDays = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
   return Date.UTC(y, m - 1, d) / 86_400_000;

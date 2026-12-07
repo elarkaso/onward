@@ -1,9 +1,12 @@
 import { KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { stepListTarget } from '@onward/domain';
-import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
+import { keys } from '../api/keys.js';
 import { useMe, useProjects, useTrash, useView } from '../api/queries.js';
+import { useToday } from '../api/today.js';
 import { useCommand } from '../api/useCommand.js';
 import { beginLogout } from './logoutIntent.js';
 import { useUiStore } from './uiStore.js';
@@ -11,10 +14,12 @@ import { useUiStore } from './uiStore.js';
 export function useSidebar() {
   const { pathname } = useLocation();
   const run = useCommand();
+  const queryClient = useQueryClient();
   const { data: active = [] } = useProjects('active');
   const { data: archived } = useProjects('archived');
   const { data: user } = useMe();
   const { data: today } = useView('today');
+  const day = useToday();
   const { data: trash } = useTrash();
   const open = useUiStore((s) => s.sidebarOpen);
   const { setSidebarOpen, openNewProject, openPalette, openShortcuts, openTransfer } =
@@ -25,6 +30,14 @@ export function useSidebar() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const projectIds = active.map((project) => project._id);
+
+  // Nový den (půlnoc, návrat do záložky): souhrny projektů mají počty „po termínu“ a „dnes“ podle dne.
+  const shownDay = useRef(day);
+  useEffect(() => {
+    if (shownDay.current === day) return;
+    shownDay.current = day;
+    void queryClient.invalidateQueries({ queryKey: keys.allProjects });
+  }, [day, queryClient]);
 
   // Výsuvný panel se po přechodu na jinou stránku zavře.
   useEffect(() => setSidebarOpen(false), [pathname, setSidebarOpen]);
@@ -60,7 +73,8 @@ export function useSidebar() {
     active,
     archivedCount: archived?.length,
     email: user?.email,
-    todayCount: today?.tasks.length ?? 0,
+    // Dokončený úkol zůstane v pohledu přeškrtnutý, ale „Dnes“ ho už nepočítá.
+    todayCount: today?.tasks.filter((task) => !task.done).length ?? 0,
     trashCount: trash?.items.length ?? 0,
     open,
     close: () => setSidebarOpen(false),

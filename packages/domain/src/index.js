@@ -75,7 +75,7 @@ export {
   stepListTarget,
   stepTarget,
 } from './moves.js';
-export { addDays, dueKind, localDateString } from './dates.js';
+export { addDays, dueKind, localDateString, msUntilNextLocalDay } from './dates.js';
 export { parseQuickAdd } from './quick-add.js';
 export { parseCsv, toCsv } from './transfer/csv.js';
 export {

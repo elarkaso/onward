@@ -1,5 +1,5 @@
-import { localDateString } from '@onward/domain';
 import { Link } from 'react-router';
+import { useToday } from '../../api/today.js';
 import { count } from '../../format.js';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
@@ -7,9 +7,14 @@ import { Badge } from '../../ui/Badge.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import styles from './ProjectCard.module.css';
 
-/** Štítek v patičce karty: po termínu (⚠ warning + hodiny) > Dnes N (akcent + kalendář) > nejbližší termín. */
-export function DueBadge({ stats, today = localDateString() }) {
+/**
+ * Štítek v patičce karty: po termínu (⚠ warning + hodiny) > Dnes N (akcent + kalendář) > nejbližší termín.
+ * @param {{ stats: any, today?: string }} props `today` bez hodnoty = dnešní místní datum
+ */
+export function DueBadge({ stats, today: shownToday }) {
   const t = useT();
+  const currentDay = useToday();
+  const today = shownToday ?? currentDay;
   const locale = useLocale();
   if (stats.overdue > 0) {
     return (

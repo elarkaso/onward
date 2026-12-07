@@ -1,12 +1,7 @@
-import {
-  deleteCounts,
-  doneSectionOf,
-  localDateString,
-  sectionsOf,
-  stepListTarget,
-} from '@onward/domain';
+import { deleteCounts, doneSectionOf, sectionsOf, stepListTarget } from '@onward/domain';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useMatch, useNavigate } from 'react-router';
+import { useToday } from '../../api/today.js';
 import { useCommand } from '../../api/useCommand.js';
 import { useUiStore } from '../../app/uiStore.js';
 import { useIsDesktop, useIsMobile } from '../../app/useMediaQuery.js';
@@ -41,7 +36,7 @@ export function useProjectView(projectId, state) {
   const layout = project.view === 'board' ? 'board' : 'list';
   const board = layout === 'board';
   const doneSectionId = doneSectionOf(state, projectId);
-  const today = localDateString();
+  const today = useToday();
 
   const lastSectionId = useViewStore((s) => s.lastSectionId);
   const { sort, hideDone } = useViewPrefs(projectId);

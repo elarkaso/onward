@@ -1,4 +1,3 @@
-import { localDateString } from '@onward/domain';
 import { memo, useId } from 'react';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
@@ -15,8 +14,11 @@ const PRIORITY = {
   low: { bangs: '!', tone: 'low' },
 };
 
-/** Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka. */
-export function TaskMeta({ task, progress, mobile = false, today = localDateString() }) {
+/**
+ * Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka. Dnešní datum (`today`) dostává
+ * od volajícího, aby řádky seznamu nemusely odebírat změnu dne každý zvlášť (TS53).
+ */
+export function TaskMeta({ task, progress, mobile = false, today }) {
   const t = useT();
   const locale = useLocale();
   const priority = PRIORITY[task.priority];

@@ -1,10 +1,9 @@
 import { hashKey } from '@tanstack/react-query';
 import { keys } from '../../api/keys.js';
 import { clearDeviceData, clearPersistedCache } from '../../app/persist.js';
+import { LAST_USER_KEY } from '../../app/rejectedCommands.js';
+import { resetUserState } from '../../app/resetUserState.js';
 import { useUiStore } from '../../app/uiStore.js';
-
-/** Id posledního přihlášeného uživatele v tomto zařízení (komu patří uložená cache). */
-const LAST_USER_KEY = 'onward.lastUser';
 
 /**
  * Po přihlášení nebo registraci: uložená cache (N7) patří poslednímu uživateli zařízení,
@@ -12,7 +11,10 @@ const LAST_USER_KEY = 'onward.lastUser';
  */
 export async function finishSignIn(queryClient, user) {
   if (localStorage.getItem(LAST_USER_KEY) !== user.id) {
+    // TS51: stav rozhraní předchozího účtu (paměť hned, zařízení souběžně s cache)
+    const reset = resetUserState();
     await clearPersistedCache(queryClient);
+    await reset;
     localStorage.setItem(LAST_USER_KEY, user.id);
   }
   useUiStore.setState({ sessionRevoked: false });
@@ -21,7 +23,10 @@ export async function finishSignIn(queryClient, user) {
 
 /** Po odhlášení nebo smazání účtu: data i čekající změny pryč z paměti i ze zařízení. */
 export async function finishSignOut(queryClient, { forget = false } = {}) {
+  // TS51: toast „Zpět“, `lastOpId`, stav zobrazení, odmítnuté změny
+  const reset = resetUserState();
   await clearPersistedCache(queryClient);
+  await reset;
   if (forget) localStorage.removeItem(LAST_USER_KEY);
   queryClient.setQueryData(keys.me, null);
 }
@@ -39,9 +44,10 @@ export async function finishSignOut(queryClient, { forget = false } = {}) {
  */
 export async function signOutOnUnauthorized(queryClient, code) {
   if (code === 'SESSION_REVOKED') useUiStore.setState({ sessionRevoked: true });
+  const reset = resetUserState(); // TS51: paměť se vynuluje hned, ještě před přesměrováním
   queryClient.setQueryData(keys.me, null);
   queryClient.getMutationCache().clear();
   const me = hashKey(keys.me);
   queryClient.removeQueries({ predicate: (query) => query.queryHash !== me });
-  await clearDeviceData();
+  await Promise.all([reset, clearDeviceData()]);
 }

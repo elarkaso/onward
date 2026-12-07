@@ -459,3 +459,72 @@ describe('migrace ts46-retained-bytes', () => {
     expect((await db.collection('users').findOne({ _id: ownerId })).usage).toEqual(usage);
   });
 });
+
+describe('trvale smazaná poslední položka (TS50)', () => {
+  it('značka po sobě nenechá název ani souhrn, počítadlo sedí a „Zpět“ vrací UNDO_STALE', async () => {
+    const client = await ctx.signUp();
+    const { id } = await client.createProject('Tajný projekt');
+    const del = await client.delete(`/api/projects/${id}`);
+    const ops = ctx.mongo.db.collection('ops');
+    const before = await ops.findOne({ _id: del.data.opId });
+    expect(before.trash).toMatchObject({ title: 'Tajný projekt' });
+
+    expect((await client.delete(`/api/trash/${del.data.opId}`)).statusCode).toBe(204);
+
+    const marker = await ops.findOne({ _id: del.data.opId });
+    expect(marker).toMatchObject({ before: [], purgedAt: expect.any(Date) });
+    expect(marker).not.toHaveProperty('trash');
+    expect(JSON.stringify(marker)).not.toContain('Tajný projekt');
+    expect(marker.retainedBytes).toBeLessThan(before.retainedBytes);
+    expect((await usageOf(client)).retainedBytes).toBe(marker.retainedBytes);
+    await expectCoherent(client);
+
+    expect((await client.get('/api/trash')).data.items).toEqual([]);
+    const undo = await client.post(`/api/ops/${del.data.opId}/undo`);
+    expect(undo.statusCode).toBe(409);
+    expect(undo.data.code).toBe('UNDO_STALE');
+  });
+
+  it('vyprázdnění koše odstraní souhrn i z poslední položky a starší smaže celé', async () => {
+    const client = await ctx.signUp();
+    await cycle(client, 'První');
+    await cycle(client, 'Druhá');
+    expect((await client.delete('/api/trash')).data.purged).toBe(2);
+    const ops = await ctx.mongo.db
+      .collection('ops')
+      .find({ ownerId: await me(client) })
+      .toArray();
+    expect(ops).toHaveLength(1);
+    expect(JSON.stringify(ops[0])).not.toMatch(/První|Druhá/);
+    await expectCoherent(client);
+  });
+
+  it('migrace ts50-purged-trash-summary odstraní souhrn ze starších značek a přepočte počítadlo; ts13 ho neobnoví', async () => {
+    const client = await ctx.signUp();
+    const ownerId = await me(client);
+    const { id } = await client.createProject('Starý název');
+    const del = await client.delete(`/api/projects/${id}`);
+    expect((await client.delete(`/api/trash/${del.data.opId}`)).statusCode).toBe(204);
+    // Stav před TS50: značka s popisem a s jeho velikostí v počítadlech.
+    const { db } = ctx.mongo;
+    const ops = db.collection('ops');
+    const marker = await ops.findOne({ _id: del.data.opId });
+    const trash = { kind: 'project', title: 'Starý název', counts: {}, projectId: id };
+    const retainedBytes = opRetainedBytes({ ...marker, trash });
+    await ops.updateOne({ _id: marker._id }, { $set: { trash, retainedBytes } });
+    await db
+      .collection('users')
+      .updateOne({ _id: ownerId }, { $set: { 'usage.retainedBytes': retainedBytes } });
+
+    await db.collection('migrations').deleteOne({ _id: 'ts50-purged-trash-summary' });
+    expect(await runMigrations(db)).toEqual(['ts50-purged-trash-summary']);
+    const stripped = await ops.findOne({ _id: marker._id });
+    expect(stripped).not.toHaveProperty('trash');
+    expect(stripped.retainedBytes).toBe(marker.retainedBytes);
+    await expectCoherent(client);
+
+    await db.collection('migrations').deleteOne({ _id: 'ts13-trash-summary' });
+    expect(await runMigrations(db)).toEqual(['ts13-trash-summary']);
+    expect(await ops.findOne({ _id: marker._id })).not.toHaveProperty('trash');
+  });
+});

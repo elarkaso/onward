@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
+import { OWNED_COLLECTIONS } from '../src/routes/auth.js';
 import { Client, useApp, uuid } from './helpers.js';
 
 const ctx = useApp({ registration: 'open', registerRateLimit: 100 });
@@ -214,6 +215,56 @@ describe('účet (N11)', () => {
     expect((await client.get('/api/auth/me')).statusCode).toBe(401);
 
     expect((await register(new Client(ctx.app), email)).statusCode).toBe(200);
+  });
+
+  it('smazání účtu čte události i ostatní data vlastníka z indexu a cizí nechá (TS52)', async () => {
+    const { db } = ctx.mongo;
+    const email = `${uuid()}@test.cz`;
+    const client = new Client(ctx.app);
+    const { data } = await register(client, email, 'heslo-ke-smazani');
+    const ownerId = data.user.id;
+    const { id: projectId } = await client.createProject('Smazat');
+    await client.delete(`/api/projects/${projectId}`);
+    const strangers = [uuid(), uuid(), uuid()];
+    const expiresAt = new Date(Date.now() + 3_600_000);
+    const events = (owner, count) =>
+      Array.from({ length: count }, () => ({
+        _id: uuid(),
+        ownerId: owner,
+        projectIds: [],
+        expiresAt,
+      }));
+    await db
+      .collection('changeEvents')
+      .insertMany([...events(ownerId, 20), ...strangers.flatMap((owner) => events(owner, 50))]);
+    await db.collection('opChunks').insertOne({ _id: `${uuid()}:0`, ownerId, expiresAt });
+
+    // Každé `deleteMany` ze smazání účtu hledá podle indexu, ne průchodem celé kolekce.
+    /** @type {[string, Record<string, string>][]} */
+    const filters = [
+      ...OWNED_COLLECTIONS.map(
+        (name) => /** @type {[string, Record<string, string>]} */ ([name, { ownerId }]),
+      ),
+      ['sessions', { userId: ownerId }],
+    ];
+    for (const [name, q] of filters) {
+      const plan = await db.command({
+        explain: { delete: name, deletes: [{ q, limit: 0 }] },
+        verbosity: 'queryPlanner',
+      });
+      const text = JSON.stringify(plan.queryPlanner.winningPlan);
+      expect(text, name).toContain('IXSCAN');
+      expect(text, name).not.toContain('COLLSCAN');
+    }
+
+    const deleted = await client.delete('/api/auth/account', { password: 'heslo-ke-smazani' });
+    expect(deleted.statusCode).toBe(204);
+    for (const name of OWNED_COLLECTIONS) {
+      expect(await db.collection(name).countDocuments({ ownerId }), name).toBe(0);
+    }
+    for (const owner of strangers) {
+      expect(await db.collection('changeEvents').countDocuments({ ownerId: owner })).toBe(50);
+    }
   });
 
   it('cookie smazaného účtu neplatí ani na jiném zařízení', async () => {

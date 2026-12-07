@@ -1,7 +1,9 @@
 import { createState, localDateString } from '@onward/domain';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from './client.js';
 import { keys } from './keys.js';
+import { useToday } from './today.js';
+import { deriveView } from './viewCache.js';
 
 /** N11: jak se na tomto serveru zakládají účty (`open` | `code` | `closed`). */
 export function useAuthConfig() {
@@ -92,9 +94,23 @@ export function viewQueryOptions(name, { today = localDateString(), days } = {})
   };
 }
 
-/** @param {'today' | 'upcoming'} name @param {number} [days] jen pro „Nadcházející“ */
+/**
+ * @param {'today' | 'upcoming'} name @param {number} [days] jen pro „Nadcházející“
+ *
+ * Datum bere z `useToday` (mění se o půlnoci a při návratu do záložky, TS53). Klíč nového
+ * dne ještě nemá data, proto ho cache založí z posledních uložených dat téhož pohledu,
+ * odvozených pro nový den (`deriveView`): offline se ukáže „Dnes“ z uložených úkolů místo
+ * „není uloženo“, online se po chvíli nahradí odpovědí serveru.
+ */
 export function useView(name, days) {
-  return useQuery(viewQueryOptions(name, { days }));
+  const queryClient = useQueryClient();
+  const today = useToday();
+  const seed = () => deriveView(queryClient, name, { today, days });
+  return useQuery({
+    ...viewQueryOptions(name, { today, days }),
+    initialData: () => seed()?.data,
+    initialDataUpdatedAt: () => seed()?.updatedAt,
+  });
 }
 
 /** Minimální délka dotazu: jedno písmeno by vrátilo skoro všechno. */

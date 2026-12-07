@@ -1,5 +1,6 @@
 import { localDateString, parseQuickAdd } from '@onward/domain';
 import { useMemo, useState } from 'react';
+import { useToday } from '../../api/today.js';
 import { useShortcutSettings } from '../shortcuts/settings.js';
 
 /**
@@ -16,12 +17,13 @@ export function useQuickParse(value, enabled = true) {
   const setting = useShortcutSettings((s) => s.quickParse);
   const [dismissed, setDismissed] = useState(false);
   const active = enabled && setting && !dismissed;
+  const today = useToday();
 
   const recognized = useMemo(() => {
     if (!active) return null;
-    const result = parseQuickAdd(value, localDateString());
+    const result = parseQuickAdd(value, today);
     return result.tokens.length > 0 ? result : null;
-  }, [active, value]);
+  }, [active, value, today]);
 
   return {
     recognized,
