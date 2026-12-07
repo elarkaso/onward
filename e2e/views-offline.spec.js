@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { login } from './helpers.js';
+import { expectPersisted } from './persisted-cache.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -26,18 +27,24 @@ async function seedProject(page, name, tasks) {
 
 /**
  * Projekt se uloží do zařízení, až když ho uživatel otevře (příkazy z pohledů potřebují jeho stav);
- * potom se otevře „Dnes“, stránka se obnoví, aby ji převzal service worker, a cache se uloží.
+ * potom se otevře „Dnes“, stránka se obnoví, aby ji převzal service worker. Před obnovením i před
+ * odpojením musí být projekt i pohled „Dnes“ uložené v IndexedDB.
  */
 async function prepareOffline(page, projectId, projectName) {
+  const saved = [
+    { key: ['me'] },
+    { key: ['project', projectId], text: [projectName] },
+    { key: ['views', 'today'], text: [projectName] },
+  ];
   await page.goto(`/p/${projectId}`);
   await expect(page.getByRole('heading', { name: projectName, level: 1 })).toBeVisible();
   await page.locator('a[href="/dnes"]').click();
   await expect(page.getByRole('heading', { name: 'Dnes', level: 1 })).toBeVisible();
-  await page.waitForTimeout(1500); // projekt a pohled se do IndexedDB ukládají s ~1 s zpožděním
+  await expectPersisted(page, saved);
   await page.reload();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
   await expect(page.getByRole('heading', { name: 'Dnes', level: 1 })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await expectPersisted(page, saved);
 }
 
 const offlineBanner = (page) => page.getByRole('status').filter({ hasText: 'Jste offline' });
@@ -106,11 +113,12 @@ test.describe('TS53, TS54: Today without network @pwa', () => {
     await seedProject(page, 'Nikdy neotevřen', [['Nešlo by dokončit', day(0)]]);
     await page.locator('a[href="/dnes"]').click();
     await expect(page.getByRole('link', { name: 'Nešlo by dokončit' })).toBeVisible();
-    await page.waitForTimeout(1500);
+    const saved = [{ key: ['me'] }, { key: ['views', 'today'], text: ['Nešlo by dokončit'] }];
+    await expectPersisted(page, saved);
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
     await expect(page.getByRole('link', { name: 'Nešlo by dokončit' })).toBeVisible();
-    await page.waitForTimeout(1500);
+    await expectPersisted(page, saved);
 
     await context.setOffline(true);
     await page.reload();

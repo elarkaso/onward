@@ -1,6 +1,6 @@
 # Technické dluhy a bezpečnostní rizika
 
-Verze 1.17 · 7. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
+Verze 1.18 · 7. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
 
 Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny podle závažnosti, při shodě podle poměru přínos / náklad. Závažnost předpokládá nasazení podle `compose.yaml` na veřejně dostupném serveru. Omezení, která reporty už popisují jako záměr (např. žádné sdílení projektů), tu nejsou. Výjimkou jsou ta, která na veřejném serveru znamenají riziko; položka pak na report odkazuje.
 
@@ -8,7 +8,6 @@ Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny po
 
 | # | Položka | Typ | Závažnost | Náklad | Poznámka k realizaci |
 |---|---|---|---|---|---|
-| TS36 | Offline testy čekají pevnou dobu místo potvrzení zápisu | D | nízká | S | `e2e/trash-offline.spec.js` a `e2e/smoke/stack.spec.js` před obnovením stránky čekají 1,5 s na uložení cache či fronty. Pod zátěží může být zápis ještě nedokončený a na rychlém stroji čekání zbytečně prodlužuje test. Před obnovením čekat na konkrétní záznam v perzistenci a po obnovení dál ověřovat chování z pohledu uživatele. |
 | TS42 | Hledání vybírá kandidáty dřív, než je seřadí podle relevance | D | střední | M | `apps/api/src/read-models/views.js:61-101` vezme nejvýš 500 shod bez řazení, skóruje až tento výřez a jeho velikost vydává za celkový počet. Výsledek se silnou shodou může chybět a UI může hlásit méně shod, než existuje. Vybrat nejlepší výsledky ze všech shod bez načtení všech poznámek do API a při zastropování rozlišit přesný počet od dolní meze. Ověřit přes 500 shod, včetně silné shody mimo původní výřez. |
 | TS43 | Denní serverová záloha nemusí odpovídat žádnému okamžiku | D | střední | L | `ops/backup/backup.sh:68-73` čte databázi za provozu bez společného snímku, zatímco `apps/api/src/db/run-command.js:69-136` ukládá jednu změnu do více kolekcí. Při souběžném zápisu může archiv obsahovat nekonzistentní vazby, kvóty nebo potvrzení příkazů. Zvolit konzistentní snímek nebo řízené pozastavení zápisů bez zbytečného rozšíření oprávnění zálohy. Ověřit obnovu při souběžném přesunu úkolů a shodu vazeb, kvót a potvrzení po obnově. |
 | TS44 | Produkční smoke neověřuje dokumentovaný vstup obnovy ze stdin | D | nízká | M | Od TS45 `scripts/smoke.sh` v izolovaném stacku vytváří archiv službou `backup` a obnovuje ze souboru do vedlejší databáze. Zbývá ověřit [dokumentovanou obnovu](ONWARD-ARCHITEKTURA.md#ochrana-a-obnova-serverových-záloh) ze stdin. |
@@ -77,3 +76,6 @@ TS45–TS49 dokončeny a odstraněny ze seznamu, viz [implementační report](re
 
 Úpravy v rámci verze 1.17:
 TS50–TS55 dokončeny a odstraněny ze seznamu, viz [implementační report](reports-TSx/ONWARD-REPORT-TS50-TS55.md). TS56 nově odkazuje na seznam odmítnutých změn z TS55.
+
+Úpravy v rámci verze 1.18:
+TS36 dokončena a odstraněna ze seznamu, viz [implementační report](reports-TSx/ONWARD-REPORT-TS36.md).

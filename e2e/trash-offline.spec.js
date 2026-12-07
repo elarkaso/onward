@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createProject, login, scanA11y, toast } from './helpers.js';
+import { expectPersisted } from './persisted-cache.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -82,11 +83,14 @@ test.describe('N7 offline / PWA', () => {
     const projectUrl = page.url();
     const projectId = projectUrl.split('/p/')[1];
 
-    // Service worker převezme stránku po prvním obnovení; cache se uloží s ~1 s zpožděním.
+    // Service worker převezme stránku po prvním obnovení; cache se ukládá s prodlevou (N7).
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
     await expect(page.getByRole('heading', { name: 'Offline projekt', level: 1 })).toBeVisible();
-    await page.waitForTimeout(1500);
+    await expectPersisted(page, [
+      { key: ['me'] },
+      { key: ['project', projectId], text: ['Offline projekt'] },
+    ]);
 
     await context.setOffline(true);
     await page.reload(); // aplikaci obslouží service worker, data IndexedDB
@@ -123,7 +127,10 @@ test.describe('N7 offline / PWA', () => {
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
     await expect(page.getByRole('heading', { name: 'Dvě karty', level: 1 })).toBeVisible();
-    await page.waitForTimeout(1500);
+    await expectPersisted(page, [
+      { key: ['me'] },
+      { key: ['project', projectId], text: ['Dvě karty'] },
+    ]);
 
     const other = await context.newPage();
     await other.goto(projectUrl);

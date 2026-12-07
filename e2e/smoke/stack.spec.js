@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import https from 'node:https';
 import tls from 'node:tls';
 import { expect, test } from '@playwright/test';
+import { expectPersisted } from '../persisted-cache.js';
 
 /**
  * TS16: smoke test produkčního stacku (`npm run smoke`, `playwright.smoke.config.js`). Ověřuje,
@@ -254,14 +255,14 @@ test('přihlášení v prohlížeči, CSP bez porušení a start aplikace bez s�
     }),
   );
 
-  // Service worker převezme stránku po prvním obnovení; cache se uloží s krátkým zpožděním.
+  // Service worker převezme stránku po prvním obnovení; cache se ukládá s prodlevou (N7, TS36).
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await page.reload();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
   await expect(page.getByRole('heading', { name: 'Projekty', level: 1 })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await expectPersisted(page, [{ key: ['me'] }, { key: ['projects', 'active'] }]);
 
   await context.setOffline(true);
   await page.reload();
