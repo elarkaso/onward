@@ -41,7 +41,9 @@ async function serverState(client) {
   for (const status of ['active', 'archived']) {
     const { projects } = (await client.get(`/api/projects?status=${status}`)).data;
     for (const { _id } of projects) {
-      const data = await client.project(_id);
+      const res = await client.get(`/api/projects/${_id}`);
+      expect(res.statusCode, `GET /api/projects/${_id} → ${res.body}`).toBe(200);
+      const { data } = res;
       docs.projects.push(data.project);
       docs.sections.push(...data.sections);
       docs.tasks.push(...data.tasks);
@@ -120,19 +122,17 @@ describe('kontrakt API (TS18)', () => {
       ['project.delete', { id: id.Q }],
     ];
 
+    // Stav po kroku je stavem před dalším krokem: čte se jednou, i kvůli limitu čtení
+    // projektu (TS47, `PROJECT_READ_LIMIT`), do kterého se celý průchod musí vejít.
+    let state = await serverState(client);
     for (const [type, rawInput] of steps) {
       const input = parseInput(type, rawInput);
-      const before = await serverState(client);
-      const expected = applyChanges(
-        before,
-        executeCommand(type, before, input, new Date()).changes,
-      );
+      const expected = applyChanges(state, executeCommand(type, state, input, new Date()).changes);
       const [method, path, body] = COMMAND_HTTP[type](input);
       const res = await client.request(method, path, body);
       expect(res.statusCode, `${type}: ${method} ${path} → ${res.body}`).toBe(200);
-      expect(normalize(await serverState(client)), `${type}: ${method} ${path}`).toEqual(
-        normalize(expected),
-      );
+      state = await serverState(client);
+      expect(normalize(state), `${type}: ${method} ${path}`).toEqual(normalize(expected));
     }
 
     // Každý požadavek z tabulky prošel aspoň jednou.
