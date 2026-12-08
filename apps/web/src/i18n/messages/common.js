@@ -143,6 +143,7 @@ export default {
     'import.warning.PRIORITY_IGNORED': 'Prioritě „{value}“ nerozumíme, úkol je bez priority.',
     'import.warning.DATE_IGNORED':
       'Termínu „{value}“ nerozumíme (použijte RRRR-MM-DD nebo D. M. RRRR), úkol je bez termínu.',
+    'import.warning.REPEAT_IGNORED': 'Opakování úkolu nerozumíme, úkol je bez opakování.',
     'import.warning.INDENT_FIXED': 'Zanoření přeskočilo úroveň, úkol byl zařazen o úroveň výš.',
     'import.warning.DONE_CASCADED': '„{value}“ je pod hotovým úkolem, proto je také hotový.',
     'import.warning.other': 'Část dat byla upravena.',
@@ -257,6 +258,8 @@ export default {
     'import.warning.PRIORITY_IGNORED': 'Priority “{value}” was not understood; the task has none.',
     'import.warning.DATE_IGNORED':
       'Due date “{value}” was not understood (use YYYY-MM-DD or D. M. YYYY); the task has none.',
+    'import.warning.REPEAT_IGNORED':
+      'The repeat rule was not understood; the task does not repeat.',
     'import.warning.INDENT_FIXED': 'The indent skipped a level; the task was placed one level up.',
     'import.warning.DONE_CASCADED': '“{value}” is under a completed task, so it is completed too.',
     'import.warning.other': 'Some data was adjusted.',

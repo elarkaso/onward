@@ -104,7 +104,7 @@ describe('CSV value parsing', () => {
 });
 
 describe('planFromCsv (import from other apps)', () => {
-  it('reads a Todoist CSV: sections, indent, priority 1 = high, notes and unsupported dates', () => {
+  it('reads a Todoist CSV: sections, indent, priority 1 = high, notes, recurring and unsupported dates', () => {
     const csv = [
       'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE',
       'task,Bez oddílu,,4,1,,,,,',
@@ -113,8 +113,9 @@ describe('planFromCsv (import from other apps)', () => {
       'task,Vybrat sedadlo,,4,2,,,,,',
       'note,Okénko,,,,,,,,',
       'task,Zaplatit,,3,1,,,every day,en,',
+      'task,Zítra,,4,1,,,tomorrow,en,',
     ].join('\n');
-    const { plan, warnings } = planFromCsv(csv, { projectName: 'Japonsko' });
+    const { plan, warnings } = planFromCsv(csv, { projectName: 'Japonsko', today: '2026-12-04' });
     const { state, projectIds } = materialize(plan);
     expect(outline(state, projectIds[0])).toEqual([
       'Úkoly',
@@ -123,12 +124,18 @@ describe('planFromCsv (import from other apps)', () => {
       'Tento týden/Koupit letenky',
       'Tento týden/Koupit letenky/Vybrat sedadlo',
       'Tento týden/Zaplatit',
+      'Tento týden/Zítra',
     ]);
     const tasks = [...state.tasks.values()];
     const letenky = tasks.find((t) => t.title === 'Koupit letenky');
     expect(letenky).toMatchObject({ priority: 'high', due: '2026-12-05', note: 'Praha → Tokio' });
     expect(tasks.find((t) => t.title === 'Vybrat sedadlo').note).toBe('Okénko');
-    expect(warnings).toEqual([{ code: 'DATE_IGNORED', line: 7, value: 'every day' }]);
+    // F2: opakování z DATE dostane termín prvního výskytu (dnes).
+    expect(tasks.find((t) => t.title === 'Zaplatit')).toMatchObject({
+      due: '2026-12-04',
+      repeat: { unit: 'day', interval: 1, from: 'due' },
+    });
+    expect(warnings).toEqual([{ code: 'DATE_IGNORED', line: 8, value: 'tomorrow' }]);
     expect(state.projects.get(projectIds[0]).name).toBe('Japonsko');
   });
 

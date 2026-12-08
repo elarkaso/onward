@@ -121,6 +121,7 @@ Všechny entity mají navíc `createdAt` a `updatedAt`.
 | | `doneSectionId` (N16) | id oddílu nebo `null` | oddíl pro dokončené: dokončený úkol nejvyšší úrovně se do něj přesune |
 | Oddíl | `archivedAt` (N16) | datum a čas nebo `null` | archivovaný oddíl je skrytý a jen pro čtení (I10) |
 | Úkol | `doneFromSectionId` (N16) | id oddílu nebo `null` | odkud úkol přišel do oddílu pro dokončené; znovu otevřený se tam vrátí |
+| | `repeat` (F2) | `{ unit: day / week / month, interval, weekdays?, monthDay?, from: due / done }` nebo `null` | pravidlo opakování (I11). `weekdays` jsou dny ISO 1–7, `monthDay` den v měsíci; kratší měsíc dostane poslední den a další výskyt se vrátí na `monthDay`. |
 
 Délkové limity jsou návrh, vize je neurčuje.
 
@@ -138,8 +139,11 @@ Délkové limity jsou návrh, vize je neurčuje.
 | I8 | Data vidí a mění jen vlastník. | každý dotaz filtruje `ownerId` ze session | 404 (existence se neprozrazuje) |
 | I9 | „Zpět“ vrací jen poslední operaci vlastníka a jen dokud po ní nenastala další datová změna. | `UndoOperation` v transakci | 409 `UNDO_STALE` |
 | I10 | (N16) Archivovaný oddíl je jen pro čtení: jeho úkoly ani úkoly do něj se nemění, nejde přejmenovat ani přesunout. Ze seznamu, nástěnky, pohledů, počtů a cílů přesunu zmizí. | Příkazy úkolů (zdroj i cíl přesunu), `RenameSection`, `MoveSection`. Sbalit, smazat a obnovit ho jde. | 409 `SECTION_ARCHIVED` |
+| I11 | (F2) Opakovaný úkol má termín. | `CreateTask` a `UpdateTask` odmítnou pravidlo bez termínu; odebrání termínu opakování ukončí. Import pravidlo bez termínu vynechá (JSON, CSV: upozornění `REPEAT_IGNORED`), nebo odmítne celou zálohu (JSONL). | 400 `VALIDATION` |
 
 **Aktualizace (N16):** I4 platí beze změny i s oddílem pro dokončené. `CompleteTask` úkolu nejvyšší úrovně ho s podstromem přesune na začátek oddílu pro dokončené (jedna operace). `MoveTask` otevřeného úkolu nejvyšší úrovně do tohoto oddílu ho dokončí i s potomky, vytažení hotového úkolu ven ho znovu otevře. `ReopenTask` vrátí úkol na začátek oddílu `doneFromSectionId`, nebo prvního jiného aktivního oddílu.
+
+**Aktualizace (F2):** `CompleteTask` otevřeného úkolu s pravidlem `repeat` úkol nedokončí. Termín posune na další výskyt (od termínu se zmeškané výskyty přeskočí, od dokončení se počítá od dne dokončení), úkol nechá otevřený na místě a znovu otevře hotové pod-úkoly. Den dokončení posílá klient (`today`, místní datum zařízení). `MoveTask` takového úkolu do oddílu pro dokončené splní výskyt stejně. I4 to neporušuje, úkol zůstává otevřený. Pravidla a výpočet jsou v `packages/domain/src/repeat.js`.
 
 ### 2.4 Životní cyklus
 

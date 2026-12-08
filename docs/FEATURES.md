@@ -1,6 +1,6 @@
 # Funkce
 
-Verze 1.2 · 8. 12. 2026 · navazuje na seznamy [`NICE-TO-HAVES.md`](NICE-TO-HAVES.md) a [`TECHDEBT-AND-SECURITY.md`](TECHDEBT-AND-SECURITY.md)
+Verze 1.3 · 8. 12. 2026 · navazuje na seznamy [`NICE-TO-HAVES.md`](NICE-TO-HAVES.md) a [`TECHDEBT-AND-SECURITY.md`](TECHDEBT-AND-SECURITY.md)
 
 Seznam se zaměřuje na oddělení komplexnějších funkčností od drobností typu "nice to have", tyto komplexnější funkčnosti budou zapsané jako položky k implementaci v tomto seznamu.
 
@@ -10,7 +10,6 @@ Sloupce: **Oblast** je část produktu, které se funkce týká. **Priorita** (v
 
 | # | Funkce | Oblast | Priorita | Náklad | Poznámka k realizaci |
 |---|---|---|---|---|---|
-| F2 | Opakované úkoly | Úkoly | vysoká | L | Vize je uvádí v roadmapě (`ONWARD-VIZE.md`, tabulka roadmapy, řádek „Atributy“). Úkol dnes nemá pravidlo opakování (`packages/domain/src/schemas.js`, `task.create` / `task.update`) a `completeTask` (`packages/domain/src/commands/tasks.js`) jen nastaví `done` a `doneAt`. Import z Todoistu proto opakované termíny („every day“) zahazuje (`reports-Nx/ONWARD-REPORT-N1-N2.md`, kap. 6). Přidat k úkolu pravidlo (denně, týdně ve vybrané dny, měsíčně, každých N dní; od termínu nebo od dokončení). Dokončení opakovaného úkolu posune termín na další výskyt a úkol nechá otevřený. Rozhodnout, co se stane s pod-úkoly (znovu otevřít?). „Zpět“, offline fronta, export / import JSON a CSV, rychlé zadání („každý pátek“) a zobrazení v „Dnes“ / „Nadcházejících“ musí pravidlo znát. Ověřit doménové testy posunu termínu (konec měsíce, přestupný rok, přechod času), „Zpět“ po dokončení a přenos pravidla exportem a importem. |
 | F3 | Štítky a filtry napříč projekty | Úkoly a pohledy | střední | L | Vize uvádí štítky i filtry v roadmapě, z MVP je výslovně vyřadila (`ONWARD-VIZE.md`, úvod a tabulka roadmapy). Úkol nemá pole `labels` a hledání (`apps/api/src/read-models/views.js`, `SearchPage.jsx`) filtruje jen textem. Štítky z Todoistu zůstávají při importu jako text v názvu (`reports-Nx/ONWARD-REPORT-N1-N2.md`, kap. 6). Přidat štítky k úkolu s limitem počtu a délky a kvótou (TS6). Přidat pohled podle štítku a filtry hledání podle štítku, priority a termínu; filtry použít v databázi před výběrem nejlepších výsledků, jako řazení všech shod hledání z TS42 (navazuje na N24). Doplnit rychlé zadání (`@štítek`), paletu `Ctrl+K`, export / import (mapování štítků z Todoistu) a přejmenování nebo smazání štítku napříč projekty. Ověřit izolaci vlastníků, filtr nad více než 500 shodami a přenos štítků exportem a importem. |
 | F4 | Hromadný výběr a hromadné akce | Práce s úkoly | střední | M | Vize je uvádí v roadmapě (řádek „Struktura a práce“). Zkratky (`apps/web/src/features/project/useProjectShortcuts.js`) pracují vždy jen s jedním úkolem a strom oddílu nemá stav výběru. Všechny příkazy (`schemas.js`) přijímají jedno `id`. Přidat výběr více úkolů (Shift / Ctrl + klik, Shift + šipky, na dotykovém zařízení režim výběru) a hromadné dokončení, přesun, termín, prioritu a smazání. Skupinu provést jako jednu operaci, aby ji „Zpět“ vrátil celou a offline fronta ji odeslala najednou. Počet položek v jednom příkazu omezit. Ověřit doménové invarianty při hromadném přesunu, „Zpět“ celé skupiny a ovládání jen klávesnicí včetně oznámení pro čtečky. |
 | F5 | Obnova zapomenutého hesla a ověření e-mailu | Účty | střední | L | Server neumí posílat e-maily, zapomenuté heslo obnovuje správce přes CLI a účet jde založit i na cizí e-mail (`reports-Nx/ONWARD-REPORT-N10-N11.md`, kap. 5). Trasy v `apps/api/src/routes/auth.js` obnovu hesla, ověření ani změnu e-mailu nemají. Přidat volitelné SMTP (validace konfigurace jako u TS27) a jednorázové tokeny s krátkou platností uložené jen jako hash. Požadavek na obnovu musí mít limit pokusů a nesmí prozradit, zda účet existuje. Po obnově hesla odvolat všechna přihlášení. Zvážit ověření e-mailu při registraci a změnu e-mailu na stránce Účet. Bez nastaveného SMTP zůstává dnešní chování. Ověřit s testovacím SMTP: token je jednorázový, vyprší, po obnově staré přihlášení dostane `SESSION_REVOKED` a odpověď je stejná pro existující i neexistující e-mail. |
@@ -27,3 +26,6 @@ přidány F2–F9 z porovnání roadmapy v `ONWARD-VIZE.md` a omezení v reporte
 
 Úpravy v rámci verze 1.2:
 F1 (Free a placený tarif) dokončena a odebrána ze seznamu, report v [`reports-Fx/ONWARD-REPORT-F1.md`](reports-Fx/ONWARD-REPORT-F1.md).
+
+Úpravy v rámci verze 1.3:
+F2 (Opakované úkoly) dokončena a odebrána ze seznamu, report v [`reports-Fx/ONWARD-REPORT-F2.md`](reports-Fx/ONWARD-REPORT-F2.md).

@@ -12,6 +12,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { descendantIds } from '@onward/domain';
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useCommand } from '../../api/useCommand.js';
+import { occurrenceMessage } from '../../format.js';
 import { useT } from '../../i18n/index.js';
 import { collisionDetection, dropFor } from './dragGeometry.js';
 import { useViewStore } from './viewStore.js';
@@ -120,7 +121,7 @@ export function useProjectDrag({ state, sectionIds, rowsBySection, indentable, o
     if (!target) return;
     // Nový rodič se rozbalí, aby přesunutý úkol zůstal vidět (jako u Ctrl+]).
     if (target.parentId) useViewStore.getState().setExpanded(target.parentId, true);
-    run('task.move', target);
+    run('task.move', target, { message: occurrenceMessage });
   };
 
   // Hlášení pro čtečky obrazovky: název úkolu / oddílu místo výchozích anglických hlášek dnd-kit.

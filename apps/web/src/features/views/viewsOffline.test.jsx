@@ -181,6 +181,37 @@ describe('actions from Today without network (TS54)', () => {
     expect(useUndoStore.getState().toast?.tone).not.toBe('error');
   });
 
+  it('completing a repeating task queues the date of the action; the next due date is computed from it', async () => {
+    const REPEATING = crypto.randomUUID();
+    const repeatDoc = {
+      ...taskDoc(REPEATING, 'Zalít květiny', TODAY, 'a2'),
+      repeat: { unit: 'day', interval: 1, from: 'due' },
+    };
+    const queryClient = makeClient({ today: [repeatDoc] });
+    queryClient.setQueryData(
+      keys.project(PROJECT),
+      createState({ projects: [projectDoc], sections: [sectionDoc], tasks: [repeatDoc] }),
+    );
+    mount(queryClient, <TodayPage />);
+    await userEvent.click(checkbox('Dokončit: Zalít květiny'));
+
+    // Úkol zůstal otevřený a odešel z „Dnes“ na nový termín.
+    await waitFor(() => expect(screen.queryByText('Zalít květiny')).not.toBeInTheDocument());
+    expect(read(queryClient, keys.project(PROJECT)).tasks.get(REPEATING)).toMatchObject({
+      done: false,
+      due: '2026-12-05',
+    });
+    await waitFor(() => expect([...getCommandStates().values()]).toEqual(['stored']));
+
+    // Příkaz ve frontě nese datum akce, ne datum pozdějšího odeslání.
+    vi.setSystemTime(new Date(2026, 11, 9, 8, 0, 0));
+    const queue = await stored();
+    expect(queue[0].variables).toMatchObject({
+      type: 'task.complete',
+      input: { id: REPEATING, today: TODAY },
+    });
+  });
+
   it('reopening a completed row queues the change as well', async () => {
     const queryClient = makeClient();
     mount(queryClient, <TodayPage />);

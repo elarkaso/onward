@@ -6,7 +6,7 @@ import { useT } from '../../i18n/index.js';
 import { ancestorChain } from '../project/model.js';
 import { useViewStore } from '../project/viewStore.js';
 
-export function useTaskDetail({ state, task, actions, readOnly, onMove, onDelete }) {
+export function useTaskDetail({ state, task, today, actions, readOnly, onMove, onDelete }) {
   const t = useT();
   const project = state.projects.get(task.projectId);
   const section = state.sections.get(task.sectionId);
@@ -127,6 +127,10 @@ export function useTaskDetail({ state, task, actions, readOnly, onMove, onDelete
       if (priority !== task.priority) actions.update(task._id, { priority });
     },
     setDue: (due) => actions.update(task._id, { due }),
+    // I11: opakování potřebuje termín. Úkol bez termínu dostane dnešek ve stejném příkazu,
+    // aby „Zpět“ vrátilo obojí a server nikdy neviděl pravidlo bez termínu.
+    setRepeat: (repeat) =>
+      actions.update(task._id, repeat && !task.due ? { due: today, repeat } : { repeat }),
   };
 }
 
@@ -154,7 +158,7 @@ export function useTaskSubtree(state, task, mobile) {
     return out;
   }, [state, task, expanded, mobile]);
 
-  function addTask({ title, due, priority }) {
+  function addTask({ title, due, priority, repeat }) {
     setExpanded(task._id, true);
     run('task.create', {
       id: crypto.randomUUID(),
@@ -163,6 +167,7 @@ export function useTaskSubtree(state, task, mobile) {
       title,
       due,
       priority,
+      repeat,
     });
   }
 

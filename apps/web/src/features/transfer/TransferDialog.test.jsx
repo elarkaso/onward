@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiStore } from '../../app/uiStore.js';
 import { useUndoStore } from '../undo/store.js';
+import { localDateString } from '@onward/domain';
 import { prepareImport } from './prepare.js';
 import { TransferDialog } from './TransferDialog.jsx';
 
@@ -14,7 +15,7 @@ const TODOIST = [
   'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,DATE',
   'section,Cesta,,,,',
   'task,Letenky,,1,1,2026-12-05',
-  'task,Sedadlo,,4,2,every day',
+  'task,Sedadlo,,4,2,some day',
   'section,Na místě,,,,',
   'task,Onsen,,4,1,',
 ].join('\n');
@@ -45,7 +46,15 @@ describe('prepareImport', () => {
     if (result.format !== 'csv') throw new Error(`expected a CSV preview, got ${result.format}`);
     expect(result.body.name).toBe('Japonsko');
     expect(result.counts).toEqual({ projects: 1, sections: 2, tasks: 3 });
-    expect(result.warnings).toEqual([{ code: 'DATE_IGNORED', line: 4, value: 'every day' }]);
+    expect(result.warnings).toEqual([{ code: 'DATE_IGNORED', line: 4, value: 'some day' }]);
+  });
+
+  it('reads a repeat rule from the DATE column and sends the device date for its first occurrence', async () => {
+    const csv = 'TYPE,CONTENT,DATE\ntask,Vynést koš,every monday';
+    const result = await prepareImport(csvFile(csv));
+    expect(result.warnings).toEqual([]);
+    if (result.format !== 'csv') throw new Error(`expected a CSV preview, got ${result.format}`);
+    expect(result.body).toMatchObject({ format: 'csv', today: localDateString() });
   });
 
   it.each([
@@ -68,7 +77,7 @@ describe('TransferDialog (D5)', () => {
 
     expect(await screen.findByText('Naimportuje se 1 projekt, 2 oddíly a 3 úkoly.')).toBeVisible();
     expect(screen.getByLabelText('Název nového projektu')).toHaveValue('Japonsko');
-    expect(screen.getByText(/Řádek 4: Termínu „every day“ nerozumíme/)).toBeVisible();
+    expect(screen.getByText(/Řádek 4: Termínu „some day“ nerozumíme/)).toBeVisible();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -101,6 +110,7 @@ describe('TransferDialog (D5)', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       format: 'csv',
       name: 'Cesta do Japonska',
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
     expect(useUndoStore.getState().lastOpId).toBe(opId);
     expect(useUndoStore.getState().toast).toMatchObject({

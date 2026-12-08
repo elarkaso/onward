@@ -45,19 +45,25 @@ export const COMMAND_HTTP = {
       priority: i.priority,
       due: i.due,
       note: i.note,
+      repeat: i.repeat,
     },
   ],
   'task.update': ({ id, ...fields }) => ['PATCH', `/api/tasks/${id}`, fields],
-  'task.complete': (i) => ['POST', `/api/tasks/${i.id}/complete`],
+  'task.complete': (i) => ['POST', `/api/tasks/${i.id}/complete`, todayBody(i)],
   'task.reopen': (i) => ['POST', `/api/tasks/${i.id}/reopen`],
   'task.move': (i) => [
     'POST',
     `/api/tasks/${i.id}/move`,
-    { sectionId: i.sectionId, parentId: i.parentId, ...afterBody(i) },
+    { sectionId: i.sectionId, parentId: i.parentId, ...afterBody(i), ...todayBody(i) },
   ],
   'task.delete': (i) => ['DELETE', `/api/tasks/${i.id}`],
   'task.duplicate': (i) => ['POST', `/api/tasks/${i.id}/duplicate`, { ids: i.ids }],
 };
+
+/** F2: místní dnešek zařízení (opakované úkoly); chybí u změn uložených starším klientem. */
+function todayBody(input) {
+  return input.today === undefined ? {} : { today: input.today };
+}
 
 /** `afterId`: chybí = na konec, `null` = na začátek, id = za sourozence. */
 function afterBody(input) {

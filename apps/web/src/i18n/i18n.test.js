@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { messages } from './messages/index.js';
 import { resolveLocale, translate } from './index.js';
-import { dayHeading, dueLabel, longDate, shortDate } from './dates.js';
+import { dayHeading, dueLabel, longDate, shortDate, weekdayDate } from './dates.js';
+import { repeatSummary } from './repeat.js';
 
 const placeholders = (message) => {
   const texts = typeof message === 'object' ? Object.values(message) : [message];
@@ -80,5 +81,55 @@ describe('data podle jazyka', () => {
     expect(dayHeading('2026-12-05', today, 'cs')).toBe('Zítra · so 5. 12.');
     expect(dayHeading('2026-12-07', today, 'cs')).toBe('Po 7. 12.');
     expect(dayHeading('2026-12-05', today, 'en')).toBe('Tomorrow · Sat Dec 5');
+  });
+});
+
+describe('F2: souhrn opakování', () => {
+  it.each([
+    [
+      { unit: 'week', interval: 1, weekdays: [1, 5], from: 'due' },
+      'Každý týden v po a pá',
+      'Every week on Mon and Fri',
+    ],
+    [
+      { unit: 'day', interval: 3, from: 'done' },
+      'Každé 3 dny od dokončení',
+      'Every 3 days from completion',
+    ],
+    [{ unit: 'day', interval: 5, from: 'due' }, 'Každých 5 dní', 'Every 5 days'],
+    [{ unit: 'day', interval: 1, from: 'due' }, 'Každý den', 'Every day'],
+    [
+      { unit: 'month', interval: 1, monthDay: 31, from: 'due' },
+      'Každý měsíc 31.',
+      'Every month on day 31',
+    ],
+    [
+      { unit: 'week', interval: 2, weekdays: [1, 3, 5], from: 'due' },
+      'Každé 2 týdny v po, st a pá',
+      'Every 2 weeks on Mon, Wed, and Fri',
+    ],
+    [
+      { unit: 'week', interval: 1, weekdays: [1, 2, 3, 4, 5], from: 'due' },
+      'Pracovní dny',
+      'Weekdays',
+    ],
+  ])('%j', (repeat, cs, en) => {
+    const rule = /** @type {any} */ (repeat);
+    expect(repeatSummary(rule, 'cs')).toBe(cs);
+    expect(repeatSummary(rule, 'en')).toBe(en);
+  });
+
+  it('chybějící den týdne a den v měsíci se doplní z termínu (úterý 8. 12. 2026)', () => {
+    expect(repeatSummary({ unit: 'week', interval: 1, from: 'due' }, 'cs', '2026-12-08')).toBe(
+      'Každý týden v út',
+    );
+    expect(repeatSummary({ unit: 'month', interval: 2, from: 'due' }, 'en', '2026-12-08')).toBe(
+      'Every 2 months on day 8',
+    );
+  });
+
+  it('datum do věty má den v týdnu', () => {
+    expect(weekdayDate('2026-12-11', 'cs', '2026-12-08')).toBe('pá 11. 12.');
+    expect(weekdayDate('2026-12-11', 'en', '2026-12-08')).toBe('Fri, Dec 11');
   });
 });

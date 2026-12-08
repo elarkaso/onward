@@ -3,6 +3,7 @@ import { DEFAULT_NAMES } from '../commands/projects.js';
 import { DomainError } from '../errors.js';
 import { compareRank } from '../rank.js';
 import { LIMITS } from '../schemas.js';
+import { normalizeRepeat, repeatSchema } from '../repeat.js';
 
 /**
  * Import má dva kroky, aby JSON i CSV sdílely jednu cestu do databáze:
@@ -13,7 +14,8 @@ import { LIMITS } from '../schemas.js';
  * (import nikdy nepřepíše existující data) a nové klíče pořadí.
  *
  * @typedef {{ title: string, done: boolean, doneAt?: string | null, priority: string,
- *   due: string | null, note: string, createdAt?: string, children: PlanTask[] }} PlanTask
+ *   due: string | null, note: string, repeat?: import('../repeat.js').Repeat | null,
+ *   createdAt?: string, children: PlanTask[] }} PlanTask `repeat` F2 (už ověřené, s termínem)
  * @typedef {{ name: string, collapsed: boolean, archived?: boolean, done?: boolean,
  *   tasks: PlanTask[] }} PlanSection `archived` = N16 archivovaný oddíl, `done` = oddíl pro dokončené
  * @typedef {{ name: string, status: 'active' | 'archived', archivedAt?: string | null,
@@ -69,6 +71,24 @@ export function cleanNote(value, warn) {
     return text.slice(0, LIMITS.note);
   }
   return text;
+}
+
+/**
+ * F2: pravidlo opakování z importu. Neplatné pravidlo nebo pravidlo bez termínu (I11) se vynechá
+ * s upozorněním `REPEAT_IGNORED`; úkol se naimportuje bez opakování.
+ * @param {unknown} value
+ * @param {string | null} due
+ * @param {(code: string) => void} warn
+ * @returns {import('../repeat.js').Repeat | null}
+ */
+export function cleanRepeat(value, due, warn) {
+  if (value === null || value === undefined) return null;
+  const parsed = repeatSchema.safeParse(value);
+  if (!parsed.success || !due) {
+    warn('REPEAT_IGNORED');
+    return null;
+  }
+  return normalizeRepeat(parsed.data, due);
 }
 
 /** Počty pro náhled a hlášení: „2 projekty, 5 oddílů, 48 úkolů“. */
@@ -183,6 +203,7 @@ export function materializePlan(plan, { existingProjects, newId, now, names = DE
             priority: planTask.priority,
             due: planTask.due,
             note: planTask.note,
+            ...(planTask.repeat ? { repeat: planTask.repeat } : {}),
             createdAt: planTask.createdAt ?? iso,
             updatedAt: iso,
           });

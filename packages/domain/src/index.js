@@ -79,6 +79,18 @@ export {
 } from './moves.js';
 export { addDays, dueKind, localDateString, msUntilNextLocalDay } from './dates.js';
 export { parseQuickAdd } from './quick-add.js';
+export {
+  REPEAT_FROM,
+  REPEAT_MAX_INTERVAL,
+  REPEAT_UNITS,
+  firstDue,
+  formatRepeat,
+  isoWeekday,
+  nextDue,
+  normalizeRepeat,
+  parseRepeat,
+  repeatSchema,
+} from './repeat.js';
 export { parseCsv, toCsv } from './transfer/csv.js';
 export {
   BACKUP_FORMAT,

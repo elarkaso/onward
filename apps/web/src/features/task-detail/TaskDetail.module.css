@@ -179,6 +179,41 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.repeat {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.repeatRow,
+.repeatGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  color: var(--color-text-secondary);
+}
+.intervalInput {
+  width: 64px;
+  height: 30px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-2);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+.intervalInput:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.subLabel {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+.repeatSummary {
+  margin: 0;
+}
 .blockHead {
   display: flex;
   align-items: center;

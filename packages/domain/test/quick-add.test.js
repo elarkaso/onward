@@ -3,7 +3,11 @@ import { parseQuickAdd } from '../src/index.js';
 
 // 2026-12-04 je pátek.
 const TODAY = '2026-12-04';
-const parse = (text, today = TODAY) => parseQuickAdd(text, today);
+/** Výsledek bez `repeat: null` (testy termínu a priority, F2 má vlastní testy níže). */
+const parse = (text, today = TODAY) => {
+  const { repeat, ...result } = parseQuickAdd(text, today);
+  return repeat ? { ...result, repeat } : result;
+};
 
 describe('parseQuickAdd: priority', () => {
   it.each([

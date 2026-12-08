@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_SECTION_NAME } from './commands/projects.js';
+import { repeatInputSchema } from './repeat.js';
 
 /** Limity délek (architektura 2.2, otevřená otázka 4). */
 export const LIMITS = { name: 200, title: 500, note: 20_000 };
@@ -24,6 +25,11 @@ export const noteSchema = z.string().max(LIMITS.note);
 export const prioritySchema = z.enum(PRIORITIES);
 /** Datum bez času `YYYY-MM-DD` (skutečné datum), nebo `null`. */
 export const dueSchema = z.iso.date().nullable();
+/**
+ * F2: místní dnešek zařízení, které příkaz zadalo. Chybí-li (starší klient), platí datum UTC
+ * okamžiku zpracování.
+ */
+const todaySchema = z.iso.date().optional();
 
 /**
  * Pozice mezi sourozenci:
@@ -108,6 +114,8 @@ export const inputSchemas = {
     priority: prioritySchema.default('none'),
     due: dueSchema.default(null),
     note: noteSchema.default(''),
+    // F2: pravidlo opakování; vyžaduje termín (I11).
+    repeat: repeatInputSchema.default(null),
   }),
   'task.update': z
     .object({
@@ -116,15 +124,19 @@ export const inputSchemas = {
       priority: prioritySchema.optional(),
       due: dueSchema.optional(),
       note: noteSchema.optional(),
+      repeat: repeatInputSchema.optional(),
     })
     .refine((v) => Object.keys(v).length > 1, 'Chybí pole ke změně'),
-  'task.complete': z.object({ id: idSchema }),
+  // F2: `today` = místní datum dokončení v zařízení (další termín opakovaného úkolu).
+  'task.complete': z.object({ id: idSchema, today: todaySchema }),
   'task.reopen': z.object({ id: idSchema }),
   'task.move': z.object({
     id: idSchema,
     sectionId: idSchema,
     parentId: idSchema.nullable().default(null),
     afterId: afterIdSchema,
+    // F2: přesun opakovaného úkolu do oddílu pro dokončené splní výskyt (jako dokončení).
+    today: todaySchema,
   }),
   'task.delete': z.object({ id: idSchema }),
   /**

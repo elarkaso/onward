@@ -136,10 +136,10 @@ describe('import (N2)', () => {
   it('imports a CSV from another app and returns warnings for what it could not read', async () => {
     const client = await ctx.signUp();
     const content =
-      'TYPE,CONTENT,PRIORITY,INDENT,DATE\nsection,Cesta\ntask,Letenky,1,1,every day\n';
+      'TYPE,CONTENT,PRIORITY,INDENT,DATE\nsection,Cesta\ntask,Letenky,1,1,next month\n';
     const res = await client.post('/api/import', { format: 'csv', name: 'Japonsko', content });
     expect(res.statusCode).toBe(200);
-    expect(res.data.warnings).toEqual([{ code: 'DATE_IGNORED', line: 3, value: 'every day' }]);
+    expect(res.data.warnings).toEqual([{ code: 'DATE_IGNORED', line: 3, value: 'next month' }]);
     const project = await client.project(res.data.projectIds[0]);
     expect(project.sections.map((s) => s.name)).toEqual(['Cesta']);
     expect(project.tasks[0]).toMatchObject({ title: 'Letenky', priority: 'high', due: null });

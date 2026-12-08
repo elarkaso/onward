@@ -38,6 +38,21 @@ export function weekdayShort(iso, locale) {
   return text[0].toLocaleUpperCase(locale) + text.slice(1);
 }
 
+/** Název dne v týdnu podle ISO čísla (1 = pondělí): „po“ / „pondělí“, „Mon“ / „Monday“. */
+export function weekdayName(isoDay, locale, width = 'short') {
+  // 7. 12. 2026 je pondělí.
+  const iso = `2026-12-${String(6 + isoDay).padStart(2, '0')}`;
+  const text = formatter(locale, { weekday: width }).format(toUtc(iso)).replace('.', '');
+  return locale === 'cs' ? text.toLocaleLowerCase(locale) : text;
+}
+
+/** Datum s dnem v týdnu do věty (toast): „pá 11. 12.“ / „Fri, Dec 11“. */
+export function weekdayDate(iso, locale, today) {
+  const date = shortDate(iso, locale, today);
+  const weekday = weekdayShort(iso, locale);
+  return locale === 'cs' ? `${weekday.toLocaleLowerCase(locale)} ${date}` : `${weekday}, ${date}`;
+}
+
 /** Celé datum s dnem (detail úkolu): „po 16. 11. 2026“ / „Mon, Nov 16, 2026“. */
 export function longDate(iso, locale) {
   return formatter(locale, {

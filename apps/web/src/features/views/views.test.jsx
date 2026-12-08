@@ -103,6 +103,7 @@ beforeEach(() => {
   useUpcomingRangeStore.setState({ days: 14 });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   useLocaleStore.setState({ preference: 'cs' });
 });
@@ -175,6 +176,54 @@ describe('ViewTaskRow', () => {
       `/api/projects/${PROJECT}`,
       `/api/tasks/${TASK}/complete`,
     ]);
+  });
+
+  it('completing a repeating task moves it to its next date: no tick, the row leaves Today, the toast names the date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 4, 10, 0, 0));
+    const repeating = {
+      ...task,
+      title: 'Zalít květiny',
+      due: TODAY,
+      hasNote: false,
+      progress: null,
+      repeat: { unit: 'day', interval: 1, from: 'due' },
+    };
+    const doc = {
+      ...repeating,
+      note: '',
+      hasNote: undefined,
+      progress: undefined,
+      context: undefined,
+    };
+    let completed = false;
+    let body;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (viewUrl(url)) return todayView(completed ? [] : [repeating]);
+      if (url === `/api/projects/${PROJECT}`) return json({ ...projectResponse, tasks: [doc] });
+      if (url === `/api/tasks/${TASK}/complete` && init.method === 'POST') {
+        body = JSON.parse(String(init.body));
+        completed = true;
+        const next = { ...doc, due: '2026-12-05' };
+        return json({ opId: 'op-1', rev: {}, changes: { tasks: { upsert: [next], remove: [] } } });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderToday();
+    const row = (await screen.findByText('Zalít květiny')).closest('li');
+    expect(row).toHaveTextContent('Každý den'); // štítek opakování
+    await userEvent.click(within(row).getByRole('checkbox', { name: 'Dokončit: Zalít květiny' }));
+
+    // Hned po kliknutí: není zaškrtnutý a z „Dnes“ zmizel (nový termín je zítra).
+    await waitFor(() => expect(screen.queryByText('Zalít květiny')).not.toBeInTheDocument());
+    expect(
+      screen.queryByRole('checkbox', { name: 'Znovu otevřít: Zalít květiny' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(useUndoStore.getState().toast?.message).toBe('Další termín: so 5. 12.'),
+    );
+    expect(body).toEqual({ today: TODAY });
+    expect(useUndoStore.getState().lastOpId).toBe('op-1');
   });
 
   it('reverts the tick and explains the error when the server refuses', async () => {

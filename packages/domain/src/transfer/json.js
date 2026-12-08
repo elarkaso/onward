@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { compareRank } from '../rank.js';
 import { LIMITS, PRIORITIES, PROJECT_VIEWS } from '../schemas.js';
-import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
+import { IMPORT_LIMITS, cleanLine, cleanNote, cleanRepeat, importError } from './plan.js';
 
 /** Identifikace formátu zálohy. Verze se zvýší, až se tvar souboru změní nezpětně. */
 export const EXPORT_FORMAT = 'onward-export';
@@ -66,6 +66,8 @@ const taskSchema = z.object({
   priority: z.enum(PRIORITIES).default('none'),
   due: z.iso.date().nullable().default(null),
   note: z.string().default(''),
+  // F2: ověří `cleanRepeat` (neplatné pravidlo jen upozornění, úkol se naimportuje).
+  repeat: z.unknown().optional(),
   createdAt: iso,
 });
 
@@ -172,6 +174,7 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
         priority: task.priority,
         due: task.due,
         note: cleanNote(task.note, warn(title)),
+        repeat: cleanRepeat(task.repeat, task.due, warn(title)),
         createdAt: task.createdAt ?? undefined,
         children: toPlanTasks(task._id),
       };

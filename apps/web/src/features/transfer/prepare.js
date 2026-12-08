@@ -4,6 +4,7 @@ import {
   DEFAULT_NAMES,
   DomainError,
   IMPORT_LIMITS,
+  localDateString,
   planFromCsv,
   planFromJson,
   summarizePlan,
@@ -72,10 +73,12 @@ export async function prepareImport(file, locale = 'cs') {
     throw invalid('UNSUPPORTED');
   }
   const projectName = baseName(file.name, locale);
-  const { plan, warnings } = planFromCsv(text, { projectName, names });
+  // F2: pravidlo opakování bez data dostane termín od místního dneška (jako na serveru).
+  const today = localDateString();
+  const { plan, warnings } = planFromCsv(text, { projectName, names, today });
   return {
     format: 'csv',
-    body: { format: 'csv', name: projectName, content: text, locale },
+    body: { format: 'csv', name: projectName, content: text, locale, today },
     counts: summarizePlan(plan),
     warnings,
   };

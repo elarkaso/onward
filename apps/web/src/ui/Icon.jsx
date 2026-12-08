@@ -49,6 +49,9 @@ const SYMBOLS = {
   // N27: pohled „Bez termínu“, N29: duplikace úkolu
   nodue: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M3 3l18 18',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  // F2: opakovaný úkol
+  repeat:
+    'M17 3l3 3-3 3M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M7 21l-3-3 3-3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4',
 };
 
 /** Jednou vykreslený SVG sprite (symboly z `preview/onward-preview.html`). */

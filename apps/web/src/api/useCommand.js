@@ -4,6 +4,7 @@ import {
   createState,
   DomainError,
   executeCommand,
+  localDateString,
   parseInput,
 } from '@onward/domain';
 import { MutationObserver, useQueryClient } from '@tanstack/react-query';
@@ -290,6 +291,11 @@ export async function reapplyCommands(queryClient, commands) {
 export function runCommand(queryClient, type, rawInput, options = {}) {
   let input;
   try {
+    // F2: dokončení opakovaného úkolu počítá další termín od „dneška“ zařízení. Datum se doplní
+    // tady, v okamžiku akce: optimistický běh i server (i příkaz z fronty offline) počítají totéž.
+    if ((type === 'task.complete' || type === 'task.move') && rawInput?.today === undefined) {
+      rawInput = { ...rawInput, today: localDateString() };
+    }
     input = parseInput(type, rawInput); // neplatný vstup se nikam nezařadí
   } catch (error) {
     showToast({ message: errorMessage(error), tone: 'error' });

@@ -8,7 +8,7 @@ import { AddRow } from './AddRow.jsx';
 
 /**
  * Rodič řídí `open` stejně jako v aplikaci.
- * @param {{ onSubmit?: (fields: { title: string, due: string | null, priority: string }) => void, onIndent?: () => void, onOutdent?: () => void,
+ * @param {{ onSubmit?: (fields: { title: string, due: string | null, priority: string, repeat: unknown }) => void, onIndent?: () => void, onOutdent?: () => void,
  *   startOpen?: boolean, quickParse?: boolean }} props
  */
 function Harness({
@@ -56,11 +56,17 @@ describe('AddRow', () => {
       title: 'Domluvit elektrikáře',
       due: null,
       priority: 'none',
+      repeat: null,
     });
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();
     await userEvent.type(field, 'Druhý{Enter}');
-    expect(onSubmit).toHaveBeenLastCalledWith({ title: 'Druhý', due: null, priority: 'none' });
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      title: 'Druhý',
+      due: null,
+      priority: 'none',
+      repeat: null,
+    });
   });
 
   it('Esc closes the field and returns focus to the "Přidat úkol" button', async () => {
@@ -132,6 +138,7 @@ describe('AddRow', () => {
         title: 'Zavolat elektrikáři',
         due: tomorrow(),
         priority: 'medium',
+        repeat: null,
       });
       expect(field).toHaveValue('');
       expect(screen.queryByText('Rozpoznáno:')).not.toBeInTheDocument();
@@ -150,6 +157,7 @@ describe('AddRow', () => {
         title: 'Zavolat zítra !!',
         due: null,
         priority: 'none',
+        repeat: null,
       });
       // po odeslání se rozpoznávání vrací
       await userEvent.type(field, 'Další pátek');
@@ -167,6 +175,7 @@ describe('AddRow', () => {
         title: 'Zavolat zítra !!',
         due: null,
         priority: 'none',
+        repeat: null,
       });
     });
 
@@ -174,14 +183,24 @@ describe('AddRow', () => {
       const onSubmit = vi.fn();
       render(<Harness startOpen onSubmit={onSubmit} />);
       await userEvent.type(screen.getByRole('textbox'), 'Fáze zítra{Enter}');
-      expect(onSubmit).toHaveBeenCalledWith({ title: 'Fáze zítra', due: null, priority: 'none' });
+      expect(onSubmit).toHaveBeenCalledWith({
+        title: 'Fáze zítra',
+        due: null,
+        priority: 'none',
+        repeat: null,
+      });
     });
 
     it('validates the final title: only tokens → treated as the title, not empty', async () => {
       const onSubmit = vi.fn();
       render(<Harness startOpen quickParse onSubmit={onSubmit} />);
       await userEvent.type(screen.getByRole('textbox'), 'zítra !!{Enter}');
-      expect(onSubmit).toHaveBeenCalledWith({ title: 'zítra !!', due: null, priority: 'none' });
+      expect(onSubmit).toHaveBeenCalledWith({
+        title: 'zítra !!',
+        due: null,
+        priority: 'none',
+        repeat: null,
+      });
     });
   });
 });

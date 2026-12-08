@@ -1,4 +1,6 @@
 import { DEFAULT_NAMES } from '../commands/projects.js';
+import { localDateString } from '../dates.js';
+import { firstDue, formatRepeat, normalizeRepeat, parseRepeat } from '../repeat.js';
 import { LIMITS } from '../schemas.js';
 import { childrenOf, sectionsOf, topLevelOf } from '../tree.js';
 import { escapeFormula, parseCsv, toCsv, unescapeFormula } from './csv.js';
@@ -19,6 +21,8 @@ export const CSV_HEADER = [
   'DATE',
   'IS_COLLAPSED',
   'DONE',
+  // F2: pravidlo opakování (`formatRepeat`, např. „every week on mon, fri“); DATE nese další termín.
+  'REPEAT',
 ];
 
 /** Priorita Onwardu ↔ Todoist (1 = nejvyšší, 4 = žádná). */
@@ -41,6 +45,7 @@ export function projectToCsv(state, projectId) {
       task.due ?? '',
       '',
       task.done ? 'TRUE' : 'FALSE',
+      task.repeat ? formatRepeat(task.repeat) : '',
     ]);
     for (const child of childrenOf(state, task._id)) walk(child, depth + 1);
   };
@@ -53,6 +58,7 @@ export function projectToCsv(state, projectId) {
       '',
       '',
       section.collapsed ? 'TRUE' : 'FALSE',
+      '',
       '',
     ]);
     for (const task of topLevelOf(state, section._id)) walk(task, 1);
@@ -81,6 +87,7 @@ const COLUMN_ALIASES = {
   done: ['done', 'completed', 'complete', 'iscompleted', 'hotovo', 'status', 'stav'],
   section: ['section', 'oddil', 'list', 'column', 'group', 'sekce'],
   collapsed: ['iscollapsed', 'collapsed', 'sbaleno'],
+  repeat: ['repeat', 'recurrence', 'recurring', 'opakovani', 'opakuje'],
 };
 
 function mapColumns(header) {
@@ -119,7 +126,7 @@ function isRealDate(y, m, d) {
 
 /**
  * Datum z CSV: `2026-12-05`, `2026-12-05T10:00…` nebo český zápis `5. 12. 2026` / `5.12.2026`.
- * Slovní a opakované termíny („every day“, „tomorrow“) neumíme → null.
+ * Slovní termíny („tomorrow“) neumíme → null. Opakování („every day“) čte `planFromCsv` (F2).
  * @returns {string | null} `YYYY-MM-DD`
  */
 export function parseDue(value) {
@@ -146,11 +153,18 @@ export function parseDue(value) {
  * INDENT (1 = nejvyšší úroveň). Řádek `TYPE=note` se připojí k poznámce předchozího úkolu.
  *
  * @param {string} text
- * @param {{ projectName: string, names?: typeof DEFAULT_NAMES.cs }} options
- *   `names` = výchozí názvy v jazyce uživatele (oddíl pro úkoly bez oddílu)
+ * F2: opakování ze sloupce REPEAT, nebo (Todoist) z DATE, když v něm je pravidlo místo data
+ * („every monday“). Pravidlo bez data dostane termín prvního výskytu od `today`.
+ *
+ * @param {{ projectName: string, names?: typeof DEFAULT_NAMES.cs, today?: string }} options
+ *   `names` = výchozí názvy v jazyce uživatele (oddíl pro úkoly bez oddílu),
+ *   `today` = místní dnešek uživatele (výchozí: dnešek serveru)
  * @returns {{ plan: import('./plan.js').ImportPlan, warnings: import('./plan.js').ImportWarning[] }}
  */
-export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
+export function planFromCsv(
+  text,
+  { projectName, names = DEFAULT_NAMES.cs, today = localDateString() },
+) {
   const rows = parseCsv(text);
   if (rows.length < 2) throw importError('EMPTY');
   const columns = mapColumns(rows[0]);
@@ -222,8 +236,20 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
       priority = 'none';
     }
     const rawDue = cell('due');
-    const due = rawDue ? parseDue(rawDue) : null;
-    if (rawDue && !due) warn('DATE_IGNORED', rawDue);
+    let due = rawDue ? parseDue(rawDue) : null;
+    const rawRepeat = cell('repeat');
+    let repeat = rawRepeat ? parseRepeat(rawRepeat) : null;
+    if (rawRepeat && !repeat) warn('REPEAT_IGNORED', rawRepeat);
+    if (rawDue && !due) {
+      // Todoist: opakovaný úkol má v DATE pravidlo („every day“) místo data.
+      const fromDate = parseRepeat(rawDue);
+      if (fromDate) repeat ??= fromDate;
+      else warn('DATE_IGNORED', rawDue);
+    }
+    if (repeat) {
+      due ??= firstDue(repeat, today);
+      repeat = normalizeRepeat(repeat, due);
+    }
 
     let depth = Number.parseInt(cell('indent') || '1', 10);
     if (!Number.isFinite(depth) || depth < 1) depth = 1;
@@ -238,6 +264,7 @@ export function planFromCsv(text, { projectName, names = DEFAULT_NAMES.cs }) {
       priority,
       due,
       note: cleanNote(text('note'), (c) => warn(c)),
+      repeat,
       children: [],
     };
     (depth === 1 ? current.tasks : stack[depth - 2].children).push(task);

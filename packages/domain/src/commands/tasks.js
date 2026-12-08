@@ -2,6 +2,7 @@ import { DomainError } from '../errors.js';
 import { rankAfter } from '../rank.js';
 import { ChangeSet } from '../state.js';
 import { ancestorIds, childrenOf, descendantIds, sectionsOf, siblingsOf } from '../tree.js';
+import { nextDue, normalizeRepeat } from '../repeat.js';
 import {
   assertActive,
   assertSectionActive,
@@ -77,13 +78,14 @@ function relocateToTop(state, changes, id, sectionId, fields, iso) {
 
 /** UC-03, UC-04: nový úkol nebo pod-úkol. */
 export function createTask(state, input, now) {
-  const { id, sectionId, parentId, afterId, title, priority, due, note } = input;
+  const { id, sectionId, parentId, afterId, title, priority, due, note, repeat } = input;
   const section = getSection(state, sectionId);
   assertActive(state, section.projectId);
   assertSectionActive(state, sectionId);
   assertParentInSection(state, parentId, sectionId);
 
   const iso = now.toISOString();
+  const rule = repeatAfter(null, { repeat: repeat ?? null, due: due ?? null }, due ?? null);
   const changes = new ChangeSet().upsert('tasks', {
     _id: id,
     projectId: section.projectId,
@@ -96,31 +98,85 @@ export function createTask(state, input, now) {
     priority: priority ?? 'none',
     due: due ?? null,
     note: note ?? '',
+    ...(rule ? { repeat: rule } : {}),
     ...stamps(iso),
   });
   reopenDoneAncestors(state, parentId, changes, iso);
   return changes.toJSON();
 }
 
-/** UC-08: změní jen poslaná pole. */
+/**
+ * F2: pravidlo opakování po změně úkolu (I11: opakovaný úkol má termín).
+ * - nové pravidlo bez termínu → `VALIDATION`,
+ * - odebraný termín → opakování skončí,
+ * - nový termín u měsíčního pravidla → den v měsíci podle nového termínu,
+ * - chybějící dny v týdnu / den v měsíci se doplní z termínu (`normalizeRepeat`).
+ * @param {import('../repeat.js').Repeat | null | undefined} current
+ * @param {{ repeat?: import('../repeat.js').Repeat | null, due?: string | null }} patch
+ * @param {string | null} due termín po změně
+ * @returns {import('../repeat.js').Repeat | null}
+ */
+export function repeatAfter(current, patch, due) {
+  let repeat = 'repeat' in patch ? patch.repeat : (current ?? null);
+  if (!repeat) return null;
+  if (due === null) {
+    if ('repeat' in patch) throw new DomainError('VALIDATION', 'repeat needs a due date');
+    return null;
+  }
+  if (!('repeat' in patch) && 'due' in patch && repeat.unit === 'month') {
+    const { monthDay: _previous, ...rest } = repeat;
+    repeat = rest;
+  }
+  return normalizeRepeat(repeat, due);
+}
+
+/** UC-08: změní jen poslaná pole. F2: pravidlo opakování podle `repeatAfter`. */
 export function updateTask(state, { id, ...fields }, now) {
   const task = getTask(state, id);
   assertEditable(state, task);
   const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
-  return new ChangeSet()
-    .upsert('tasks', { ...task, ...patch, updatedAt: now.toISOString() })
-    .toJSON();
+  const due = 'due' in patch ? patch.due : task.due;
+  const repeat = repeatAfter(task.repeat, patch, due);
+  const next = { ...task, ...patch, updatedAt: now.toISOString() };
+  // Úkoly z doby před F2 pole nemají; přidá se, až když se pravidlo nastaví.
+  if (repeat || task.repeat) next.repeat = repeat;
+  else delete next.repeat;
+  return new ChangeSet().upsert('tasks', next).toJSON();
 }
+
+/**
+ * F2: dokončení výskytu opakovaného úkolu. Termín se posune na další výskyt (`nextDue`), úkol
+ * zůstane otevřený a na svém místě. Hotové pod-úkoly se znovu otevřou: jsou kontrolním seznamem
+ * každého výskytu. Jedna operace, takže „Zpět“ vrátí termín i pod-úkoly.
+ */
+function completeOccurrence(state, task, today, iso) {
+  const changes = new ChangeSet().upsert('tasks', {
+    ...task,
+    due: nextDue(task.repeat, task.due, today),
+    updatedAt: iso,
+  });
+  for (const childId of descendantIds(state, task._id)) {
+    const child = state.tasks.get(childId);
+    if (child.done)
+      changes.upsert('tasks', { ...child, done: false, doneAt: null, updatedAt: iso });
+  }
+  return changes.toJSON();
+}
+
+/** Místní dnešek z příkazu, u starších klientů datum UTC okamžiku zpracování. */
+const dayOf = (today, now) => today ?? now.toISOString().slice(0, 10);
 
 /**
  * UC-05: dokončí úkol a všechny jeho otevřené potomky (I4 dolů). Rank zůstává (I7).
  * N16: úkol nejvyšší úrovně v projektu s oddílem pro dokončené se tam přesune (na začátek)
  * a pamatuje si, odkud přišel. Jeden příkaz = jedna operace = jedno „Zpět“.
+ * F2: otevřený opakovaný úkol jen posune termín (`completeOccurrence`).
  */
-export function completeTask(state, { id }, now) {
+export function completeTask(state, { id, today }, now) {
   const task = getTask(state, id);
   assertEditable(state, task);
   const iso = now.toISOString();
+  if (task.repeat && !task.done) return completeOccurrence(state, task, dayOf(today, now), iso);
   const changes = new ChangeSet();
   completeSubtree(state, changes, id, iso);
   const doneSectionId = doneSectionOf(state, task.projectId);
@@ -176,8 +232,9 @@ export function reopenTask(state, { id }, now) {
  *
  * N16: přetažení otevřeného úkolu nejvyšší úrovně do oddílu pro dokončené ho dokončí
  * (i s potomky, I4); vytažení hotového úkolu odtamtud ho znovu otevře.
+ * F2: otevřený opakovaný úkol tím splní výskyt jako při dokončení a zůstane na svém místě.
  */
-export function moveTask(state, { id, sectionId, parentId, afterId }, now) {
+export function moveTask(state, { id, sectionId, parentId, afterId, today }, now) {
   const task = getTask(state, id);
   const target = getSection(state, sectionId);
   assertEditable(state, task);
@@ -191,6 +248,15 @@ export function moveTask(state, { id, sectionId, parentId, afterId }, now) {
   assertParentInSection(state, parentId, sectionId);
 
   const iso = now.toISOString();
+  if (
+    task.repeat &&
+    !task.done &&
+    parentId === null &&
+    task.sectionId !== sectionId &&
+    sectionId === doneSectionOf(state, target.projectId)
+  ) {
+    return completeOccurrence(state, task, dayOf(today, now), iso);
+  }
   const siblings = siblingsOf(state, sectionId, parentId).filter((t) => t._id !== id);
   const placeChanged = task.sectionId !== sectionId || task.parentId !== parentId;
   const changes = new ChangeSet().upsert('tasks', {
@@ -289,6 +355,7 @@ export function duplicateTask(state, { id, ids }, now) {
       priority: source.priority,
       due: source.due,
       note: source.note,
+      ...(source.repeat ? { repeat: source.repeat } : {}),
       ...stamps(iso),
     });
     for (const child of childrenOf(state, source._id)) copy(child, copyId, child.rank);

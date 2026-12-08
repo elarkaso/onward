@@ -21,7 +21,14 @@ import { CSV_EXPORT_LIMIT } from '../http/read-limits.js';
 const locale = z.enum(['cs', 'en']).default('cs');
 const importBody = z.discriminatedUnion('format', [
   z.object({ format: z.literal('json'), data: z.unknown(), locale }),
-  z.object({ format: z.literal('csv'), name: z.string().max(500), content: z.string(), locale }),
+  // F2: `today` = místní dnešek uživatele; opakování bez data („every monday“) od něj dostane termín.
+  z.object({
+    format: z.literal('csv'),
+    name: z.string().max(500),
+    content: z.string(),
+    locale,
+    today: z.iso.date().optional(),
+  }),
 ]);
 
 const MAX_ACTIVE_EXPORTS = 2;
@@ -120,7 +127,11 @@ export default async function transferRoutes(app) {
       const { plan, warnings } =
         body.format === 'json'
           ? planFromJson(body.data, { names })
-          : planFromCsv(body.content, { projectName: body.name, names });
+          : planFromCsv(body.content, {
+              projectName: body.name,
+              names,
+              ...(body.today ? { today: body.today } : {}),
+            });
       const result = await importPlan(app.mongo, {
         ownerId: request.userId,
         plan,

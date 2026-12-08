@@ -124,22 +124,68 @@ describe('kontrakt API (TS18)', () => {
       ['project.delete', { id: id.Q }],
     ];
 
-    // Stav po kroku je stavem před dalším krokem: čte se jednou, i kvůli limitu čtení
-    // projektu (TS47, `PROJECT_READ_LIMIT`), do kterého se celý průchod musí vejít.
-    let state = await serverState(client);
-    for (const [type, rawInput] of steps) {
-      const input = parseInput(type, rawInput);
-      const expected = applyChanges(state, executeCommand(type, state, input, new Date()).changes);
-      const [method, path, body] = COMMAND_HTTP[type](input);
-      const res = await client.request(method, path, body);
-      expect(res.statusCode, `${type}: ${method} ${path} → ${res.body}`).toBe(200);
-      state = await serverState(client);
-      expect(normalize(state), `${type}: ${method} ${path}`).toEqual(normalize(expected));
-    }
+    await expectSameAsDomain(client, steps);
 
     // Každý požadavek z tabulky prošel aspoň jednou.
     expect([...new Set(steps.map(([type]) => type))].sort()).toEqual(
       Object.keys(COMMAND_HTTP).sort(),
     );
   });
+
+  // Samostatný účet: limit čtení projektu (TS47) platí na uživatele.
+  it('F2: opakovaný úkol (pravidlo, výskyt s místním dneškem, přesun do oddílu pro dokončené)', async () => {
+    const client = await ctx.signUp();
+    /** @type {Record<string, string>} */
+    const id = new Proxy({}, { get: (ids, name) => (ids[name] ??= uuid()) });
+    await expectSameAsDomain(client, [
+      [
+        'project.create',
+        {
+          id: id.P,
+          name: 'Zahrada',
+          sections: [
+            { id: id.S1, name: 'Úkoly' },
+            { id: id.S2, name: 'Hotovo' },
+          ],
+          doneSectionId: id.S2,
+        },
+      ],
+      [
+        'task.create',
+        {
+          id: id.R,
+          sectionId: id.S1,
+          title: 'Zalít',
+          due: '2026-12-04',
+          repeat: { unit: 'week', weekdays: [1, 5] },
+        },
+      ],
+      ['task.create', { id: id.R1, sectionId: id.S1, parentId: id.R, title: 'Kytky' }],
+      ['task.complete', { id: id.R1 }],
+      ['task.complete', { id: id.R, today: '2026-12-04' }],
+      ['task.update', { id: id.R, repeat: { unit: 'day', interval: 2, from: 'done' } }],
+      ['task.move', { id: id.R, sectionId: id.S2, parentId: null, today: '2026-12-10' }],
+      ['task.update', { id: id.R, due: null }],
+    ]);
+  });
 });
+
+/**
+ * Každý krok jako požadavek z COMMAND_HTTP: stav serveru po něm = stav z domény. Stav po kroku je
+ * stavem před dalším krokem: čte se jednou, i kvůli limitu čtení projektu (TS47,
+ * `PROJECT_READ_LIMIT`), do kterého se celý průchod musí vejít.
+ * @param {import('./helpers.js').Client} client
+ * @param {Array<[keyof typeof COMMANDS, Record<string, unknown>]>} steps
+ */
+async function expectSameAsDomain(client, steps) {
+  let state = await serverState(client);
+  for (const [type, rawInput] of steps) {
+    const input = parseInput(type, rawInput);
+    const expected = applyChanges(state, executeCommand(type, state, input, new Date()).changes);
+    const [method, path, body] = COMMAND_HTTP[type](input);
+    const res = await client.request(method, path, body);
+    expect(res.statusCode, `${type}: ${method} ${path} → ${res.body}`).toBe(200);
+    state = await serverState(client);
+    expect(normalize(state), `${type}: ${method} ${path}`).toEqual(normalize(expected));
+  }
+}

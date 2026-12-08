@@ -3,6 +3,7 @@ import { moveToSectionTarget } from '@onward/domain';
 import { useId, useMemo, useState } from 'react';
 import { useProjects } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
+import { occurrenceMessage } from '../../format.js';
 import { useT } from '../../i18n/index.js';
 import { AppDialog } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
@@ -60,7 +61,7 @@ function MoveBody({ task, onClose, onMoved }) {
     onClose();
     run('task.move', moveToSectionTarget(task._id, section._id), {
       targetProjectId: project._id === task.projectId ? undefined : project._id,
-      message: t('move.toast', { name: section.name }),
+      message: (ctx) => occurrenceMessage(ctx) ?? t('move.toast', { name: section.name }),
     });
     onMoved?.(task, project);
   }

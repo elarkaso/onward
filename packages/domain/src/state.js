@@ -9,8 +9,9 @@
  * @typedef {{ _id: string, projectId: string, sectionId: string, parentId: string | null,
  *   rank: string, title: string, done: boolean, doneAt: string | null,
  *   priority: 'none' | 'low' | 'medium' | 'high', due: string | null, note: string,
- *   doneFromSectionId?: string | null, createdAt: string, updatedAt: string }} Task
- *   `doneFromSectionId` N16
+ *   doneFromSectionId?: string | null, repeat?: import('./repeat.js').Repeat | null,
+ *   createdAt: string, updatedAt: string }} Task
+ *   `doneFromSectionId` N16, `repeat` F2 (pravidlo opakování, s termínem)
  *
  * Stav, nad kterým běží příkazy: jeden nebo víc projektů s oddíly a úkoly.
  * Mapy jsou neměnné: změna vždy vytvoří nový objekt stavu.

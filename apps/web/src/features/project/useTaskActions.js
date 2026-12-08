@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { keys } from '../../api/keys.js';
 import { useCommand } from '../../api/useCommand.js';
-import { completedMessage } from '../../format.js';
+import { completedMessage, occurrenceMessage } from '../../format.js';
 import { t } from '../../i18n/index.js';
 import { showToast } from '../undo/store.js';
 import { useViewPrefsStore } from './viewPrefs.js';
@@ -121,7 +121,7 @@ export function useTaskActions(projectId) {
         if (!target) return false;
         if (withinSection && target.sectionId !== current.tasks.get(taskId)?.sectionId)
           return false;
-        run('task.move', target);
+        run('task.move', target, { message: occurrenceMessage });
         return true;
       },
 
@@ -140,7 +140,10 @@ export function useTaskActions(projectId) {
         // Do sbaleného sloupce by karta „zmizela“: sloupec se rozbalí.
         const section = current.sections.get(target.sectionId);
         if (section?.collapsed) run('section.collapse', { id: section._id, collapsed: false });
-        return { sectionId: target.sectionId, applied: run('task.move', target).applied };
+        return {
+          sectionId: target.sectionId,
+          applied: run('task.move', target, { message: occurrenceMessage }).applied,
+        };
       },
 
       canIndent(taskId) {

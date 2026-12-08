@@ -14,8 +14,10 @@ import {
   idSchema,
   nameSchema,
   noteSchema,
+  normalizeRepeat,
   prioritySchema,
   rankAfter,
+  repeatSchema,
   titleSchema,
 } from '@onward/domain';
 import { z } from 'zod';
@@ -82,6 +84,7 @@ export async function* streamBackup({ client, db }, ownerId, exportedAt, signal)
           note: t.note,
           createdAt: t.createdAt,
           doneFromSectionId: t.doneFromSectionId ?? null,
+          repeat: t.repeat ?? null,
         });
       }
     }
@@ -129,6 +132,8 @@ const record = z.discriminatedUnion('kind', [
     note: noteSchema,
     createdAt: date,
     doneFromSectionId: idSchema.nullable(),
+    // F2: chybí v zálohách z doby před opakovanými úkoly.
+    repeat: repeatSchema.nullable().default(null),
   }),
   z.object({ kind: z.literal('end') }),
 ]);
@@ -233,7 +238,18 @@ async function* normalizeBackup(source, quotas, usage, signal) {
       continue;
     }
     if (parsed.data.kind !== 'task') throw invalid('INVALID_JSON');
-    const { kind: _kind, id, sectionId, parentId, doneFromSectionId, ...fields } = parsed.data;
+    const {
+      kind: _kind,
+      id,
+      sectionId,
+      parentId,
+      doneFromSectionId,
+      repeat: rawRepeat,
+      ...fields
+    } = parsed.data;
+    // F2: opakovaný úkol má termín (I11); chybějící dny / den v měsíci doplní termín.
+    if (rawRepeat && !fields.due) throw invalid('INVALID_JSON');
+    const repeat = rawRepeat ? normalizeRepeat(rawRepeat, fields.due) : null;
     const section = project.sections.get(sectionId);
     if (!section) throw invalid('BROKEN_REFERENCE');
     const nodeFor = (sourceId) => {
@@ -263,6 +279,7 @@ async function* normalizeBackup(source, quotas, usage, signal) {
         rank,
         updatedAt,
         doneFromSectionId: project.sections.get(doneFromSectionId)?.id ?? null,
+        ...(repeat ? { repeat } : {}),
       },
     });
   }

@@ -123,6 +123,30 @@ describe('useCommand', () => {
     expect(useUndoStore.getState().lastOpId).toBe('op-1');
   });
 
+  it('adds the device date (today) to task.complete and task.move unless the caller passes one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 23, 30, 0) });
+    try {
+      const fetchMock = vi.fn(async (/** @type {string} */ _url, /** @type {any} */ _init) =>
+        json(200, { opId: 'op', changes: {} }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const { run } = setup();
+      await act(async () => {
+        await run('task.complete', { id: TASK });
+        await run('task.complete', { id: TASK, today: '2026-12-01' });
+        await run('task.move', { id: TASK, sectionId: SECTION, parentId: null, afterId: null });
+        await run('task.update', { id: TASK, priority: 'low' });
+      });
+      const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+      expect(bodies[0]).toEqual({ today: '2026-12-08' });
+      expect(bodies[1]).toEqual({ today: '2026-12-01' });
+      expect(bodies[2]).toMatchObject({ today: '2026-12-08' });
+      expect(bodies[3]).toEqual({ priority: 'low' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rolls the cache back and shows a Czech ⚠ toast with a solution when the server refuses', async () => {
     vi.stubGlobal(
       'fetch',

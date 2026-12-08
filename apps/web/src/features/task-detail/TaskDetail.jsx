@@ -8,6 +8,7 @@ import { Alert } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { ActionMenu } from '../../ui/Menu.jsx';
 import { cx } from '../../ui/cx.js';
+import { RepeatEditor } from './RepeatEditor.jsx';
 import { TaskSubtree } from './TaskSubtree.jsx';
 import styles from './TaskDetail.module.css';
 import { useTaskDetail } from './useTaskDetail.js';
@@ -119,10 +120,11 @@ function DetailBody({
     toggleDone,
     setPriority,
     setDue,
+    setRepeat,
     move,
     remove,
     subtaskCount,
-  } = useTaskDetail({ state, task, actions, readOnly, onMove, onDelete });
+  } = useTaskDetail({ state, task, today, actions, readOnly, onMove, onDelete });
   const due = task.due ? dueLabel(task.due, today, locale) : null;
 
   return (
@@ -226,6 +228,7 @@ function DetailBody({
               </>
             ) : null}
           </div>
+          <RepeatEditor task={task} readOnly={readOnly} onChange={setRepeat} />
         </div>
 
         <div>

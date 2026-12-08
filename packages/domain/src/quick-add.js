@@ -1,4 +1,5 @@
 import { addDays } from './dates.js';
+import { firstDue, repeatFromWords } from './repeat.js';
 
 /**
  * Rychlé zadání (N10): z konce názvu úkolu vyčte termín a prioritu, např.
@@ -192,16 +193,33 @@ function matchDue(words, end, today) {
   return null;
 }
 
+/** F2: nejdelší fráze opakování („každé pondělí a čtvrtek po dokončení“). */
+const MAX_REPEAT_WORDS = 8;
+
+/**
+ * F2: opakování na konci `words[0..end)` (nejdelší shoda), nebo `null`.
+ * @returns {{ start: number, repeat: import('./repeat.js').Repeat } | null}
+ */
+function matchRepeat(words, end) {
+  for (let size = Math.min(MAX_REPEAT_WORDS, end); size >= 1; size -= 1) {
+    const repeat = repeatFromWords(words.slice(end - size, end).map((w) => w.norm));
+    if (repeat) return { start: end - size, repeat };
+  }
+  return null;
+}
+
 /**
  * @param {string} text surový název z pole
  * @param {string} today místní dnešek `YYYY-MM-DD`
  * @returns {{ title: string, due: string | null, priority: QuickPriority,
- *   tokens: { kind: 'due' | 'priority', text: string }[] }}
- *   `tokens` jsou rozpoznané části v pořadí, v jakém stály v textu
+ *   repeat: import('./repeat.js').Repeat | null,
+ *   tokens: { kind: 'due' | 'priority' | 'repeat', text: string }[] }}
+ *   `tokens` jsou rozpoznané části v pořadí, v jakém stály v textu. F2: opakování bez termínu
+ *   dostane termín prvního výskytu (dnes nebo později).
  */
 export function parseQuickAdd(text, today) {
   /** @type {ReturnType<typeof parseQuickAdd>} */
-  const raw = { title: text, due: null, priority: 'none', tokens: [] };
+  const raw = { title: text, due: null, priority: 'none', repeat: null, tokens: [] };
   const trimmed = text.trim();
   const words = [...trimmed.matchAll(/\S+/g)].map((m) => ({
     start: m.index,
@@ -212,6 +230,7 @@ export function parseQuickAdd(text, today) {
 
   let end = words.length;
   let due = null;
+  let repeat = null;
   /** @type {QuickPriority} */
   let priority = 'none';
   const tokens = [];
@@ -227,6 +246,13 @@ export function parseQuickAdd(text, today) {
       cut('priority', end - 1);
       continue;
     }
+    // Opakování dřív než termín: „každý pátek“ nesmí skončit jako termín „pátek“.
+    const every = repeat === null ? matchRepeat(words, end) : null;
+    if (every) {
+      repeat = every.repeat;
+      cut('repeat', every.start);
+      continue;
+    }
     const match = due === null ? matchDue(words, end, today) : null;
     if (!match) break;
     due = match.due;
@@ -235,5 +261,6 @@ export function parseQuickAdd(text, today) {
 
   // Název by zůstal prázdný → text se nechá beze změny (celé zadání je název).
   if (end === 0 || tokens.length === 0) return raw;
-  return { title: trimmed.slice(0, words[end - 1].end), due, priority, tokens };
+  if (repeat && due === null) due = firstDue(repeat, today);
+  return { title: trimmed.slice(0, words[end - 1].end), due, priority, repeat, tokens };
 }

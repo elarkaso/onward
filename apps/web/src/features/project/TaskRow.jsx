@@ -2,6 +2,7 @@ import { LIMITS } from '@onward/domain';
 import { memo, useEffect, useId, useRef } from 'react';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
+import { repeatSummary } from '../../i18n/repeat.js';
 import { Badge } from '../../ui/Badge.jsx';
 import { IconButton } from '../../ui/Button.jsx';
 import { Checkbox } from '../../ui/Checkbox.jsx';
@@ -27,7 +28,9 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
   const due = task.due ? dueLabel(task.due, today, locale) : null;
   const overdue = due?.kind === 'overdue' && !task.done;
   const complete = progress && progress.total > 0 && progress.done === progress.total;
-  if (!priority && !due && !progress && !task.note) return null;
+  if (!priority && !due && !task.repeat && !progress && !task.note) return null;
+  // F2: význam nese skrytý text (souhrn pravidla), ikona je jen vodítko; celý souhrn je i v tooltipu.
+  const repeat = task.repeat ? repeatSummary(task.repeat, locale, task.due) : null;
 
   // Mezery mezi štítky: ve flex kontejneru se nevykreslí, ale oddělí slova v přístupném jménu
   // řádku. Skrytý text pro čtečky stojí ZA viditelným, aby viditelné štítky tvořily souvislou
@@ -50,6 +53,12 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
         <Badge tone={overdue ? 'overdue' : due.kind === 'today' && !task.done ? 'today' : 'muted'}>
           <Icon name={overdue ? 'clock' : 'cal'} />
           {due.text}
+        </Badge>
+      ) : null}{' '}
+      {repeat ? (
+        <Badge title={repeat}>
+          <Icon name="repeat" />
+          <span className="sr-only">{repeat}</span>
         </Badge>
       ) : null}{' '}
       {progress ? (
