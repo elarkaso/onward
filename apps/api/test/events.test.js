@@ -651,6 +651,69 @@ describe('GET /api/events: odvolání přihlášení (N18)', () => {
   });
 });
 
+describe('GET /api/events: tarif (F1)', () => {
+  it('účet free stream neotevře: 403 PLAN_REQUIRED, přihlášení platí dál', async () => {
+    const client = await ctx.signUp(undefined, PASSWORD, { plan: 'free' });
+    const stream = await open(client);
+    expect(stream.res.status).toBe(403);
+    expect(await problem(stream)).toMatchObject({
+      code: 'PLAN_REQUIRED',
+      issues: [{ feature: 'liveSync' }],
+    });
+    expect(ctx.app.events.size).toBe(0);
+    expect((await client.get('/api/auth/me')).statusCode).toBe(200);
+  });
+
+  it('konec placeného tarifu zavře spojení zprávou plan-required (ne odhlášením) do revalidateMs', async () => {
+    const { email, client } = await account();
+    const other = await account();
+    const stream = await open(client);
+    const keeper = await open(other.client);
+    await ctx.mongo.db
+      .collection('users')
+      .updateOne({ email }, { $set: { plan: 'paid', planUntil: new Date(Date.now() - 1000) } });
+
+    expect(await stream.next()).toEqual({ event: 'plan-required', data: { feature: 'liveSync' } });
+    expect(await stream.waitEnded()).toBe(true);
+    expect(keeper.ended).toBe(false);
+    const me = await client.get('/api/auth/me');
+    expect(me.statusCode).toBe(200);
+    expect(me.data.user.plan.id).toBe('free');
+    await keeper.close();
+  });
+
+  it('změna dat účtu, který mezitím ztratil tarif, se nedoručí: spojení skončí plan-required', async () => {
+    const app = await buildApp({
+      mongo: ctx.mongo,
+      // Časovač kontroly je vypnutý (1 h): zavřít spojení musí kontrola před doručením.
+      config: { sessionKey, cookieSecure: false, events: { revalidateMs: 3_600_000 } },
+    });
+    try {
+      const url = await listen(app);
+      const { email } = await account();
+      const client = new Client(app);
+      await client.post('/api/auth/login', { email, password: PASSWORD });
+      const stream = await openStream(url, client);
+      const user = await ctx.mongo.db.collection('users').findOne({ email });
+      await ctx.mongo.db.collection('users').updateOne({ email }, { $set: { plan: 'free' } });
+      app.events.publish({
+        ownerId: user._id,
+        projectIds: [uuid()],
+        rev: {},
+        opId: null,
+        clientId: null,
+      });
+      expect(await stream.next()).toEqual({
+        event: 'plan-required',
+        data: { feature: 'liveSync' },
+      });
+      expect(await stream.waitEnded()).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('GET /api/events: pomalý klient a konec aplikace (N18)', () => {
   it('spojení, které nečte, se po překročení fronty zahodí a uvolní', async () => {
     const raw = unreadResponse();
@@ -706,6 +769,7 @@ describe('GET /api/events: pomalý klient a konec aplikace (N18)', () => {
         await ctx.mongo.db.collection('users').findOne({}, { projection: { passwordHash: 1 } })
       ).passwordHash,
       opSeq: 0,
+      plan: 'paid',
       createdAt: new Date(),
     });
     expect((await client.post('/api/auth/login', { email, password: PASSWORD })).statusCode).toBe(

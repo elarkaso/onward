@@ -47,7 +47,7 @@ export async function* streamExport({ client, db }, ownerId, exportedAt, signal)
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
  * @param {{ ownerId: string, plan: import('@onward/domain').ImportPlan, names?: any,
- *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS,
+ *   quotas: import('./usage.js').Quotas,
  *   events?: import('../events/hub.js').EventHub, clientId?: string | null }} params
  *   N18: po potvrzení import oznámí nové projekty ostatním zařízením.
  */

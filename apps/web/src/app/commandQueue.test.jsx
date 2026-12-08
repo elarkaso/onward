@@ -736,6 +736,46 @@ describe('rejected commands (TS55)', () => {
     await waitFor(async () => expect(await storedRejected()).toEqual([]));
   });
 
+  it('F1: an offline change over a Free plan limit is rejected on delivery and explained with the plan', async () => {
+    localStorage.setItem('onward.lastUser', 'u1');
+    const writer = await openPage();
+    writer.client.setQueryData(keys.project(PROJECT), state());
+    await writer.run('task.create', taskInput('Šestý projekt navíc')).applied;
+    await waitFor(async () => expect(await stored()).toHaveLength(1));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          {
+            type: 'about:blank',
+            title: 'Forbidden',
+            status: 403,
+            code: 'QUOTA_EXCEEDED',
+            issues: [{ quota: 'tasks', limit: 1000, plan: 'free' }],
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    onlineManager.setOnline(true);
+    const tab = await openPage();
+    await tab.reload();
+    await waitFor(async () => expect(await storedRejected()).toHaveLength(1));
+    expect(await stored()).toEqual([]);
+    const [entry] = await storedRejected();
+    expect(entry).toMatchObject({ code: 'QUOTA_EXCEEDED', quota: 'tasks', plan: 'free' });
+    cleanup();
+
+    // Po obnově stránky (seznam ze zařízení) důvod pořád mluví o tarifu Free.
+    const reloaded = await openPage();
+    reloaded.renderStatus();
+    await waitFor(() => expect(statusBar()).toHaveTextContent('1 změna se neuložila'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit seznam' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Neuložené změny' });
+    expect(dialog).toHaveTextContent(/limit tarifu Free/);
+  });
+
   it('another account on the device never sees the list, and sign-out clears it', async () => {
     const tab = await rejectTwoAfterReload();
     cleanup();

@@ -7,6 +7,7 @@ import { emailHasher } from './http/audit.js';
 import { rejectCrossSite } from './http/csrf.js';
 import { registerErrorHandling } from './http/errors.js';
 import { registerAuth } from './plugins/auth.js';
+import { PLAN_IDS, planQuotas } from './plans.js';
 import authRoutes from './routes/auth.js';
 import eventRoutes from './routes/events.js';
 import opsRoutes from './routes/ops.js';
@@ -74,8 +75,14 @@ export async function buildApp({ mongo, config, logger = false }) {
     trustProxy: config.trustProxy ?? false,
   });
   app.decorate('mongo', mongo);
-  // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“).
-  app.decorate('quotas', { ...DEFAULT_QUOTAS, ...config.quotas });
+  // TS6: kvóty na objem dat účtu (příkazy, import, „Zpět“); F1: omezené tarifem účtu.
+  const instanceQuotas = { ...DEFAULT_QUOTAS, ...config.quotas };
+  app.decorate(
+    'quotasByPlan',
+    /** @type {Record<import('./plans.js').PlanId, import('./db/usage.js').Quotas>} */ (
+      Object.fromEntries(PLAN_IDS.map((plan) => [plan, planQuotas(plan, instanceQuotas)]))
+    ),
+  );
   // N18: živá synchronizace (SSE). Konec aplikace spojení ukončí dřív, než server čeká na ně.
   const events = new EventHub(mongo.db, { ...config.events, log: app.log });
   app.decorate('events', events);

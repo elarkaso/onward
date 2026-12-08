@@ -1,6 +1,7 @@
 import { SEARCH_LIMITS, addDays, localDateString } from '@onward/domain';
 import { z } from 'zod';
 import { parseInputWith } from '../http/parse.js';
+import { planRequired } from '../plans.js';
 import { dueTasks, noDueTasks, searchTasks } from '../read-models/views.js';
 
 /** „Dnes“ závisí na časovém pásmu uživatele, proto ho posílá klient. */
@@ -25,9 +26,11 @@ export default async function viewRoutes(app) {
     };
   });
 
-  // Nadcházející = od zítřka na `days` dní dopředu.
+  // Nadcházející = od zítřka na `days` dní dopředu. F1: delší rozsah než tarif účtu → 403.
   app.get('/api/views/upcoming', guarded, async (request) => {
     const query = parseInputWith(upcomingQuery, request.query);
+    const limit = request.features.upcomingDays;
+    if (query.days > limit) throw planRequired('upcomingRange', { limit });
     const day = query.today ?? localDateString();
     const until = addDays(day, query.days);
     const result = await dueTasks(db, { ownerId: request.userId, after: day, until });

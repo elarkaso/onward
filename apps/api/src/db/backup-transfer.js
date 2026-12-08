@@ -22,17 +22,16 @@ import { z } from 'zod';
 import { readBackupLines } from '../http/backup-lines.js';
 import { toDb } from './mapping.js';
 import { TX_OPTIONS, recordOperation } from './run-command.js';
-import { applyUsage } from './usage.js';
+import { applyUsage, quotaError } from './usage.js';
 
 const SORT = /** @type {const} */ ({ rank: 1, _id: 1 });
 const BATCH_SIZE = 64;
 const line = (record) => `${JSON.stringify(record)}\n`;
 const invalid = (reason) => new DomainError('IMPORT_INVALID', reason, [{ reason }]);
-const quota = (name, limit) => new DomainError('QUOTA_EXCEEDED', name, [{ quota: name, limit }]);
 const nextRank = (rank) => rankAfter(rank ? [{ _id: '', rank }] : [], undefined);
 /** @typedef {import('mongodb').Db} Db */
 /** @typedef {import('mongodb').MongoClient} MongoClient */
-/** @typedef {typeof import('./usage.js').DEFAULT_QUOTAS} Quotas */
+/** @typedef {import('./usage.js').Quotas} Quotas */
 
 /**
  * Jeden snapshot, nejprve projekt a jeho oddíly, potom úkoly v pořadí klíčů.
@@ -177,7 +176,7 @@ async function* normalizeBackup(source, quotas, usage, signal) {
   let project;
   const add = (name, n = 1) => {
     usage[name] += n;
-    if (usage[name] > quotas[name]) throw quota(name, quotas[name]);
+    if (usage[name] > quotas[name]) throw quotaError(name, quotas[name], quotas.plan);
   };
   const updatedAt = new Date().toISOString();
   for await (const raw of readBackupLines(source, byteBudget)) {
@@ -247,7 +246,7 @@ async function* normalizeBackup(source, quotas, usage, signal) {
     add('tasks');
     add('noteBytes', Buffer.byteLength(fields.note));
     if (++project.taskCount > quotas.tasksPerProject)
-      throw quota('tasksPerProject', quotas.tasksPerProject);
+      throw quotaError('tasksPerProject', quotas.tasksPerProject, quotas.plan);
     const parent = parentId ? nodeFor(parentId) : null;
     Object.assign(task, { section, parent, done: fields.done, doneAt: fields.doneAt });
     const group = parent ? `task:${parent.id}` : `section:${section.id}`;

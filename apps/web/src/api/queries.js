@@ -14,9 +14,9 @@ export function useAuthConfig() {
   });
 }
 
-/** Přihlášený uživatel, nebo `null`. */
-export function useMe() {
-  return useQuery({
+/** Dotaz na přihlášeného uživatele (`null` = nepřihlášen). */
+function meQueryOptions() {
+  return {
     queryKey: keys.me,
     queryFn: async ({ signal }) => {
       try {
@@ -29,7 +29,64 @@ export function useMe() {
     },
     staleTime: Infinity,
     retry: false,
+  };
+}
+
+/** Přihlášený uživatel, nebo `null`. */
+export function useMe() {
+  return useQuery(meQueryOptions());
+}
+
+/**
+ * F1: tarif účtu, jeho kvóty a čerpání (`/api/auth/plan`). Tarif se mění mimo aplikaci (konec
+ * zkušební doby, správce přes CLI), proto se po minutě načte znovu (návrat do okna, nová stránka).
+ */
+export function planQueryOptions() {
+  return {
+    queryKey: keys.plan,
+    /** @returns {Promise<PlanInfo>} */
+    queryFn: ({ signal }) => api.get('/api/auth/plan', { signal }),
+    staleTime: 60_000,
+  };
+}
+
+/**
+ * @typedef {{ id: 'free' | 'paid', trial: boolean, until: string | null,
+ *   features: { liveSync: boolean, upcomingDays: number } }} Plan
+ * @typedef {{ plan: Plan, quotas: Record<string, number>, usage: Record<string, number> }} PlanInfo
+ */
+
+/**
+ * F1: tarif přihlášeného účtu z posledního načtení (`/api/auth/plan`), do té doby z přihlášení
+ * (`/api/auth/me`). Volba `{ refresh: true }` načte čerpání znovu při každém zobrazení.
+ * @param {{ refresh?: boolean }} [options]
+ */
+export function usePlan({ refresh = false } = {}) {
+  // Jen čte přihlášeného uživatele z cache (načítá ho AuthGate), sám ho nenačítá.
+  const { data } = useQuery({ ...meQueryOptions(), enabled: false });
+  const user = /** @type {{ plan?: Plan } | null | undefined} */ (data);
+  const query = useQuery({
+    ...planQueryOptions(),
+    ...(refresh ? { staleTime: 0 } : {}),
+    enabled: Boolean(user),
   });
+  return {
+    /** @type {Plan | undefined} */
+    plan: query.data?.plan ?? user?.plan,
+    query,
+  };
+}
+
+/**
+ * Tarif z cache bez Reactu (živá synchronizace). `undefined` = zatím neznámý.
+ * @param {import('@tanstack/react-query').QueryClient} queryClient
+ * @returns {Plan | undefined}
+ */
+export function cachedPlan(queryClient) {
+  return (
+    /** @type {PlanInfo | undefined} */ (queryClient.getQueryData(keys.plan))?.plan ??
+    /** @type {{ plan?: Plan } | null | undefined} */ (queryClient.getQueryData(keys.me))?.plan
+  );
 }
 
 /** TS7: přihlášená zařízení (toto první). */

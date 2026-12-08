@@ -13,7 +13,7 @@ export default async function opsRoutes(app) {
     return undoOperation(app.mongo, {
       ownerId: request.userId,
       opId,
-      quotas: app.quotas,
+      quotas: request.quotas,
       events: app.events,
       clientId: clientIdOf(request),
     });

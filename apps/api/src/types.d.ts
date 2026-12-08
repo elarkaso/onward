@@ -1,13 +1,15 @@
 // TS17: typy pro kontrolu JSDoc v API: dekorace Fastify (app.js, plugins/auth.js) a dokumenty
 // MongoDB.
 import type { Collection, CollectionOptions, Db, MongoClient } from 'mongodb';
-import type { DEFAULT_QUOTAS } from './db/usage.js';
+import type { Quotas } from './db/usage.js';
 import type { EventHub } from './events/hub.js';
+import type { PLANS, PlanId } from './plans.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
     mongo: { client: MongoClient; db: Db };
-    quotas: typeof DEFAULT_QUOTAS;
+    /** F1: kvóty účtu podle tarifu (kvóty instance omezené tarifem). */
+    quotasByPlan: Record<PlanId, Quotas>;
     /** N18: spojení SSE a rozesílání změn. */
     events: EventHub;
     /** TS48: strop současně platných přihlášení jednoho účtu (`signIn`). */
@@ -26,6 +28,10 @@ declare module 'fastify' {
     sessionId?: string;
     /** Verze přihlašovacích údajů ověřená pro tuto relaci (TS37). */
     credentialVersion?: number;
+    /** F1: tarif účtu v okamžiku požadavku a jeho funkce a kvóty (nastaví `requireUser`). */
+    plan?: PlanId;
+    features?: (typeof PLANS)[PlanId]['features'];
+    quotas?: Quotas;
   }
 }
 
@@ -39,7 +45,10 @@ interface UserDoc {
   credentialVersion?: number;
   /** TS6: využití účtu */
   usage?: Record<string, number>;
-  createdAt: Date;
+  /** F1: tarif (`free` / `paid`), konec placeného tarifu a zkušební doby (plans.js) */
+  plan?: PlanId;
+  planUntil?: Date | null;
+  trialUntil?: Date | null;
 }
 
 /** `sessions` (TS7) */

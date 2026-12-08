@@ -44,14 +44,21 @@ export function useApp(config = {}, { logger = false } = {}) {
     await ctx.mongo?.client.close();
   });
 
-  /** Založí uživatele přímo v DB (jako CLI) a vrátí přihlášeného klienta. */
-  ctx.signUp = async (email = `${uuid()}@test.cz`, password = 'heslo-123') => {
+  /**
+   * Založí uživatele přímo v DB (jako CLI) a vrátí přihlášeného klienta. F1: účet má tarif
+   * `paid` bez konce (kvóty instance, všechny funkce); `fields` přepíše pole účtu (tarif).
+   */
+  ctx.signUp = async (email = `${uuid()}@test.cz`, password = 'heslo-123', fields = {}) => {
     await ctx.mongo.db.collection('users').insertOne({
       _id: uuid(),
       email,
       passwordHash: await hash(password),
       opSeq: 0,
       createdAt: new Date(),
+      plan: 'paid',
+      planUntil: null,
+      trialUntil: null,
+      ...fields,
     });
     const client = new Client(ctx.app);
     const res = await client.post('/api/auth/login', { email, password });

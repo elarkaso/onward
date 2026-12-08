@@ -1,6 +1,11 @@
 import { COLLECTIONS, DomainError } from '@onward/domain';
 
 /**
+ * Kvóty účtu: kvóty instance omezené tarifem (`planQuotas`, F1). `plan` jde do chyby.
+ * @typedef {typeof DEFAULT_QUOTAS & { plan?: import('../plans.js').PlanId }} Quotas
+ */
+
+/**
  * TS6: kvóty na objem dat jednoho účtu. Jeden uživatel tak nezaplní databázi a
  * nezpomalí ostatním API. Hodnoty jde změnit proměnnými `QUOTA_*` (config.js).
  */
@@ -77,7 +82,7 @@ export async function assertProjectTaskQuota(db, ownerId, state, changes, sessio
     const count = await db
       .collection('tasks')
       .countDocuments({ ownerId, projectId }, { session, limit: limit + 1 });
-    if (count > limit) throw quotaError('tasksPerProject', limit, projectId);
+    if (count > limit) throw quotaError('tasksPerProject', limit, quotas.plan, projectId);
   }
 }
 
@@ -107,7 +112,7 @@ export async function applyUsage(db, ownerId, delta, session, quotas) {
     if (!user) return;
   }
   for (const field of growing) {
-    if (user.usage[field] > quotas[field]) throw quotaError(field, quotas[field]);
+    if (user.usage[field] > quotas[field]) throw quotaError(field, quotas[field], quotas.plan);
   }
 }
 
@@ -163,7 +168,8 @@ export async function measureRetention(db, ownerId, session) {
  * ho nesníží, proto se nad stropem před odmítnutím přeměří z dat.
  * Účet bez počítadel se změří celý (transakce už vidí vlastní zápisy).
  * @param {Partial<Record<'retainedBytes' | 'receipts', number>>} delta
- * @param {Partial<Record<'retainedBytes' | 'receipts', number | undefined>>} [enforce]
+ * @param {Partial<Record<'retainedBytes' | 'receipts', number | undefined>> & { plan?: string }} [enforce]
+ *   `plan` = tarif účtu do chyby (F1)
  */
 export async function applyRetention(db, ownerId, delta, session, enforce = {}) {
   const inc = Object.fromEntries(
@@ -205,12 +211,16 @@ export async function applyRetention(db, ownerId, delta, session, enforce = {}) 
       user.usage = { ...user.usage, ...fresh };
       measured = true;
     }
-    if (user.usage[field] > limit) throw quotaError(field, limit);
+    if (user.usage[field] > limit) throw quotaError(field, limit, enforce.plan);
   }
 }
 
-function quotaError(quota, limit, projectId) {
+/**
+ * Chyba překročené kvóty. F1: `plan` = tarif účtu, web podle něj vysvětlí limit tarifu.
+ * @param {string} quota @param {number} limit @param {string} [plan] @param {string} [projectId]
+ */
+export function quotaError(quota, limit, plan, projectId) {
   return new DomainError('QUOTA_EXCEEDED', `quota ${quota} (${limit}) exceeded`, [
-    { quota, limit, ...(projectId ? { projectId } : {}) },
+    { quota, limit, ...(plan ? { plan } : {}), ...(projectId ? { projectId } : {}) },
   ]);
 }

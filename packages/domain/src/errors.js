@@ -28,6 +28,8 @@ export const ERROR_CODES = /** @type {const} */ ({
   RATE_LIMITED: 'RATE_LIMITED',
   // TS6: účet dosáhl kvóty serveru (projekty, oddíly, úkoly, úkoly v projektu, poznámky).
   QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
+  // F1: funkce patří jen placenému tarifu (`issues[0].feature`).
+  PLAN_REQUIRED: 'PLAN_REQUIRED',
   // TS9: změnový požadavek z cizího webu (Sec-Fetch-Site / Origin).
   CROSS_SITE: 'CROSS_SITE',
   COMMAND_EXPIRED: 'COMMAND_EXPIRED',
@@ -58,6 +60,7 @@ export const HTTP_STATUS = {
   WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
   QUOTA_EXCEEDED: 403,
+  PLAN_REQUIRED: 403,
   CROSS_SITE: 403,
   COMMAND_EXPIRED: 409,
   COMMAND_KEY_CONFLICT: 409,

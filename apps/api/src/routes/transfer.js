@@ -125,7 +125,7 @@ export default async function transferRoutes(app) {
         ownerId: request.userId,
         plan,
         names,
-        quotas: app.quotas,
+        quotas: request.quotas,
         events: app.events,
         clientId: clientIdOf(request),
       });
@@ -158,7 +158,7 @@ export default async function transferRoutes(app) {
         const result = await importBackup(app.mongo, {
           ownerId,
           source: addAbortSignal(signal, request.body),
-          quotas: app.quotas,
+          quotas: request.quotas,
           signal,
           events: app.events,
           clientId: clientIdOf(request),

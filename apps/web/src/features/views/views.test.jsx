@@ -75,10 +75,12 @@ const todayView = (tasks) => json({ today: TODAY, tasks, truncated: false });
 /** Řádky v pohledu „Dnes“ ukazují data z cache: příkazy je mění přes optimistickou změnu. */
 const renderToday = () => renderWith(<TodayPage />);
 
-function renderWith(element, path = '/') {
+/** `me` = přihlášený uživatel v cache (F1: jeho tarif). */
+function renderWith(element, path = '/', me = undefined) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Jako v aplikaci (app/queryClient.js): odeslání a společné zpracování příkazů.
   registerCommandDefaults(queryClient);
+  if (me) queryClient.setQueryData(['me'], me);
   const router = createMemoryRouter(
     [
       { path: '/', element },
@@ -389,6 +391,38 @@ describe('UpcomingPage range (N23)', () => {
     renderWith(<UpcomingPage />);
     await userEvent.click(await screen.findByRole('radio', { name: '7 dní' }));
     expect(JSON.parse(localStorage.getItem('onward.upcomingRange')).state.days).toBe(7);
+  });
+
+  it('F1: Free plan disables ranges over its limit, explains why and uses the longest allowed one', async () => {
+    const free = {
+      id: 'free',
+      trial: false,
+      until: null,
+      features: { liveSync: false, upcomingDays: 14 },
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) =>
+        String(url).startsWith('/api/auth/plan')
+          ? json({ plan: free, quotas: {}, usage: {} })
+          : respond(daysInUrl(url), []),
+      );
+    // Uložená volba z doby placeného tarifu zůstává, jen se nepoužije.
+    useUpcomingRangeStore.setState({ days: 30 });
+    renderWith(<UpcomingPage />, '/', { id: 'u1', email: 'ja@onward.cz', plan: free });
+    expect(await screen.findByText('0 úkolů v příštích 14 dnech')).toBeVisible();
+    const viewCalls = fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('/api/views/'));
+    expect(viewCalls.map(([url]) => daysInUrl(url))).toEqual([14]);
+
+    const range = screen.getByRole('radiogroup', { name: 'Rozsah nadcházejících úkolů' });
+    expect(within(range).getByRole('radio', { name: '14 dní' })).toBeChecked();
+    expect(within(range).getByRole('radio', { name: '30 dní' })).toBeDisabled();
+    expect(range).toHaveAccessibleDescription(/Tarif Free ukazuje nejvýš 14 dní dopředu/);
+    expect(screen.getByRole('link', { name: 'Tarif a limity účtu' })).toHaveAttribute(
+      'href',
+      '/ucet',
+    );
+    expect(useUpcomingRangeStore.getState().days).toBe(30);
   });
 
   it('English: range options, subtitle and empty text per range', async () => {

@@ -12,3 +12,25 @@ describe('errorMessage: kvóty (TS46)', () => {
     expect(generic).not.toBe(quota('retainedBytes'));
   });
 });
+
+describe('errorMessage: tarif (F1)', () => {
+  it('limit tarifu Free radí placený tarif, limit serveru ne; zadržená data mají přednost', () => {
+    const free = errorMessage({
+      code: 'QUOTA_EXCEEDED',
+      issues: [{ quota: 'tasks', plan: 'free' }],
+    });
+    const paid = errorMessage({
+      code: 'QUOTA_EXCEEDED',
+      issues: [{ quota: 'tasks', plan: 'paid' }],
+    });
+    expect(free).toMatch(/tarifu Free|Free plan/);
+    expect(paid).toBe(errorMessage({ code: 'QUOTA_EXCEEDED' }));
+    expect(
+      errorMessage({ code: 'QUOTA_EXCEEDED', issues: [{ quota: 'retainedBytes', plan: 'free' }] }),
+    ).toMatch(/koš|trash/i);
+  });
+
+  it('funkce placeného tarifu má vlastní text', () => {
+    expect(errorMessage({ code: 'PLAN_REQUIRED' })).toMatch(/placenému tarifu|paid plan/);
+  });
+});

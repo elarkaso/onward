@@ -165,4 +165,57 @@ describe('live changes (N18)', () => {
       expect(stream.readyState).toBe(Stream.CLOSED);
     },
   );
+
+  describe('plan (F1)', () => {
+    const plan = (liveSync) => ({
+      id: liveSync ? 'paid' : 'free',
+      trial: false,
+      until: null,
+      features: { liveSync, upcomingDays: liveSync ? 90 : 14 },
+    });
+    const planInfo = (liveSync) => ({ plan: plan(liveSync), quotas: {}, usage: {} });
+
+    it('a Free account opens no stream; it connects once the cached plan includes live sync', async () => {
+      stop();
+      Stream.instances.length = 0;
+      client.setQueryData(keys.me, { id: 'alice', plan: plan(false) });
+      stop = subscribeLiveChanges(client);
+      expect(Stream.instances).toHaveLength(0);
+
+      client.setQueryData(keys.plan, planInfo(true));
+      expect(Stream.instances).toHaveLength(1);
+      client.setQueryData(keys.plan, planInfo(false));
+      expect(Stream.instances[0].readyState).toBe(Stream.CLOSED);
+    });
+
+    it('plan-required closes the stream without signing out and stays closed while the plan is Free', async () => {
+      const fetchSpy = vi.fn(async (_url) => Response.json(planInfo(false)));
+      vi.stubGlobal('fetch', fetchSpy);
+      const stream = Stream.instances[0];
+      stream.dispatchEvent(new Event('plan-required'));
+      expect(stream.readyState).toBe(Stream.CLOSED);
+      await waitFor(() => expect(client.getQueryData(keys.plan)).toEqual(planInfo(false)));
+      expect(fetchSpy.mock.calls[0][0]).toBe('/api/auth/plan');
+      expect(client.getQueryData(keys.me)).toEqual({ id: 'alice' });
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      expect(Stream.instances).toHaveLength(1);
+    });
+
+    it('a refused stream (403) checks the plan and does not retry for a Free account', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      try {
+        vi.stubGlobal('fetch', async () => Response.json(planInfo(false)));
+        const stream = Stream.instances[0];
+        stream.close();
+        stream.dispatchEvent(new Event('error'));
+        await vi.waitFor(() => expect(client.getQueryData(keys.plan)).toEqual(planInfo(false)));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(Stream.instances).toHaveLength(1);
+        expect(client.getQueryData(keys.me)).toEqual({ id: 'alice' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

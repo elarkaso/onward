@@ -70,3 +70,31 @@
     padding: var(--space-4);
   }
 }
+
+/* F1: tarif a využití limitů */
+.planName {
+  font-weight: var(--font-weight-semibold);
+}
+.subheading {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+  font-weight: var(--font-weight-semibold);
+}
+.usage {
+  margin: 0;
+  display: grid;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+.usageRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.usageRow dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  text-align: end;
+}

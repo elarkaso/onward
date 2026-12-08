@@ -198,6 +198,15 @@ Příkazy počítají s uživatelem `onward` a adresářem `/srv/onward`. Promě
 
    Týž příkaz nastaví nové heslo existujícímu účtu (zapomenuté heslo) a odhlásí jeho zařízení.
 
+   Nový účet (z registrace i z tohoto příkazu) má tarif Free se 14denní zkušební dobou placeného tarifu. Tarif nastaví správce, dokud aplikace nemá platby; platí hned a data se při přechodu nemažou:
+
+   ```sh
+   docker compose exec api node apps/api/src/cli/set-plan.js --email ja@example.cz --plan paid
+   docker compose exec api node apps/api/src/cli/set-plan.js --email ja@example.cz --plan paid --until 2027-12-31
+   docker compose exec api node apps/api/src/cli/set-plan.js --email ja@example.cz --plan free
+   docker compose exec api node apps/api/src/cli/set-plan.js --email ja@example.cz   # jen vypíše tarif
+   ```
+
 10. **Záloha a monitoring**
 
     ```sh

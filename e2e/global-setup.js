@@ -34,6 +34,10 @@ export default async function globalSetup() {
       passwordHash: await hash(E2E_USER.password),
       opSeq: 0,
       createdAt: new Date(),
+      // F1: scénáře pokrývají i placené funkce (živá synchronizace, Nadcházející na 30 dní).
+      plan: 'paid',
+      planUntil: null,
+      trialUntil: null,
     });
   } finally {
     await client.close();

@@ -27,6 +27,9 @@ export default {
     'views.upcoming.emptyText': 'V příštích {days} dnech nemá žádný otevřený úkol termín.',
     'views.upcoming.range': 'Rozsah nadcházejících úkolů',
     'views.upcoming.rangeOption': '{days} dní',
+    'views.upcoming.planNote':
+      'Tarif Free ukazuje nejvýš {days} dní dopředu, delší rozsah patří placenému tarifu.',
+    'views.upcoming.planLink': 'Tarif a limity účtu',
 
     // ---------- Bez termínu (N27) ----------
     'views.noDue.title': 'Bez termínu',
@@ -96,6 +99,9 @@ export default {
     'views.upcoming.emptyText': 'No open task is due in the next {days} days.',
     'views.upcoming.range': 'Upcoming range',
     'views.upcoming.rangeOption': '{days} days',
+    'views.upcoming.planNote':
+      'The Free plan shows at most {days} days ahead; a longer range is part of the paid plan.',
+    'views.upcoming.planLink': 'Account plan and limits',
 
     // ---------- No due date (N27) ----------
     'views.noDue.title': 'No due date',

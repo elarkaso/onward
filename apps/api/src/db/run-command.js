@@ -59,7 +59,7 @@ const CREATED_IN = {
  *   requestId?: string | string[],
  *   events?: import('../events/hub.js').EventHub, clientId?: string | null,
  *   afterWrite?: (session: import('mongodb').ClientSession) => Promise<void>,
- *   quotas: typeof import('./usage.js').DEFAULT_QUOTAS }} params
+ *   quotas: import('./usage.js').Quotas }} params
  *   `opFields` se přidají do záznamu operace, `afterWrite` běží ve stejné transakci po zápisu
  *   (koš: označí položku jako obnovenou; když hodí chybu, celá transakce se zruší).
  *   `quotas` = kvóty účtu (TS6), ověří je `writeChanges`.
@@ -104,6 +104,7 @@ export async function runCommand(
             // TS46: počet potvrzení na účet je omezený (replay nic nepřidává, vrací se dřív).
             await applyRetention(db, ownerId, { receipts: 1 }, session, {
               receipts: quotas.receipts,
+              plan: quotas.plan,
             });
           }
           return result;
@@ -340,7 +341,7 @@ export async function recordOperation(
     ownerId,
     { retainedBytes: retainedBytes + chunkBytes - freed },
     session,
-    quotas ? { retainedBytes: quotas.retainedBytes } : {},
+    quotas ? { retainedBytes: quotas.retainedBytes, plan: quotas.plan } : {},
   );
   return opId;
 }

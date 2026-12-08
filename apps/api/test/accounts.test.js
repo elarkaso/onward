@@ -24,7 +24,12 @@ describe('registrace (N11)', () => {
     const client = new Client(ctx.app);
     const res = await register(client, ' Nova@Onward.cz ');
     expect(res.statusCode).toBe(200);
-    expect(res.data.user).toEqual({ id: expect.any(String), email: 'nova@onward.cz' });
+    // F1: nový účet má zkušební dobu placeného tarifu.
+    expect(res.data.user).toEqual({
+      id: expect.any(String),
+      email: 'nova@onward.cz',
+      plan: expect.objectContaining({ id: 'paid', trial: true }),
+    });
     expect((await client.get('/api/auth/me')).data.user.email).toBe('nova@onward.cz');
     expect((await client.get('/api/projects')).data.projects).toEqual([]);
     expect((await client.get('/api/auth/config')).data).toEqual({

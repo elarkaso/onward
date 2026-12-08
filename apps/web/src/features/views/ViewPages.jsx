@@ -1,5 +1,6 @@
 import { Label, Radio, RadioGroup } from 'react-aria-components';
-import { useView } from '../../api/queries.js';
+import { Link } from 'react-router';
+import { usePlan, useView } from '../../api/queries.js';
 import { useToday } from '../../api/today.js';
 import { LoadingMessage } from '../../app/LoadingMessage.jsx';
 import { PageHeader } from '../../app/PageHeader.jsx';
@@ -109,22 +110,48 @@ export function TodayPage() {
   );
 }
 
-/** N23: přepínač rozsahu „Nadcházejících“ (7 / 14 / 30 dní); volba se pamatuje v zařízení. */
-function RangeSwitcher() {
-  const t = useT();
+const PLAN_NOTE_ID = 'upcoming-plan-note';
+
+/**
+ * F1: rozsah „Nadcházejících“, který tarif účtu dovoluje. Uložená volba zůstává (po přechodu
+ * na placený tarif platí znovu), jen se místo ní použije nejdelší dovolený rozsah.
+ */
+function useUpcomingRange() {
   const days = useUpcomingRangeStore((s) => s.days);
+  const { plan } = usePlan();
+  const max = plan?.features.upcomingDays ?? Infinity;
+  const allowed = UPCOMING_RANGES.filter((range) => range <= max);
+  return {
+    range: days <= max ? days : (allowed.at(-1) ?? UPCOMING_RANGES[0]),
+    max,
+    locked: allowed.length < UPCOMING_RANGES.length,
+  };
+}
+
+/**
+ * N23: přepínač rozsahu „Nadcházejících“ (7 / 14 / 30 dní); volba se pamatuje v zařízení.
+ * F1: rozsah nad limit tarifu je vypnutý a popsaný poznámkou pod záhlavím.
+ */
+function RangeSwitcher({ range: value, max, locked }) {
+  const t = useT();
   const setDays = useUpcomingRangeStore((s) => s.setDays);
   return (
     <RadioGroup
-      value={String(days)}
-      onChange={(value) => setDays(Number(value))}
+      value={String(value)}
+      onChange={(next) => setDays(Number(next))}
       orientation="horizontal"
       className={segmented.group}
+      aria-describedby={locked ? PLAN_NOTE_ID : undefined}
     >
       <Label className="sr-only">{t('views.upcoming.range')}</Label>
       <div className={segmented.segments}>
         {UPCOMING_RANGES.map((range) => (
-          <Radio key={range} value={String(range)} className={segmented.segment}>
+          <Radio
+            key={range}
+            value={String(range)}
+            className={segmented.segment}
+            isDisabled={range > max}
+          >
             {t('views.upcoming.rangeOption', { days: range })}
           </Radio>
         ))}
@@ -137,7 +164,8 @@ function RangeSwitcher() {
 export function UpcomingPage() {
   const t = useT();
   const locale = useLocale();
-  const range = useUpcomingRangeStore((s) => s.days);
+  const limits = useUpcomingRange();
+  const { range } = limits;
   const query = useView('upcoming', range);
   const currentDay = useToday();
   const today = query.data?.today ?? currentDay;
@@ -152,10 +180,16 @@ export function UpcomingPage() {
       <PageHeader
         title={t('views.upcoming.title')}
         subtitle={subtitle}
-        actions={<RangeSwitcher />}
+        actions={<RangeSwitcher {...limits} />}
       />
       <main className={styles.body}>
         <div className={styles.narrow}>
+          {limits.locked ? (
+            <p id={PLAN_NOTE_ID} className={styles.planNote}>
+              {t('views.upcoming.planNote', { days: limits.max })}{' '}
+              <Link to="/ucet">{t('views.upcoming.planLink')}</Link>
+            </p>
+          ) : null}
           <ViewBody query={query}>
             {(data) =>
               data.tasks.length === 0 ? (

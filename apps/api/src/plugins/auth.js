@@ -4,6 +4,7 @@ import { DomainError } from '@onward/domain';
 import { DEFAULT_MAX_SESSIONS_PER_USER } from '../config.js';
 import { attemptLimiter } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
+import { PLANS, effectivePlan } from '../plans.js';
 import { describeDevice } from '../security/device.js';
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
@@ -94,7 +95,8 @@ export async function registerAuth(
   /**
    * preHandler pro chráněné trasy: bez platného přihlášení 401. Odvolané přihlášení (TS3)
    * má vlastní kód `SESSION_REVOKED`: klient podle něj smaže data uložená v zařízení
-   * stejně jako u jiné 401, jen na přihlášení vysvětlí proč.
+   * stejně jako u jiné 401, jen na přihlášení vysvětlí proč. F1: nastaví i tarif účtu
+   * (`request.plan`, jeho funkce `request.features` a kvóty `request.quotas`).
    */
   app.decorate('requireUser', async (request) => {
     const sid = request.session.get('sid');
@@ -110,7 +112,11 @@ export async function registerAuth(
               from: 'users',
               localField: 'userId',
               foreignField: '_id',
-              pipeline: [{ $project: { _id: 0, credentialVersion: 1 } }],
+              pipeline: [
+                {
+                  $project: { _id: 0, credentialVersion: 1, plan: 1, planUntil: 1, trialUntil: 1 },
+                },
+              ],
               as: 'account',
             },
           },
@@ -125,6 +131,10 @@ export async function registerAuth(
     request.userId = session.userId;
     request.sessionId = sid;
     request.credentialVersion = session.credentialVersion ?? 0;
+    // F1: tarif platí podle databáze v okamžiku požadavku (změna přes CLI platí hned).
+    request.plan = effectivePlan(user);
+    request.features = PLANS[request.plan].features;
+    request.quotas = app.quotasByPlan[request.plan];
     userRequests.hit(session.userId);
     const now = new Date();
     if (now.getTime() - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {

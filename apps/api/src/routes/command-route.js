@@ -19,7 +19,7 @@ export function commandHandler(app, type, resolveScope) {
       ownerId: request.userId,
       input,
       requestId: request.headers['idempotency-key'],
-      quotas: app.quotas,
+      quotas: request.quotas,
       events: app.events,
       clientId: clientIdOf(request),
       resolveScope: (parsed, session) => resolveScope(parsed, { ownerId: request.userId, session }),

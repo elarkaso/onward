@@ -17,8 +17,9 @@ import { showToast } from '../undo/store.js';
 import { finishSignOut } from '../auth/session.js';
 import styles from './AccountPage.module.css';
 import { Devices } from './Devices.jsx';
+import { Plan } from './Plan.jsx';
 
-/** N11: účet. Změna hesla, přihlášená zařízení (TS7) a smazání účtu i se všemi daty. */
+/** N11: účet. F1: tarif a využití limitů. Změna hesla, přihlášená zařízení (TS7) a smazání účtu i se všemi daty. */
 export function AccountPage() {
   const t = useT();
   const { data: user } = useMe();
@@ -31,6 +32,7 @@ export function AccountPage() {
         subtitle={user ? t('account.signedInAs', { email: user.email }) : undefined}
       />
       <main className={styles.body}>
+        <Plan />
         <ChangePassword />
         <Devices />
         <section className={styles.card} aria-labelledby="account-delete">

@@ -8,6 +8,7 @@ import {
 import { signOutOnUnauthorized } from '../features/auth/session.js';
 import { api, isOwnChange } from './client.js';
 import { invalidateDerived, keys } from './keys.js';
+import { cachedPlan } from './queries.js';
 
 const MAX_PROJECTS = 64;
 const MIN_RETRY_MS = 1000;
@@ -17,6 +18,8 @@ const MAX_RETRY_MS = 30_000;
  * N18: zpráva říká, co znovu načíst; nikdy nenahrazuje data projektu. Změny mezi
  * dvěma spojeními dožene nové `open`. Dokud má karta rozpracované příkazy (i offline),
  * sloučí čekající oznámení, aby čtením nepřepsala jejich optimistický stav.
+ * F1: jen s tarifem, který živou synchronizaci obsahuje; bez něj se data načtou jako dřív
+ * při návratu do okna a obnovení stránky.
  * @param {import('@tanstack/react-query').QueryClient} client
  */
 export function subscribeLiveChanges(client) {
@@ -69,6 +72,7 @@ export function subscribeLiveChanges(client) {
     disconnect();
     unsubscribeNetwork();
     unsubscribeMutations();
+    unsubscribePlan();
     unsubscribeAccount();
     unsubscribeLogout();
   }
@@ -82,7 +86,7 @@ export function subscribeLiveChanges(client) {
   }
 
   function connect() {
-    if (!current() || source || !onlineManager.isOnline()) return;
+    if (!current() || source || !onlineManager.isOnline() || !liveSyncAllowed()) return;
     const stream = new EventSource('/api/events');
     source = stream;
     const active = () => current() && source === stream;
@@ -116,9 +120,17 @@ export function subscribeLiveChanges(client) {
     stream.addEventListener('session-revoked', () => {
       if (active()) revoke('SESSION_REVOKED');
     });
+    // F1: tarif účtu živou synchronizaci už nemá. Přihlášení platí dál; spojení zůstane zavřené,
+    // dokud tarif v cache neřekne jinak (načtení tarifu níže).
+    stream.addEventListener('plan-required', () => {
+      if (!active()) return;
+      disconnect();
+      void loadPlan().catch(() => {});
+    });
     stream.addEventListener('error', () => {
       // Dočasný výpadek EventSource řeší sám. Po odmítnutí HTTP je ale stream uzavřený
-      // trvale a neukáže stav odpovědi: ověřit relaci, jinak zkusit spojení s odstupem.
+      // trvale a neukáže stav odpovědi: ověřit relaci (a F1 tarif), jinak zkusit spojení
+      // s odstupem.
       if (!active() || stream.readyState !== EventSource.CLOSED) return;
       const retry = () => {
         if (!active()) return;
@@ -126,15 +138,41 @@ export function subscribeLiveChanges(client) {
         timer = setTimeout(connect, delay);
         delay = Math.min(delay * 2, MAX_RETRY_MS);
       };
-      void api.get('/api/auth/me', { signal: lifetime.signal }).then(retry, (error) => {
-        if (!active()) return;
-        if (error.status === 401) revoke(error.code);
-        else retry();
-      });
+      loadPlan().then(
+        () => {
+          if (!active()) return;
+          if (liveSyncAllowed()) retry();
+          else source = null; // 403 PLAN_REQUIRED: čekat na změnu tarifu
+        },
+        (error) => {
+          if (!active()) return;
+          if (error.status === 401) revoke(error.code);
+          else retry();
+        },
+      );
     });
   }
 
+  /** F1: živá synchronizace je funkce placeného tarifu; neznámý tarif = zkusit to. */
+  function liveSyncAllowed() {
+    return cachedPlan(client)?.features.liveSync !== false;
+  }
+
+  /** Načte tarif ze serveru do cache (401 = přihlášení neplatí). */
+  async function loadPlan() {
+    const info = await api.get('/api/auth/plan', { signal: lifetime.signal });
+    if (current()) client.setQueryData(keys.plan, info);
+  }
+
   const unsubscribeMutations = client.getMutationCache().subscribe(queueRefresh);
+  // F1: změna tarifu v cache (stránka Účet, sonda po odmítnutí, přihlášení) spojení otevře nebo zavře.
+  const unsubscribePlan = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const key = event.query.queryKey[0];
+    if (key !== 'plan' && key !== 'me') return;
+    if (liveSyncAllowed()) connect();
+    else disconnect();
+  });
   const unsubscribeNetwork = onlineManager.subscribe((online) => {
     if (online) connect();
     else disconnect();

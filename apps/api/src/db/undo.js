@@ -12,7 +12,7 @@ import { applyUsage, usageDelta } from './usage.js';
  * už vrátit nejde (409 UNDO_STALE). Opakování (redo) MVP nemá.
  *
  * @param {{ client: import('mongodb').MongoClient, db: import('mongodb').Db }} mongo
- * @param {{ ownerId: string, opId: string, quotas: typeof import('./usage.js').DEFAULT_QUOTAS,
+ * @param {{ ownerId: string, opId: string, quotas: import('./usage.js').Quotas,
  *   events?: import('../events/hub.js').EventHub, clientId?: string | null }} params
  *   N18: událost „Zpět“ má `opId: null`. Původní `opId` zná zařízení, které operaci provedlo,
  *   a jeho vlastní dedup by změnu z jiného zařízení ignoroval.

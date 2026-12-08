@@ -43,3 +43,9 @@
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+/* F1: volba mimo tarif (Nadcházející na 30 dní): přeškrtnutá, ne jen světlejší. */
+.segment[data-disabled] {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}

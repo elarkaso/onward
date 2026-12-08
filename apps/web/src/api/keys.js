@@ -4,6 +4,8 @@ export const keys = {
   authConfig: ['auth-config'],
   /** TS7: přihlášená zařízení (stránka Účet). */
   sessions: ['sessions'],
+  /** F1: tarif účtu, kvóty a čerpání (stránka Účet, placené funkce). */
+  plan: ['plan'],
   /** Souhrny projektů pro S1, S4, navigaci a D3. */
   projects: (status) => ['projects', status],
   allProjects: ['projects'],

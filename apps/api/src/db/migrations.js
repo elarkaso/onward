@@ -74,6 +74,18 @@ export const MIGRATIONS = [
         { $unset: { sessionVersion: '', legacySessionsDisabled: '' } },
       ),
   },
+  {
+    id: 'f1-account-plan',
+    description:
+      'F1: tarif účtu; účty z doby před tarify dostanou `paid` bez konce (nic se jim nezhorší)',
+    up: (db) =>
+      db
+        .collection('users')
+        .updateMany(
+          { plan: { $exists: false } },
+          { $set: { plan: 'paid', planUntil: null, trialUntil: null } },
+        ),
+  },
 ];
 
 /**

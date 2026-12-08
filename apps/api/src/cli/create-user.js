@@ -13,6 +13,7 @@ import { hash } from '@node-rs/argon2';
 import { PASSWORD_MIN_LENGTH, loginSchema } from '@onward/domain';
 import { readMongoUrl } from '../config.js';
 import { connectMongo, ensureIndexes } from '../db/mongo.js';
+import { newAccountPlan } from '../plans.js';
 import { isWeakPassword } from '../security/passwords.js';
 
 function usage() {
@@ -61,12 +62,20 @@ try {
   await ensureIndexes(mongo.db);
   const passwordHash = await hash(password); // argon2id s bezpečnými výchozími parametry
   const users = mongo.db.collection('users');
+  const now = new Date();
   const { value: user, lastErrorObject } = await users.findOneAndUpdate(
     { email },
     {
       $set: { passwordHash },
       $inc: { credentialVersion: 1 },
-      $setOnInsert: { _id: randomUUID(), email, opSeq: 0, createdAt: new Date() },
+      // F1: nový účet má tarif free se zkušební dobou placeného tarifu (existující se nemění).
+      $setOnInsert: {
+        _id: randomUUID(),
+        email,
+        opSeq: 0,
+        createdAt: now,
+        ...newAccountPlan(now),
+      },
     },
     { upsert: true, returnDocument: 'after', includeResultMetadata: true },
   );

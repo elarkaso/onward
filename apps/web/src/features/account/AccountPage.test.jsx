@@ -58,10 +58,30 @@ const SESSIONS = [
 /** Odeslané změny (bez načtení konfigurace a seznamu zařízení). */
 const sent = (fetchSpy) => fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET');
 
+/** F1: tarif Free a čerpání; projektů je po přechodu z placeného tarifu víc než limit. */
+const PLAN = {
+  plan: {
+    id: 'free',
+    trial: false,
+    until: null,
+    features: { liveSync: false, upcomingDays: 14 },
+  },
+  quotas: {
+    projects: 5,
+    sections: 100,
+    tasks: 1000,
+    tasksPerProject: 300,
+    noteBytes: 5 * 1024 * 1024,
+    retainedBytes: 32 * 1024 * 1024,
+  },
+  usage: { projects: 7, sections: 9, tasks: 120, noteBytes: 1536 * 1024, retainedBytes: 0 },
+};
+
 function renderPage(responses) {
   const all = {
     'GET /api/auth/config': () => json(200, CONFIG),
     'GET /api/auth/sessions': () => json(200, { sessions: SESSIONS }),
+    'GET /api/auth/plan': () => json(200, PLAN),
     ...responses,
   };
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
@@ -89,6 +109,40 @@ function renderPage(responses) {
 afterEach(() => {
   vi.restoreAllMocks();
   useUndoStore.setState({ toast: null });
+});
+
+describe('Účet: tarif (F1)', () => {
+  it('ukáže tarif, co obsahuje, čerpání limitů a co platí nad limitem', async () => {
+    renderPage({});
+    const card = (await screen.findByRole('heading', { name: 'Tarif' })).closest('section');
+    expect(card).toHaveTextContent('Free');
+    expect(card).toHaveTextContent('Bez živé synchronizace');
+    expect(card).toHaveTextContent('Nadcházející až na 14 dní dopředu.');
+    const usage = await within(card).findByText('Projekty');
+    expect(usage.closest('div')).toHaveTextContent('Projekty7 z 5 · nad limitem');
+    expect(within(card).getByText('Poznámky').closest('div')).toHaveTextContent('1,5 MB z 5 MB');
+    expect(card).toHaveTextContent('V jednom projektu může být nejvýš 300 úkolů.');
+    expect(card).toHaveTextContent(/zůstane čitelné a jde upravit i smazat/);
+  });
+
+  it('zkušební doba ukáže konec a co pak', async () => {
+    renderPage({
+      'GET /api/auth/plan': () =>
+        json(200, {
+          ...PLAN,
+          plan: {
+            id: 'paid',
+            trial: true,
+            until: '2026-12-20T10:00:00.000Z',
+            features: { liveSync: true, upcomingDays: 90 },
+          },
+        }),
+    });
+    const card = (await screen.findByRole('heading', { name: 'Tarif' })).closest('section');
+    await waitFor(() => expect(card).toHaveTextContent('Placený, zkušební doba do 20. 12. 2026'));
+    expect(card).toHaveTextContent('Potom účet přejde na tarif Free.');
+    expect(card).toHaveTextContent('živá synchronizace');
+  });
 });
 
 describe('Účet (N11)', () => {

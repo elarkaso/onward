@@ -8,9 +8,11 @@ import {
 } from '@onward/domain';
 import { z } from 'zod';
 import { SESSION_LIST_LIMIT } from '../config.js';
+import { measureUsage } from '../db/usage.js';
 import { LOGIN_CLIENT_MULTIPLIER, attemptLimiter, clientKey } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
+import { newAccountPlan, planSummary } from '../plans.js';
 import { signIn } from '../plugins/auth.js';
 import { describeDevice } from '../security/device.js';
 import { isWeakPassword } from '../security/passwords.js';
@@ -29,7 +31,18 @@ export const OWNED_COLLECTIONS = [
   'changeEvents',
 ];
 
-const publicUser = (user) => ({ id: user._id, email: user.email });
+/** F1: `plan` = tarif účtu (`planSummary`), web podle něj zapíná placené funkce. */
+const publicUser = (user) => ({ id: user._id, email: user.email, plan: planSummary(user) });
+
+/** F1: kvóty, které stránka Účet ukazuje (potvrzení příkazů jsou technický limit). */
+const PLAN_QUOTA_FIELDS = [
+  'projects',
+  'sections',
+  'tasks',
+  'tasksPerProject',
+  'noteBytes',
+  'retainedBytes',
+];
 
 /** Porovnání kódu v konstantním čase (délka kódu se neprozradí, obsah taky ne). */
 const sameCode = (a, b) =>
@@ -203,12 +216,15 @@ export default async function authRoutes(
       throw new DomainError('INVALID_CODE');
     }
     assertStrongPassword(password, email);
+    const now = new Date();
     const user = {
       _id: randomUUID(),
       email,
       passwordHash: await hash(password),
       opSeq: 0,
-      createdAt: new Date(),
+      createdAt: now,
+      // F1: nový účet má tarif free se zkušební dobou placeného tarifu.
+      ...newAccountPlan(now),
     };
     try {
       await users.insertOne(user);
@@ -242,6 +258,31 @@ export default async function authRoutes(
     const user = await users.findOne({ _id: request.userId });
     if (!user) throw new DomainError('UNAUTHORIZED');
     return { user: publicUser(user) };
+  });
+
+  /**
+   * F1: tarif účtu, jeho kvóty a čerpání (stránka Účet). Účet bez počítadel (z doby před TS6)
+   * se změří z dat.
+   */
+  app.get('/api/auth/plan', guarded, async (request) => {
+    const user = await users.findOne(
+      { _id: request.userId },
+      { projection: { plan: 1, planUntil: 1, trialUntil: 1, usage: 1 } },
+    );
+    if (!user) throw new DomainError('UNAUTHORIZED');
+    const plan = planSummary(user);
+    const quotas = app.quotasByPlan[plan.id];
+    const usage = user.usage ?? (await measureUsage(db, user._id));
+    return {
+      plan,
+      quotas: Object.fromEntries(PLAN_QUOTA_FIELDS.map((field) => [field, quotas[field]])),
+      usage: Object.fromEntries(
+        PLAN_QUOTA_FIELDS.filter((field) => field !== 'tasksPerProject').map((field) => [
+          field,
+          usage[field] ?? 0,
+        ]),
+      ),
+    };
   });
 
   /** Změna hesla: ostatní zařízení se odhlásí, toto zůstane. */

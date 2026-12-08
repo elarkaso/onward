@@ -105,6 +105,10 @@ export default {
       'Místo pro koš a vrácení změn (Zpět) je plné, proto se změna neprovedla. Trvale smažte položky v koši, nebo požádejte správce serveru o vyšší limit.',
     'error.QUOTA_EXCEEDED.receipts':
       'Server si pamatuje příliš mnoho nedávných změn z tohoto účtu, proto se změna neprovedla. Zkuste to později, nejstarší záznamy časem vyprší, nebo požádejte správce serveru o vyšší limit.',
+    'error.QUOTA_EXCEEDED.free':
+      'Účet narazil na limit tarifu Free (počet projektů, oddílů a úkolů nebo velikost poznámek). Smažte, co už nepotřebujete, nebo požádejte správce serveru o placený tarif. Přehled limitů je na stránce Účet.',
+    'error.PLAN_REQUIRED':
+      'Tahle funkce patří placenému tarifu. Váš tarif a jeho limity najdete na stránce Účet; placený tarif nastaví správce serveru.',
     'error.CROSS_SITE':
       'Požadavek nepřišel ze stránky Onwardu, a proto byl odmítnut. Otevřete aplikaci přímo a zkuste to znovu.',
     'error.COMMAND_EXPIRED':
@@ -217,6 +221,10 @@ export default {
       'The space for the trash and Undo is full, so the change was not made. Permanently delete items in the trash, or ask the server administrator for a higher limit.',
     'error.QUOTA_EXCEEDED.receipts':
       'The server remembers too many recent changes from this account, so the change was not made. Try again later, the oldest records expire over time, or ask the server administrator for a higher limit.',
+    'error.QUOTA_EXCEEDED.free':
+      'Your account has reached a limit of the Free plan (number of projects, sections and tasks, or the size of notes). Delete what you no longer need, or ask the server administrator for the paid plan. The limits are listed on the Account page.',
+    'error.PLAN_REQUIRED':
+      'This feature is part of the paid plan. Your plan and its limits are on the Account page; the server administrator sets up the paid plan.',
     'error.CROSS_SITE':
       'The request did not come from the Onward page and was rejected. Open the app directly and try again.',
     'error.COMMAND_EXPIRED':

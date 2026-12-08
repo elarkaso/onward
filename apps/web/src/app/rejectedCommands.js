@@ -24,7 +24,7 @@ export const deviceOwner = () => localStorage.getItem(LAST_USER_KEY) ?? '';
 
 /**
  * @typedef {{ id: string, owner: string, type: string, title: string | null, code: string,
- *   quota?: string, at: number }} RejectedCommand
+ *   quota?: string, plan?: string, at: number }} RejectedCommand
  */
 
 export const useRejectedStore = create(() => ({
@@ -239,9 +239,12 @@ export function describeRejected(/** @type {Pick<RejectedCommand, 'type' | 'titl
   return entry.title ? t('rejected.item', { action, title: entry.title }) : action;
 }
 
-/** Důvod odmítnutí podle uloženého kódu chyby. */
-export function rejectionReason(/** @type {Pick<RejectedCommand, 'code' | 'quota'>} */ entry) {
-  return errorMessage({ code: entry.code, issues: entry.quota ? [{ quota: entry.quota }] : [] });
+/** Důvod odmítnutí podle uloženého kódu chyby (F1: limit tarifu podle `plan`). */
+export function rejectionReason(
+  /** @type {Pick<RejectedCommand, 'code' | 'quota' | 'plan'>} */ entry,
+) {
+  const issue = { quota: entry.quota, ...(entry.plan ? { plan: entry.plan } : {}) };
+  return errorMessage({ code: entry.code, issues: entry.quota ? [issue] : [] });
 }
 
 /**
@@ -257,5 +260,6 @@ export function recordRejectedCommand(queryClient, variables, error) {
     title: commandTitle(queryClient, variables),
     code: error?.code ?? 'INTERNAL',
     quota: error?.issues?.[0]?.quota,
+    plan: error?.issues?.[0]?.plan,
   });
 }

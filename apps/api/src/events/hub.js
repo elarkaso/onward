@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DomainError } from '@onward/domain';
+import { PLANS, effectivePlan } from '../plans.js';
 
 /**
  * N18: rozesílání změn přihlášeným zařízením (SSE `GET /api/events`).
@@ -15,6 +16,8 @@ import { DomainError } from '@onward/domain';
  * Odvolání přihlášení ukončí spojení vždy: místní odhlášení hned (`revokeSession`,
  * `revokeOwner`), cokoli jiného (CLI, jiná instance, vypršení) nejpozději při příští kontrole
  * `revalidateMs` (`revalidate`: záznam existuje, nevypršel a verze údajů účtu sedí).
+ * F1: živá synchronizace patří placenému tarifu; spojení účtu, který ho ztratí, skončí
+ * stejnou kontrolou (`plan-required`).
  */
 
 /** Výchozí meze; testy je přepisují přes `config.events`. */
@@ -36,6 +39,11 @@ export const EVENT_DEFAULTS = {
 };
 
 export const REVOKED_FRAME = 'event: session-revoked\ndata: {}\n\n';
+/**
+ * F1: tarif účtu živou synchronizaci nemá (konec zkušební doby, nižší tarif). Přihlášení
+ * platí dál, klient se jen znovu nepřipojuje.
+ */
+export const PLAN_FRAME = 'event: plan-required\ndata: {"feature":"liveSync"}\n\n';
 export const HEARTBEAT_FRAME = ': ping\n\n';
 
 /** @param {string} name @param {unknown} data */
@@ -200,8 +208,9 @@ export class EventHub {
     }
     const chunk = frame('change', { projectIds, rev, opId, clientId });
     for (const conn of conns) {
-      if (live.has(conn.sessionId)) conn.send(chunk);
-      else conn.close(REVOKED_FRAME);
+      const allowed = live.get(conn.sessionId);
+      if (allowed) conn.send(chunk);
+      else conn.close(allowed === false ? PLAN_FRAME : REVOKED_FRAME);
     }
   }
 
@@ -219,12 +228,13 @@ export class EventHub {
 
   /**
    * Která z přihlášení jsou platná: záznam existuje, nevypršel a verze údajů účtu sedí
-   * (CLI mění heslo i bez mazání záznamu v jednom kroku).
+   * (CLI mění heslo i bez mazání záznamu v jednom kroku). F1: hodnota říká, zda tarif účtu
+   * živou synchronizaci dovoluje (`false` = platné přihlášení bez placeného tarifu).
    * @param {string[]} sessionIds
-   * @returns {Promise<Set<string>>}
+   * @returns {Promise<Map<string, boolean>>}
    */
   async liveSessions(sessionIds) {
-    if (sessionIds.length === 0) return new Set();
+    if (sessionIds.length === 0) return new Map();
     const found = await this.db
       .collection('sessions')
       .aggregate([
@@ -234,24 +244,33 @@ export class EventHub {
             from: 'users',
             localField: 'userId',
             foreignField: '_id',
-            pipeline: [{ $project: { _id: 0, credentialVersion: 1 } }],
+            pipeline: [
+              {
+                $project: { _id: 0, credentialVersion: 1, plan: 1, planUntil: 1, trialUntil: 1 },
+              },
+            ],
             as: 'account',
           },
         },
         { $project: { credentialVersion: 1, account: 1 } },
       ])
       .toArray();
-    return new Set(
+    const now = new Date();
+    return new Map(
       found
         .filter(
           (s) =>
             s.account[0] && (s.credentialVersion ?? 0) === (s.account[0].credentialVersion ?? 0),
         )
-        .map((s) => s._id),
+        .map((s) => [s._id, PLANS[effectivePlan(s.account[0], now)].features.liveSync]),
     );
   }
 
-  /** Zavře spojení přihlášení, která už neplatí. Vrací, kolik přihlášení zavřela. */
+  /**
+   * Zavře spojení přihlášení, která už neplatí, a (F1) spojení účtů, jejichž tarif živou
+   * synchronizaci už nemá (konec zkušební doby, změna tarifu přes CLI). Vrací, kolik přihlášení
+   * odvolala (bez spojení zavřených kvůli tarifu).
+   */
   async revalidate() {
     if (this.#revalidating) return 0;
     this.#revalidating = true;
@@ -260,7 +279,12 @@ export class EventHub {
       const live = await this.liveSessions(ids);
       let revoked = 0;
       for (const id of ids) {
-        if (live.has(id)) continue;
+        const allowed = live.get(id);
+        if (allowed) continue;
+        if (allowed === false) {
+          for (const conn of [...(this.#bySession.get(id) ?? [])]) conn.close(PLAN_FRAME);
+          continue;
+        }
         revoked += 1;
         this.revokeSession(id);
       }
