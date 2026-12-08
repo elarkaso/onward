@@ -1,4 +1,5 @@
-import { memo, useId } from 'react';
+import { LIMITS } from '@onward/domain';
+import { memo, useEffect, useId, useRef } from 'react';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
 import { Badge } from '../../ui/Badge.jsx';
@@ -71,6 +72,54 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
 }
 
 /**
+ * N25: pole pro úpravu názvu přímo v řádku. Enter uloží, Esc zruší (obojí vrátí fokus na řádek),
+ * odchod z pole uloží. Prázdný nebo nezměněný název se neodešle.
+ * @param {{ task: { title: string }, label: string,
+ *   onDone: (title: string | null, options: { refocus: boolean }) => void }} props
+ */
+function TitleEditor({ task, label, onDone }) {
+  const input = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const finished = useRef(false);
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  /** @param {boolean} save @param {boolean} refocus */
+  const finish = (save, refocus) => {
+    if (finished.current) return;
+    finished.current = true;
+    const title = input.current?.value.trim() ?? '';
+    onDone(save && title && title !== task.title ? title : null, { refocus });
+  };
+
+  return (
+    <input
+      ref={input}
+      className={styles.titleInput}
+      aria-label={label}
+      defaultValue={task.title}
+      maxLength={LIMITS.title}
+      autoComplete="off"
+      onKeyDown={(event) => {
+        // Klávesy patří poli, ne stromu (šipky, mezerník) ani dialogu (Esc).
+        event.stopPropagation();
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          finish(true, true);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(false, true);
+        }
+      }}
+      onBlur={() => finish(true, false)}
+      // Dlouhý stisk v poli je výběr textu, ne menu řádku.
+      onTouchStart={(event) => event.stopPropagation()}
+    />
+  );
+}
+
+/**
  * Řádek úkolu (`role=treeitem`). Je to jediná zastávka Tab pro celý strom: `tabbable` určuje roving
  * tabindex, vnitřní ovládací prvky mají `tabIndex=-1`; klávesnice jedná na úrovni řádku.
  *
@@ -82,8 +131,10 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
  *   onToggleDone?: (task: any) => void, onToggleExpanded?: (task: any) => void,
  *   onOpen?: (task: any) => void, onMove?: (task: any) => void,
  *   onMenu?: (task: any, anchor: HTMLElement) => void, onFocusRow?: (task: any) => void,
- *   drill?: boolean
+ *   drill?: boolean, editing?: boolean,
+ *   onRenameDone?: (task: any, title: string | null, options: { refocus: boolean }) => void
  * }} props
+ *   N25: `editing` = místo názvu pole pro úpravu (`onRenameDone` s novým názvem, nebo `null`).
  */
 function TaskRowImpl({
   task,
@@ -100,12 +151,14 @@ function TaskRowImpl({
   dnd,
   className,
   drill = false,
+  editing = false,
   onToggleDone,
   onToggleExpanded,
   onOpen,
   onMove,
   onMenu,
   onFocusRow,
+  onRenameDone,
 }) {
   const level = Math.min(depth, 3);
   const titleId = useId();
@@ -182,7 +235,14 @@ function TaskRowImpl({
         onChange={() => onToggleDone?.(task)}
       />
       <div className={styles.body}>
-        <div className={styles.title} id={titleId}>
+        {editing ? (
+          <TitleEditor
+            task={task}
+            label={t('project.row.rename', { title: task.title })}
+            onDone={(title, options) => onRenameDone?.(task, title, options)}
+          />
+        ) : null}
+        <div className={styles.title} id={titleId} hidden={editing}>
           {task.title}
         </div>
         <div id={metaId} className={styles.metaWrap}>

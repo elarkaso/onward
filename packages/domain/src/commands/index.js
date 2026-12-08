@@ -19,7 +19,15 @@ import {
   restoreSection,
   setSectionCollapsed,
 } from './sections.js';
-import { completeTask, createTask, deleteTask, moveTask, reopenTask, updateTask } from './tasks.js';
+import {
+  completeTask,
+  createTask,
+  deleteTask,
+  duplicateTask,
+  moveTask,
+  reopenTask,
+  updateTask,
+} from './tasks.js';
 import { restoreDeleted } from './trash.js';
 
 /**
@@ -48,6 +56,7 @@ export const COMMANDS = {
   'task.reopen': { run: reopenTask, recordsOp: true },
   'task.move': { run: moveTask, recordsOp: true },
   'task.delete': { run: deleteTask, recordsOp: true },
+  'task.duplicate': { run: duplicateTask, recordsOp: true },
   'trash.restore': { run: restoreDeleted, recordsOp: true },
 };
 

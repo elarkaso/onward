@@ -165,4 +165,72 @@ describe('search (N5)', () => {
     ]);
     expect(res.data.tasks[2].noteSnippet).toBe('Rozmyslet zahradu 0');
   });
+
+  it('N24: open=1 keeps only open tasks and filters before picking the best results', async () => {
+    const client = await ctx.signUp();
+    const { sectionId } = await client.createProject('Dílna');
+    const tasks = ctx.mongo.db.collection('tasks');
+    const template = await tasks.findOne({
+      _id: await client.createTask(sectionId, 'Hoblík hotový'),
+    });
+    await client.post(`/api/tasks/${template._id}/complete`);
+    // 60 hotových shod v názvu má vyšší skóre než otevřená shoda jen v poznámce.
+    await tasks.insertMany(
+      Array.from({ length: 60 }, (_, i) => ({
+        ...template,
+        _id: uuid(),
+        title: `Hoblík ${i}`,
+        done: true,
+        rank: `b${String(i).padStart(4, '0')}`,
+      })),
+    );
+    await client.createTask(sectionId, 'Nabrousit', { note: 'hoblík a dláta' });
+
+    const all = await client.get('/api/search?q=hoblik');
+    expect(all.data.total).toBe(62);
+    expect(titles(all)).not.toContain('Nabrousit');
+
+    const open = await client.get('/api/search?q=hoblik&open=1');
+    expect(open.statusCode).toBe(200);
+    expect(titles(open)).toEqual(['Nabrousit']);
+    expect(open.data.total).toBe(1);
+    expect((await client.get('/api/search?q=hoblik&open=0')).data.total).toBe(62);
+    expect((await client.get('/api/search?q=hoblik&open=ano')).statusCode).toBe(400);
+  });
+});
+
+describe('view „Bez termínu“ (N27)', () => {
+  it('open tasks of any depth without a due date, only active projects and sections, in project order', async () => {
+    const client = await ctx.signUp();
+    const a = await client.createProject('Byt');
+    const b = await client.createProject('Chata');
+    const archived = await client.createProject('Starý');
+    const parent = await client.createTask(a.sectionId, 'Koupelna');
+    await client.createTask(a.sectionId, 'Dlažba', { parentId: parent });
+    await client.createTask(a.sectionId, 'S termínem', { due: TODAY });
+    const done = await client.createTask(a.sectionId, 'Hotový');
+    await client.post(`/api/tasks/${done}/complete`);
+    const old = await client.createSection(a.id, 'Odložené');
+    await client.createTask(old, 'V archivovaném oddílu');
+    await client.post(`/api/sections/${old}/archive`);
+    await client.createTask(b.sectionId, 'Okapy');
+    await client.createTask(archived.sectionId, 'V archivu');
+    await client.post(`/api/projects/${archived.id}/archive`);
+
+    const res = await client.get('/api/views/no-due');
+    expect(res.statusCode).toBe(200);
+    // Po projektech v jejich pořadí (úrovně se řadí jako v N4: projekt, oddíl, pořadí úkolu).
+    expect(titles(res).slice(0, 2).sort()).toEqual(['Dlažba', 'Koupelna']);
+    expect(titles(res)[2]).toBe('Okapy');
+    expect(res.data.truncated).toBe(false);
+    const byTitle = new Map(res.data.tasks.map((t) => [t.title, t]));
+    expect(byTitle.get('Dlažba').context).toMatchObject({
+      projectName: 'Byt',
+      parents: ['Koupelna'],
+    });
+    expect(byTitle.get('Koupelna').progress).toEqual({ done: 0, total: 1 });
+
+    const other = await ctx.signUp();
+    expect((await other.get('/api/views/no-due')).data.tasks).toEqual([]);
+  });
 });

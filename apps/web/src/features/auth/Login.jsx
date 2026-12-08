@@ -10,6 +10,7 @@ import { useT } from '../../i18n/index.js';
 import { Button } from '../../ui/Button.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { TextField } from '../../ui/TextField.jsx';
+import { LanguageSwitcher } from '../language/LanguageSwitcher.jsx';
 import styles from './Login.module.css';
 import { finishSignIn } from './session.js';
 
@@ -94,6 +95,9 @@ export function Login() {
             {t('auth.noAccount')} <Link to="/registrace">{t('auth.toRegister')}</Link>
           </p>
         ) : null}
+        <div className={styles.language}>
+          <LanguageSwitcher />
+        </div>
       </form>
     </main>
   );

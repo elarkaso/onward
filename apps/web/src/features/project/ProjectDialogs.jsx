@@ -1,17 +1,15 @@
-import { archivedSectionsOf, deleteCounts, topLevelOf } from '@onward/domain';
+import { deleteCounts } from '@onward/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useToday } from '../../api/today.js';
 import { useCommand } from '../../api/useCommand.js';
-import { count } from '../../format.js';
 import { useT } from '../../i18n/index.js';
-import { Button } from '../../ui/Button.jsx';
 import { DeleteDialog } from '../../ui/DeleteDialog.jsx';
-import { AppDialog, DialogButtons } from '../../ui/Dialog.jsx';
-import { EmptyState } from '../../ui/EmptyState.jsx';
 import { AnchoredMenu } from '../../ui/Menu.jsx';
 import { NameDialog } from '../../ui/NameDialog.jsx';
 import { MoveDialog } from '../move-dialog/MoveDialog.jsx';
-import styles from './ProjectDialogs.module.css';
+import { DueMenu } from '../views/DueMenu.jsx';
+import { ArchivedSectionsDialog } from './ArchivedSectionsDialog.jsx';
 import { QuickAdd } from './QuickAdd.jsx';
 import { useViewStore } from './viewStore.js';
 
@@ -29,10 +27,18 @@ export function useProjectDialogs() {
   const [deleteProject, setDeleteProject] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
   const [archivedSections, setArchivedSections] = useState(false);
+  // N26: nabídka rychlého termínu ukotvená na řádku (zkratka D).
+  const [dueTaskId, setDueTaskId] = useState(null);
+  const dueAnchorRef = useRef(null);
 
   const openMenu = useCallback((task, anchor) => {
     anchorRef.current = anchor;
     setMenuTaskId(task._id);
+  }, []);
+
+  const openDue = useCallback((task, anchor) => {
+    dueAnchorRef.current = anchor;
+    setDueTaskId(task._id);
   }, []);
 
   return useMemo(
@@ -46,8 +52,12 @@ export function useProjectDialogs() {
       deleteProject,
       quickAdd,
       archivedSections,
+      dueTaskId,
+      dueAnchorRef,
       openMenu,
+      openDue,
       closeMenu: () => setMenuTaskId(null),
+      closeDue: () => setDueTaskId(null),
       setMoveTask,
       setRenameSection,
       setDeleteSection,
@@ -65,14 +75,16 @@ export function useProjectDialogs() {
       deleteProject,
       quickAdd,
       archivedSections,
+      dueTaskId,
       openMenu,
+      openDue,
     ],
   );
 }
 
 /**
  * Dialogy a menu S2: menu řádku, přesun (D3), rychlé přidání (mobil), přejmenování a smazání
- * oddílu i projektu, N16 archivované oddíly.
+ * oddílu i projektu, N16 archivované oddíly, N26 nabídka rychlého termínu.
  * @param {{ dialogs: ReturnType<typeof useProjectDialogs>, state: any, projectId: string,
  *   sections: any[], readOnly: boolean, actions: any, taskId: string | null,
  *   closeDetail: () => void, onArchiveProject: () => void }} props
@@ -92,17 +104,38 @@ export function ProjectDialogs({
   const run = useCommand();
   const navigate = useNavigate();
   const lastSectionId = useViewStore((s) => s.lastSectionId);
+  const today = useToday();
   const project = state.projects.get(projectId);
   const projectCounts = deleteCounts(state, { projectId });
 
   const menuTask = dialogs.menuTaskId ? state.tasks.get(dialogs.menuTaskId) : null;
+  const dueTask = dialogs.dueTaskId ? state.tasks.get(dialogs.dueTaskId) : null;
   const rowMenuItems = menuTask
     ? [
+        {
+          id: 'rename',
+          label: t('project.menu.rename'),
+          icon: 'edit',
+          // N25: až po zavření menu, které jinak vrátí fokus na řádek a pole by se hned zavřelo.
+          onAction: () => {
+            const id = menuTask._id;
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => useViewStore.getState().setRenaming(id)),
+            );
+          },
+        },
+        {
+          id: 'duplicate',
+          label: t('project.menu.duplicate'),
+          icon: 'copy',
+          onAction: () => actions.duplicate(menuTask),
+        },
         {
           id: 'indent',
           label: t('project.menu.indent'),
           icon: 'indent',
           disabled: !actions.canIndent(menuTask._id),
+          separatorBefore: true,
           onAction: () => actions.indent(menuTask._id),
         },
         {
@@ -142,6 +175,17 @@ export function ProjectDialogs({
             : t('project.rowActionsGeneric')
         }
       />
+
+      {dueTask ? (
+        <DueMenu
+          task={dueTask}
+          today={today}
+          anchorRef={dialogs.dueAnchorRef}
+          open
+          onClose={dialogs.closeDue}
+          onChange={(due, message) => actions.setDue(dueTask, due, message)}
+        />
+      ) : null}
 
       <MoveDialog
         task={dialogs.moveTask}
@@ -221,67 +265,5 @@ export function ProjectDialogs({
         readOnly={readOnly}
       />
     </>
-  );
-}
-
-/**
- * N16: archivované oddíly projektu s počtem úkolů a obnovením. Úkoly v nich jsou jen pro čtení;
- * najde je hledání (otevřou se v detailu bez úprav).
- */
-function ArchivedSectionsDialog({ isOpen, onClose, state, projectId, readOnly }) {
-  const t = useT();
-  const run = useCommand();
-  const archived = archivedSectionsOf(state, projectId);
-
-  return (
-    <AppDialog
-      isOpen={isOpen}
-      onOpenChange={(next) => !next && onClose()}
-      title={t('project.archivedSections.title')}
-      icon="archive"
-      sheet
-    >
-      {({ close }) => (
-        <div className={styles.archived}>
-          {archived.length === 0 ? (
-            <EmptyState compact title={t('project.archivedSections.empty')} />
-          ) : (
-            <ul className={styles.archivedList}>
-              {archived.map((section) => (
-                <li key={section._id} className={styles.archivedItem}>
-                  <span className={styles.archivedName}>{section.name}</span>
-                  <span className={styles.archivedCount}>
-                    {count('tasks', topLevelOf(state, section._id).length)}
-                  </span>
-                  {!readOnly ? (
-                    <Button
-                      icon="restore"
-                      aria-label={t('project.archivedSections.restoreLabel', {
-                        name: section.name,
-                      })}
-                      onPress={() =>
-                        run(
-                          'section.restore',
-                          { id: section._id },
-                          { message: t('project.toast.sectionRestored', { name: section.name }) },
-                        )
-                      }
-                    >
-                      {t('project.archivedSections.restore')}
-                    </Button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className={styles.archivedHint}>{t('project.archivedSections.hint')}</p>
-          <DialogButtons>
-            <Button variant="secondary" onPress={close}>
-              {t('project.archivedSections.close')}
-            </Button>
-          </DialogButtons>
-        </div>
-      )}
-    </AppDialog>
   );
 }

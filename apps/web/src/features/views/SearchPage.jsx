@@ -19,29 +19,35 @@ export function resultSummary(shown, total) {
   return translate('views.search.found', { count: total });
 }
 
+/** Parametry URL hledání: dotaz a N24 filtr „Jen otevřené“ (`open=1`). */
+const searchParams = (q, open) => ({ ...(q ? { q } : {}), ...(open ? { open: '1' } : {}) });
+
 /**
  * N5 · Hledání v názvech a poznámkách úkolů všech projektů (i v archivu).
  * Dotaz je v URL (`/hledat?q=…`), takže tlačítko Zpět z detailu vrátí stejné výsledky.
+ * N24: filtr „Jen otevřené“ je v URL (`&open=1`) i v klíči dotazu; filtruje server.
  */
 export function SearchPage() {
   const t = useT();
   const inputId = useId();
+  const openId = useId();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get('q') ?? '';
+  const onlyOpen = params.get('open') === '1';
   const [input, setInput] = useState(urlQuery);
 
   // Do URL (a tím na server) až po krátké pauze v psaní.
   useEffect(() => {
     if (input === urlQuery) return undefined;
     const timer = setTimeout(
-      () => setParams(input ? { q: input } : {}, { replace: true }),
+      () => setParams(searchParams(input, onlyOpen), { replace: true }),
       DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [input, urlQuery, setParams]);
+  }, [input, urlQuery, onlyOpen, setParams]);
 
-  const query = useSearch(urlQuery);
+  const query = useSearch(urlQuery, { open: onlyOpen });
   const online = useOnline();
   const tooShort = urlQuery.trim().length < SEARCH_MIN_LENGTH;
   const data = tooShort ? null : query.data;
@@ -83,6 +89,17 @@ export function SearchPage() {
                 onKeyDown={onKeyDown}
               />
             </div>
+            <label htmlFor={openId} className={styles.filter}>
+              <input
+                id={openId}
+                type="checkbox"
+                checked={onlyOpen}
+                onChange={(event) =>
+                  setParams(searchParams(input, event.target.checked), { replace: true })
+                }
+              />
+              {t('views.search.openOnly')}
+            </label>
             <p className={styles.hint} role="status">
               {status || t('views.search.hint')}
             </p>

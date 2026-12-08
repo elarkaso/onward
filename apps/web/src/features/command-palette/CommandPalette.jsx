@@ -1,13 +1,18 @@
 /* eslint-disable jsx-a11y/no-autofocus -- po otevření palety patří fokus do pole hledání */
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router';
+import { keys } from '../../api/keys.js';
 import { SEARCH_MIN_LENGTH, useProjects, useSearch } from '../../api/queries.js';
+import { useCommand } from '../../api/useCommand.js';
 import { useOnline } from '../../app/ConnectionStatus.jsx';
 import { useUiStore } from '../../app/uiStore.js';
 import { useLocaleStore, useT } from '../../i18n/index.js';
 import { AppDialog } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { cx } from '../../ui/cx.js';
+import { focusedRow, rowTaskId } from '../project/rowDom.js';
+import { duplicateTask } from '../project/useTaskActions.js';
 import { useThemeStore } from '../theme/theme.js';
 import styles from './CommandPalette.module.css';
 import { buildMainItems, buildOptionItems, buildTargetItems } from './model.js';
@@ -16,7 +21,8 @@ const DEBOUNCE_MS = 200;
 
 /**
  * N17: paleta příkazů (`Ctrl+K` / `⌘K`). Jeden dialog: skok na projekt, oddíl a úkol
- * (`/api/search`) a příkazy (nový úkol a projekt, Dnes, Nadcházející, Koš, vzhled, jazyk).
+ * (`/api/search`) a příkazy (nový úkol a projekt, Dnes, Nadcházející, Bez termínu, Koš, vzhled,
+ * jazyk; N29 duplikace úkolu v řádku s fokusem nebo v otevřeném detailu).
  *
  * Akce se provede až po zavření dialogu, aby se fokus nebo dialog, který akce otevře
  * (nový projekt, pole nového úkolu), nepřebil návratem fokusu z palety.
@@ -26,6 +32,8 @@ export function CommandPalette() {
   const open = useUiStore((s) => s.paletteOpen);
   const close = useUiStore((s) => s.closePalette);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const run = useCommand();
   const afterClose = useRef(/** @type {(() => void) | null} */ (null));
 
   useEffect(() => {
@@ -66,6 +74,13 @@ export function CommandPalette() {
           break;
         case 'newProject':
           useUiStore.getState().openNewProject();
+          break;
+        case 'duplicateTask':
+          duplicateTask(
+            run,
+            queryClient.getQueryData(keys.project(action.projectId)),
+            action.taskId,
+          );
           break;
         case 'theme':
           useThemeStore.getState().setPreference(/** @type {any} */ (action.id));
@@ -126,6 +141,20 @@ function PaletteBody({ onPerform, onClose }) {
   const text = input.trim();
   const currentProjectId =
     matchPath('/p/:projectId/*', location.pathname)?.params.projectId ?? null;
+  const queryClient = useQueryClient();
+  // N29: řádek s fokusem v okamžiku otevření (fokus se do palety přesune až po prvním vykreslení).
+  const [focusedTaskId] = useState(() => rowTaskId(focusedRow()));
+  const detailTaskId = matchPath('/p/:projectId/u/:taskId', location.pathname)?.params.taskId;
+  const targetTask = useMemo(() => {
+    if (!currentProjectId) return null;
+    /** @type {import('@onward/domain').ProjectState | undefined} */
+    const state = queryClient.getQueryData(keys.project(currentProjectId));
+    const id = focusedTaskId && state?.tasks.has(focusedTaskId) ? focusedTaskId : detailTaskId;
+    const task = id ? state?.tasks.get(id) : undefined;
+    // Jen úkol, který jde měnit: aktivní projekt a oddíl (I5, N16).
+    if (!task || state.projects.get(task.projectId)?.status !== 'active') return null;
+    return state.sections.get(task.sectionId)?.archivedAt ? null : task;
+  }, [queryClient, currentProjectId, focusedTaskId, detailTaskId]);
 
   // Na server až po krátké pauze v psaní (stejně jako stránka hledání).
   useEffect(() => {
@@ -159,6 +188,7 @@ function PaletteBody({ onPerform, onClose }) {
       tasks: fresh?.tasks ?? null,
       totalTasks: fresh?.total ?? 0,
       currentProjectId,
+      task: targetTask,
       online,
       t,
     });
@@ -167,6 +197,7 @@ function PaletteBody({ onPerform, onClose }) {
     input,
     projects,
     currentProjectId,
+    targetTask,
     online,
     t,
     themePreference,

@@ -1,3 +1,6 @@
+import { useCallback } from 'react';
+import { ROW } from './rowDom.js';
+import { refocusLater } from './useProjectShortcuts.js';
 import { useViewStore } from './viewStore.js';
 import { useRowDnd } from './useProjectDnd.js';
 import { useProjectContext } from './ProjectContext.js';
@@ -9,6 +12,20 @@ export function ProjectRow({ row }) {
   const { task, depth, hasChildren, progress } = row;
   const expanded = useViewStore((s) => s.expanded.has(task._id));
   const setExpanded = useViewStore((s) => s.setExpanded);
+  // N25: úprava názvu v řádku (F2, menu řádku); jen v aktivním projektu.
+  const editing = useViewStore((s) => s.renaming === task._id) && !ctx.readOnly;
+  const { actions } = ctx;
+  // Uloží nový název přes `task.update` (i offline, přes frontu) a po Enter / Esc vrátí fokus.
+  const onRenameDone = useCallback(
+    (/** @type {any} */ renamed, /** @type {string | null} */ title, { refocus }) => {
+      useViewStore.getState().setRenaming(null);
+      if (title) actions.update(renamed._id, { title });
+      if (refocus) {
+        refocusLater(() => document.querySelector(`${ROW}[data-row-id="${renamed._id}"]`));
+      }
+    },
+    [actions],
+  );
   // N9: při řazení podle termínu / priority nemá ruční pořadí smysl, tažení úkolů je vypnuté.
   const dnd = useRowDnd(
     task,
@@ -37,6 +54,8 @@ export function ProjectRow({ row }) {
       onMove={ctx.openMove}
       onMenu={ctx.openMenu}
       onFocusRow={ctx.setRoving}
+      editing={editing}
+      onRenameDone={onRenameDone}
     />
   );
 }

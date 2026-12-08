@@ -13,6 +13,33 @@ const VIEW_LIMIT = 500;
  * @param {{ ownerId: string, after: string | null, until: string }} range data `YYYY-MM-DD`
  */
 export async function dueTasks(db, { ownerId, after, until }) {
+  const due = after === null ? { $ne: null, $lte: until } : { $gt: after, $lte: until };
+  const result = await openTasks(db, ownerId, due);
+  result.tasks.sort((a, b) => a.due.localeCompare(b.due) || compareByPlace(a, b));
+  return result;
+}
+
+/**
+ * N27: otevřené úkoly všech úrovní bez termínu z aktivních projektů a oddílů, v pořadí projektu,
+ * oddílu a úkolu. Stejný index `{ownerId, done, due}` (`due: null`) a limit jako N4.
+ *
+ * @param {import('mongodb').Db} db
+ * @param {{ ownerId: string }} params
+ */
+export async function noDueTasks(db, { ownerId }) {
+  const result = await openTasks(db, ownerId, null);
+  result.tasks.sort(compareByPlace);
+  return result;
+}
+
+/**
+ * Otevřené úkoly s podmínkou na termín z aktivních projektů mimo archivované oddíly (N16),
+ * nejvýš `VIEW_LIMIT`, s kontextem a bez poznámek. Pořadí určí volající.
+ * @param {import('mongodb').Db} db
+ * @param {string} ownerId
+ * @param {unknown} due podmínka MongoDB na pole `due`
+ */
+async function openTasks(db, ownerId, due) {
   const active = await db
     .collection('projects')
     .find({ ownerId, status: 'active' }, { projection: { _id: 1 }, ...READ_OPTIONS })
@@ -25,7 +52,6 @@ export async function dueTasks(db, { ownerId, after, until }) {
     .find({ ownerId, archivedAt: { $ne: null } }, { projection: { _id: 1 }, ...READ_OPTIONS })
     .toArray();
 
-  const due = after === null ? { $ne: null, $lte: until } : { $gt: after, $lte: until };
   const found = await db
     .collection('tasks')
     .aggregate(
@@ -47,7 +73,6 @@ export async function dueTasks(db, { ownerId, after, until }) {
     .toArray();
 
   const tasks = await withContext(db, ownerId, found.slice(0, VIEW_LIMIT));
-  tasks.sort((a, b) => a.due.localeCompare(b.due) || compareByPlace(a, b));
   return { tasks, truncated: found.length > VIEW_LIMIT };
 }
 
@@ -59,21 +84,25 @@ export async function dueTasks(db, { ownerId, after, until }) {
  * Řazení podle relevance: shoda v názvu > jen v poznámce, otevřené > hotové,
  * aktivní projekt > archiv, potom pořadí v projektu.
  *
+ * N24: `open` = jen otevřené úkoly. Filtr je součástí dotazu, takže platí pro počty, `total`
+ * i výběr nejlepších výsledků (ne až pro zobrazenou stránku).
+ *
  * TS42: relevanci počítá databáze nad VŠEMI shodami; `total` je přesný počet shod. Do API jdou
  * jen počty shod po skupinách (skóre bez projektu × oddíl), ne úkoly: skupiny API seřadí podle
  * relevance a pořadí projektu a oddílu a druhý dotaz z vybraných skupin vrátí nejlepší úkoly.
  * Cena odpovídá dotazu bez shody, který také projde všechny úkoly účtu (nejvýš kvóta `tasks`).
  *
  * @param {import('mongodb').Db} db
- * @param {{ ownerId: string, query: string }} params
+ * @param {{ ownerId: string, query: string, open?: boolean }} params
  */
-export async function searchTasks(db, { ownerId, query }) {
+export async function searchTasks(db, { ownerId, query, open = false }) {
   const terms = searchTerms(query);
   if (terms.length === 0) return { terms, tasks: [], total: 0 };
 
   const patterns = terms.map((term) => termPattern(term));
   const filter = {
     ownerId,
+    ...(open && { done: false }),
     $and: patterns.map((regex) => ({
       $or: [
         { title: { $regex: regex, $options: 'i' } },

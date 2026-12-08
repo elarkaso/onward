@@ -34,13 +34,17 @@ function focusWhenRendered(taskId, sectionId, frames = 30) {
  *
  * N14: na nástěnce (`board`) ←/→ přechází mezi sloupci, Alt+←/→ přesune kartu do sousedního
  * sloupce a Alt+↑/↓ posouvá jen uvnitř sloupce.
+ * N25: F2 upraví název v řádku. N26: 1 / 2 / 3 = priorita vysoká / střední / nízká, 0 = žádná,
+ * D = nabídka rychlého termínu. Jednoklávesové zkratky vypíná přepínač (WCAG 2.1.4, `useShortcuts`);
+ * v archivu nic nedělají.
  *
  * @param {{ projectId: string, readOnly: boolean, board: boolean, detailOpen: boolean, actions: any,
  *   getState: () => any, run: (type: string, input: any, options?: any) => any,
  *   closeDetail: () => void, openTask: (task: any) => void, openMove: (task: any) => void,
  *   newTask: (sectionId: string | null) => void, setExpanded: (id: string, force?: boolean) => void,
  *   isExpanded: (id: string) => boolean, requestDelete: (task: any) => void,
- *   focusFirstRow: () => HTMLElement | null }} deps
+ *   focusFirstRow: () => HTMLElement | null, startRename: (id: string) => void,
+ *   openDue: (task: any, row: HTMLElement) => void }} deps
  */
 export function useProjectShortcuts(deps) {
   const {
@@ -59,6 +63,8 @@ export function useProjectShortcuts(deps) {
     isExpanded,
     requestDelete,
     focusFirstRow,
+    startRename,
+    openDue,
   } = deps;
 
   const task = (row) => {
@@ -139,6 +145,21 @@ export function useProjectShortcuts(deps) {
     return true;
   };
 
+  /** Úkol v řádku s fokusem, jen když jde měnit (ne v archivu). */
+  const editableTask = () => {
+    const row = focusedRow();
+    const t = row && !readOnly ? task(row) : undefined;
+    return t ? { row, t } : null;
+  };
+
+  /** N26: priorita úkolu v řádku s fokusem. */
+  const priority = (value) => () => {
+    const target = editableTask();
+    if (!target) return false;
+    actions.setPriority(target.t, value);
+    return true;
+  };
+
   useShortcuts({
     n: () => {
       if (readOnly) return false;
@@ -197,6 +218,22 @@ export function useProjectShortcuts(deps) {
       const t = row && task(row);
       if (!t || readOnly) return false;
       openMove(t);
+      return true;
+    },
+    F2: () => {
+      const target = editableTask();
+      if (!target) return false;
+      startRename(target.t._id);
+      return true;
+    },
+    1: priority('high'),
+    2: priority('medium'),
+    3: priority('low'),
+    0: priority('none'),
+    d: () => {
+      const target = editableTask();
+      if (!target) return false;
+      openDue(target.t, target.row);
       return true;
     },
     Delete: () => {

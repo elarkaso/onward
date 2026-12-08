@@ -7,6 +7,7 @@ import {
   commandReads,
   createState,
   descendantIds,
+  duplicateInput,
   executeCommand,
   parseInput,
   siblingsOf,
@@ -156,6 +157,27 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
       }
     }
     expect(changed).toBeGreaterThan(100);
+  });
+
+  it('N29 kopie úkolu: každý úkol, s chybějícím potomkem i s id, které už existuje', () => {
+    let changed = 0;
+    for (const taskId of tasks) {
+      const input = duplicateInput(
+        state,
+        taskId,
+        (() => {
+          let n = 0;
+          return () => id(`kopie ${taskId} ${n++}`);
+        })(),
+      );
+      if (compare(state, 'task.duplicate', input)) changed += 1;
+      const [, ...rest] = Object.keys(input.ids);
+      if (rest.length) {
+        compare(state, 'task.duplicate', { id: taskId, ids: { [taskId]: input.ids[taskId] } });
+        compare(state, 'task.duplicate', { ...input, ids: { ...input.ids, [rest[0]]: id('T2') } });
+      }
+    }
+    expect(changed).toBeGreaterThan(10);
   });
 
   it('oddíly a projekty', () => {

@@ -11,6 +11,10 @@ export default {
     'shortcuts.row.expand': 'Rozbalit / sbalit úkol',
     'shortcuts.row.complete': 'Dokončit / znovu otevřít (také X)',
     'shortcuts.row.open': 'Otevřít detail úkolu',
+    'shortcuts.row.rename': 'Přejmenovat úkol v řádku',
+    'shortcuts.row.priority': 'Priorita vysoká / střední / nízká',
+    'shortcuts.row.priorityNone': 'Bez priority',
+    'shortcuts.row.due': 'Termín: Dnes, Zítra, Za týden…',
     'shortcuts.row.close': 'Zavřít / zrušit',
     'shortcuts.row.reorder': 'Posunout úkol, oddíl nebo projekt',
     'shortcuts.row.columns': 'Nástěnka: sousední sloupec',
@@ -24,7 +28,7 @@ export default {
     'shortcuts.singleKeysOn': 'Jednoklávesové zkratky: zapnuto',
     'shortcuts.singleKeysOff': 'Jednoklávesové zkratky: vypnuto',
     'shortcuts.note':
-      'Vypnutí se týká kláves N, P, M, X, J, K, / a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují dál. Tento dialog otevřete i z nabídky projektu nebo tlačítkem „{button}“ v navigaci.',
+      'Vypnutí se týká kláves N, P, M, X, J, K, D, 0–3, / a ?. Zkratky s modifikátorem (Alt, Ctrl) fungují dál. Tento dialog otevřete i z nabídky projektu nebo tlačítkem „{button}“ v navigaci.',
   },
   en: {
     'shortcuts.title': 'Appearance and keyboard shortcuts',
@@ -37,6 +41,10 @@ export default {
     'shortcuts.row.expand': 'Expand / collapse task',
     'shortcuts.row.complete': 'Complete / reopen (also X)',
     'shortcuts.row.open': 'Open task details',
+    'shortcuts.row.rename': 'Rename the task in its row',
+    'shortcuts.row.priority': 'Priority high / medium / low',
+    'shortcuts.row.priorityNone': 'No priority',
+    'shortcuts.row.due': 'Due date: Today, Tomorrow, In a week…',
     'shortcuts.row.close': 'Close / cancel',
     'shortcuts.row.reorder': 'Move a task, section or project',
     'shortcuts.row.columns': 'Board: neighbouring column',
@@ -50,6 +58,6 @@ export default {
     'shortcuts.singleKeysOn': 'Single-key shortcuts: on',
     'shortcuts.singleKeysOff': 'Single-key shortcuts: off',
     'shortcuts.note':
-      'Turning this off affects the keys N, P, M, X, J, K, / and ?. Shortcuts with a modifier (Alt, Ctrl) keep working. You can also open this dialog from the project menu or with the “{button}” button in the navigation.',
+      'Turning this off affects the keys N, P, M, X, J, K, D, 0–3, / and ?. Shortcuts with a modifier (Alt, Ctrl) keep working. You can also open this dialog from the project menu or with the “{button}” button in the navigation.',
   },
 };

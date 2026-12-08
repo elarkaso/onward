@@ -401,6 +401,7 @@ Příkazy místo obecného CRUD: změna `parentId` přes PATCH by obešla invari
 | `CompleteTask`, `ReopenTask` | `POST /api/tasks/:id/complete`, `…/reopen` | – |
 | `MoveTask` | `POST /api/tasks/:id/move` | `{sectionId, parentId, afterId}` |
 | `DeleteTask` | `DELETE /api/tasks/:id` | – |
+| `DuplicateTask` (N29) | `POST /api/tasks/:id/duplicate` | `{ids: {idOriginálu: idKopie}}` pro úkol a každého potomka |
 | `UndoOperation` | `POST /api/ops/:opId/undo` | – |
 | zdraví | `GET /api/health` | ping DB |
 

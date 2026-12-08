@@ -109,6 +109,8 @@ describe('kontrakt API (TS18)', () => {
       ['task.move', { id: id.T3, sectionId: id.S1, parentId: id.T1, afterId: null }],
       ['task.complete', { id: id.T1 }],
       ['task.reopen', { id: id.T2 }],
+      // N29: T3 (pod T1) v `ids` chybí, nezkopíruje se.
+      ['task.duplicate', { id: id.T1, ids: { [id.T1]: id.D1, [id.T2]: id.D2 } }],
       ['task.move', { id: id.T1, sectionId: id.Q1, parentId: null, afterId: null }],
       ['task.delete', { id: id.T3 }],
       ['section.archive', { id: id.S2 }],

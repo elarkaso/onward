@@ -18,13 +18,18 @@ export const keys = {
   /**
    * N4: pohledy napříč projekty („Dnes“, „Nadcházející“); `today` je místní datum klienta.
    * N23: „Nadcházející“ má v klíči i počet dní, aby se každý rozsah ukládal zvlášť (i offline).
+   * N27: „Bez termínu“ (`nodue`) na datu nezávisí, klíč je jen `['views', 'nodue']`.
    */
   views: ['views'],
   view: (name, today, days) =>
-    days === undefined ? ['views', name, today] : ['views', name, today, days],
-  /** N5: výsledky hledání podle dotazu. */
+    name === 'nodue'
+      ? ['views', name]
+      : days === undefined
+        ? ['views', name, today]
+        : ['views', name, today, days],
+  /** N5: výsledky hledání podle dotazu; N24: zvlášť jen otevřené úkoly. */
   searchAll: ['search'],
-  search: (query) => ['search', query],
+  search: (query, open = false) => ['search', query, open ? 'open' : 'all'],
   /** N6: koš (smazané položky). */
   trash: ['trash'],
 };

@@ -39,6 +39,9 @@ export const PROJECT_VIEWS = /** @type {const} */ (['list', 'board']);
 /** N15: kolik oddílů smí mít nový projekt (šablony jich mají 1–3). N22: platí i pro projekt podle existujícího. */
 export const MAX_NEW_SECTIONS = 20;
 
+/** N29: nejvíc úkolů v jedné kopii (podstrom); víc nemá jeden projekt (kvóta `tasksPerProject`). */
+export const MAX_DUPLICATE_TASKS = 5_000;
+
 /**
  * N15: oddíly nového projektu. Klienti z doby před N15 (i změny čekající offline ve frontě)
  * posílají jeden `sectionId` a volitelné `sectionName`; převedou se na jeden oddíl.
@@ -124,6 +127,24 @@ export const inputSchemas = {
     afterId: afterIdSchema,
   }),
   'task.delete': z.object({ id: idSchema }),
+  /**
+   * N29: kopie úkolu s podstromem. `ids` = nové id pro každý kopírovaný úkol (id originálu → id kopie);
+   * sestavuje je klient (`duplicateInput`), aby optimistická změna a server vytvořily stejná id.
+   */
+  'task.duplicate': z
+    .object({ id: idSchema, ids: z.record(idSchema, idSchema) })
+    .refine((v) => v.ids[v.id] !== undefined, { message: 'Missing id of the copy', path: ['ids'] })
+    .refine((v) => Object.keys(v.ids).length <= MAX_DUPLICATE_TASKS, {
+      message: `At most ${MAX_DUPLICATE_TASKS} tasks can be duplicated`,
+      path: ['ids'],
+    })
+    .refine(
+      (v) => {
+        const copies = Object.values(v.ids);
+        return new Set([...copies, ...Object.keys(v.ids)]).size === copies.length * 2;
+      },
+      { message: 'Duplicate id', path: ['ids'] },
+    ),
   // Vstup sestavuje server z před-obrazu operace v koši, ne uživatel.
   'trash.restore': z.object({
     deleted: z.object({

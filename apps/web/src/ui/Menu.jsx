@@ -10,14 +10,19 @@ import { Icon } from './Icon.jsx';
  *   description?: string, separatorBefore?: boolean, onAction: () => void }} MenuEntry
  */
 
-/** @param {{ items: MenuEntry[], label: string, autoFocus?: boolean | 'first' | 'last' }} props */
-function MenuList({ items, label, autoFocus }) {
+/**
+ * @param {{ items: MenuEntry[], label: string, autoFocus?: boolean | 'first' | 'last',
+ *   onClose?: () => void }} props
+ *   `onClose`: zavření po výběru položky mimo `MenuTrigger` (ten ho dodá sám).
+ */
+function MenuList({ items, label, autoFocus, onClose }) {
   const visible = items.filter(Boolean);
   return (
     <Menu
       className={styles.menu}
       aria-label={label}
       autoFocus={autoFocus}
+      onClose={onClose}
       onAction={(id) => visible.find((item) => item.id === id)?.onAction()}
     >
       {visible.flatMap((item) => {
@@ -84,7 +89,7 @@ export function AnchoredMenu({ anchorRef, open, onClose, items, label }) {
       placement="bottom end"
       className={styles.popover}
     >
-      <MenuList items={items} label={label} autoFocus="first" />
+      <MenuList items={items} label={label} autoFocus="first" onClose={onClose} />
     </Popover>
   );
 }

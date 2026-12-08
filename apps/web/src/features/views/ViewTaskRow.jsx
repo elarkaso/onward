@@ -1,4 +1,4 @@
-import { addDays, highlight } from '@onward/domain';
+import { highlight } from '@onward/domain';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { projectStateOf } from '../../api/cache.js';
@@ -7,13 +7,12 @@ import { useToday } from '../../api/today.js';
 import { useCommand } from '../../api/useCommand.js';
 import { errorMessage } from '../../errors.js';
 import { completedMessage } from '../../format.js';
-import { dueLabel } from '../../i18n/dates.js';
-import { t as translate, useLocale, useT } from '../../i18n/index.js';
+import { t as translate, useT } from '../../i18n/index.js';
 import { Checkbox } from '../../ui/Checkbox.jsx';
 import { cx } from '../../ui/cx.js';
-import { ActionMenu } from '../../ui/Menu.jsx';
 import { TaskMeta } from '../project/TaskRow.jsx';
 import { showToast } from '../undo/store.js';
+import { DueMenu } from './DueMenu.jsx';
 import styles from './ViewTaskRow.module.css';
 
 /**
@@ -70,38 +69,6 @@ function useToggleDone() {
     task.done
       ? command(task, 'task.reopen', { id: task._id }, { message: translate('toast.reopened') })
       : command(task, 'task.complete', { id: task._id }, { message: completedMessage });
-}
-
-/** N20: nabídka rychlých termínů — Dnes, Zítra, Za týden, Bez termínu (vlastní datum je v detailu). */
-function DueMenu({ task, today, onChange }) {
-  const t = useT();
-  const locale = useLocale();
-  const options = [
-    { id: 'today', due: today, label: t('views.due.today') },
-    { id: 'tomorrow', due: addDays(today, 1), label: t('views.due.tomorrow') },
-    { id: 'week', due: addDays(today, 7), label: t('views.due.week') },
-    { id: 'none', due: null, label: t('views.due.none'), separatorBefore: true },
-  ];
-  return (
-    <ActionMenu
-      label={t('views.due.menu', { title: task.title })}
-      icon="cal"
-      items={options.map(({ id, due, label, separatorBefore }) => ({
-        id,
-        label,
-        separatorBefore,
-        // Stejný termín jako dnes by nic nezměnil: nabídka ho nezapomene vypnout.
-        disabled: due === task.due,
-        onAction: () =>
-          onChange(
-            due,
-            due
-              ? t('views.due.changed', { date: dueLabel(due, today, locale).text })
-              : t('views.due.removed'),
-          ),
-      }))}
-    />
-  );
 }
 
 /**

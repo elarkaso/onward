@@ -84,6 +84,48 @@ describe('trash (N6)', () => {
     expect(restored.tasks).toHaveLength(3);
   });
 
+  it('N30: an archived section goes to the trash and comes back still archived, with its tasks', async () => {
+    const { client, projectId } = await seed();
+    const old = await client.createSection(projectId, 'Staré');
+    const oldParent = await client.createTask(old, 'Rozpracované');
+    const oldChild = await client.createTask(old, 'Podúkol', { parentId: oldParent });
+    expect((await client.post(`/api/sections/${old}/archive`)).statusCode).toBe(200);
+
+    const deleted = await client.delete(`/api/sections/${old}`);
+    expect(deleted.statusCode).toBe(200);
+    const before = await client.project(projectId);
+    expect(before.sections.map((s) => s._id)).not.toContain(old);
+    expect(before.tasks.map((t) => t._id)).not.toContain(oldParent);
+
+    const [item] = await trash(client);
+    expect(item).toMatchObject({
+      kind: 'section',
+      title: 'Staré',
+      projectName: 'Byt',
+      counts: { tasks: 1, subtasks: 1 },
+    });
+
+    const restored = await client.post(`/api/trash/${item.opId}/restore`);
+    expect(restored.statusCode).toBe(200);
+    const after = await client.project(projectId);
+    const section = after.sections.find((s) => s._id === old);
+    expect(section.archivedAt).toEqual(expect.any(String));
+    expect(
+      after.tasks
+        .filter((t) => t.sectionId === old)
+        .map((t) => t._id)
+        .sort(),
+    ).toEqual([oldParent, oldChild].sort());
+    expect(await trash(client)).toEqual([]);
+
+    // Úkoly jsou pořád jen pro čtení.
+    for (const id of [oldParent, oldChild]) {
+      const edit = await client.patch(`/api/tasks/${id}`, { title: 'Změna' });
+      expect(edit.statusCode).toBe(409);
+      expect(edit.data.code).toBe('SECTION_ARCHIVED');
+    }
+  });
+
   it('explains why a task cannot come back while its project is deleted', async () => {
     const { client, projectId, parent } = await seed();
     await client.delete(`/api/tasks/${parent}`);

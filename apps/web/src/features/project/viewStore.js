@@ -10,7 +10,7 @@ const withToggled = (set, id, force) => {
 
 /**
  * Stav zobrazení S2, který se neukládá na server: rozbalené úkoly, otevřené skupiny
- * „Dokončené“, řádek přidání (oddíl + rodič) a „+ Oddíl“.
+ * „Dokončené“, řádek přidání (oddíl + rodič), „+ Oddíl“ a N25 úprava názvu v řádku.
  */
 export const useViewStore = create((set) => ({
   /** @type {Set<string>} id rozbalených úkolů */
@@ -22,6 +22,8 @@ export const useViewStore = create((set) => ({
   addingSection: false,
   /** Poslední oddíl, do kterého se přidávalo (výchozí pro N a mobilní sheet). */
   lastSectionId: null,
+  /** N25: id úkolu, jehož název se právě upravuje v řádku. */
+  renaming: null,
 
   setExpanded: (id, force) => set((s) => ({ expanded: withToggled(s.expanded, id, force) })),
   setDoneOpen: (sectionId, force) =>
@@ -31,4 +33,6 @@ export const useViewStore = create((set) => ({
   setAddParent: (parentId) => set((s) => (s.adding ? { adding: { ...s.adding, parentId } } : s)),
   stopAdding: () => set({ adding: null }),
   setAddingSection: (addingSection) => set({ addingSection }),
+  /** @param {string | null} renaming */
+  setRenaming: (renaming) => set({ renaming }),
 }));

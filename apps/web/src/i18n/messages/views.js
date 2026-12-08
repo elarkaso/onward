@@ -1,4 +1,4 @@
-/** Pohledy Dnes a Nadcházející (N4), hledání (N5) a řádek úkolu v pohledech. */
+/** Pohledy Dnes a Nadcházející (N4), Bez termínu (N27), hledání (N5) a řádek úkolu v pohledech. */
 export default {
   cs: {
     // ---------- společné ----------
@@ -28,6 +28,12 @@ export default {
     'views.upcoming.range': 'Rozsah nadcházejících úkolů',
     'views.upcoming.rangeOption': '{days} dní',
 
+    // ---------- Bez termínu (N27) ----------
+    'views.noDue.title': 'Bez termínu',
+    'views.noDue.subtitle': '{tasks} bez termínu',
+    'views.noDue.emptyTitle': 'Všechno má termín',
+    'views.noDue.emptyText': 'Žádný otevřený úkol v aktivních projektech není bez termínu.',
+
     // ---------- Hledání ----------
     'views.search.title': 'Hledat',
     'views.search.label': 'Hledat v úkolech',
@@ -42,6 +48,7 @@ export default {
       other: 'Nalezeno {count} úkolů',
     },
     'views.search.capped': 'Zobrazeno {shown} nejlepších z {total} úkolů',
+    'views.search.openOnly': 'Jen otevřené',
     'views.search.results': 'Úkoly',
     'views.search.emptyTitle': 'Nic nenalezeno',
     'views.search.emptyText':
@@ -90,6 +97,12 @@ export default {
     'views.upcoming.range': 'Upcoming range',
     'views.upcoming.rangeOption': '{days} days',
 
+    // ---------- No due date (N27) ----------
+    'views.noDue.title': 'No due date',
+    'views.noDue.subtitle': '{tasks} without a due date',
+    'views.noDue.emptyTitle': 'Everything has a due date',
+    'views.noDue.emptyText': 'No open task in your active projects is without a due date.',
+
     // ---------- Search ----------
     'views.search.title': 'Search',
     'views.search.label': 'Search tasks',
@@ -103,6 +116,7 @@ export default {
       other: 'Found {count} tasks',
     },
     'views.search.capped': 'Showing the top {shown} of {total} tasks',
+    'views.search.openOnly': 'Open only',
     'views.search.results': 'Tasks',
     'views.search.emptyTitle': 'Nothing found',
     'views.search.emptyText':

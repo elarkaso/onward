@@ -42,6 +42,27 @@ describe('buildMainItems', () => {
   const build = (query, extra = {}) =>
     buildMainItems({ query, projects, currentProjectId: null, t, ...extra });
 
+  it('N27: offers the no-due view, also in English words', () => {
+    expect(build('termin').find((item) => item.id === 'nodue')?.action).toEqual({
+      type: 'navigate',
+      to: '/bez-terminu',
+    });
+    expect(ids(build('due date'))).toContain('nodue');
+  });
+
+  it('N29: offers duplicating the given task only when there is one', () => {
+    const task = { _id: 't1', title: 'Objednat dlažbu', projectId: 'byt' };
+    expect(ids(build(''))).not.toContain('duplicate-task');
+    const item = build('', { task }).find((entry) => entry.id === 'duplicate-task');
+    expect(item).toMatchObject({
+      label: 'Duplikovat úkol',
+      hint: 'Objednat dlažbu',
+      action: { type: 'duplicateTask', projectId: 'byt', taskId: 't1' },
+    });
+    expect(ids(build('dupl', { task }))[0]).toBe('duplicate-task');
+    expect(ids(build('duplicate', { task }))).toContain('duplicate-task');
+  });
+
   it('offers the global commands and the projects, but no sections, for an empty query', () => {
     const items = build('');
     expect(ids(items)).toEqual([
@@ -49,6 +70,7 @@ describe('buildMainItems', () => {
       'new-project',
       'today',
       'upcoming',
+      'nodue',
       'trash',
       'theme',
       'language',

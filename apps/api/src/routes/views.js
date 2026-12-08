@@ -1,7 +1,7 @@
 import { SEARCH_LIMITS, addDays, localDateString } from '@onward/domain';
 import { z } from 'zod';
 import { parseInputWith } from '../http/parse.js';
-import { dueTasks, searchTasks } from '../read-models/views.js';
+import { dueTasks, noDueTasks, searchTasks } from '../read-models/views.js';
 
 /** „Dnes“ závisí na časovém pásmu uživatele, proto ho posílá klient. */
 const today = z.iso.date().optional();
@@ -10,7 +10,7 @@ const upcomingQuery = z.object({
   days: z.coerce.number().int().min(1).max(90).default(14),
 });
 
-/** N4: pohledy „Dnes“ a „Nadcházející“, N5: vyhledávání. */
+/** N4: pohledy „Dnes“ a „Nadcházející“, N27: „Bez termínu“, N5: vyhledávání (N24: jen otevřené). */
 export default async function viewRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
@@ -34,6 +34,11 @@ export default async function viewRoutes(app) {
     return { today: day, until, ...result };
   });
 
+  // N27: otevřené úkoly bez termínu (nezávisí na dnešním datu).
+  app.get('/api/views/no-due', guarded, async (request) =>
+    noDueTasks(db, { ownerId: request.userId }),
+  );
+
   app.get(
     '/api/search',
     {
@@ -41,16 +46,18 @@ export default async function viewRoutes(app) {
       preHandler: [app.requireUser, app.userLimit({ name: 'search', max: 120, windowMs: 60_000 })],
     },
     async (request) => {
-      const { q } = parseInputWith(
+      const { q, open } = parseInputWith(
         z.object({
           q: z
             .string()
             .max(SEARCH_LIMITS.queryLength * 2)
             .default(''),
+          // N24: `open=1` = jen otevřené úkoly.
+          open: z.enum(['0', '1']).default('0'),
         }),
         request.query,
       );
-      return searchTasks(db, { ownerId: request.userId, query: q });
+      return searchTasks(db, { ownerId: request.userId, query: q, open: open === '1' });
     },
   );
 }

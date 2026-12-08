@@ -11,6 +11,7 @@ import { THEME_OPTIONS } from '../theme/theme.js';
  *   | { type: 'section', projectId: string, sectionId: string }
  *   | { type: 'newTask', projectId: string, sectionId: string }
  *   | { type: 'newProject' }
+ *   | { type: 'duplicateTask', projectId: string, taskId: string }
  *   | { type: 'theme', id: string }
  *   | { type: 'language', id: string }} PaletteAction
  * @typedef {{ id: string, group: string, groupLabel: string, label: string, hint?: string,
@@ -90,7 +91,7 @@ function plain({ keywords: _keywords, ...item }) {
 /** Texty ve všech jazycích, aby „trash“ našlo Koš i v české aplikaci. */
 const everyLocale = (key, params) => LOCALES.map((locale) => translate(locale, key, params));
 
-function mainActions(projects, currentProjectId, typing, t) {
+function mainActions(projects, currentProjectId, typing, t, task) {
   const target = currentProjectTarget(projects, currentProjectId);
 
   /** @type {Array<Omit<PaletteItem, 'group' | 'groupLabel'> & { keywords: string[], direct?: boolean }>} */
@@ -127,6 +128,23 @@ function mainActions(projects, currentProjectId, typing, t) {
           },
         ]
       : []),
+    // N29: úkol v řádku s fokusem nebo v otevřeném detailu.
+    ...(task
+      ? [
+          {
+            id: 'duplicate-task',
+            icon: 'copy',
+            label: t('palette.action.duplicateTask'),
+            hint: task.title,
+            keywords: everyLocale('palette.action.duplicateTask'),
+            action: /** @type {PaletteAction} */ ({
+              type: 'duplicateTask',
+              projectId: task.projectId,
+              taskId: task._id,
+            }),
+          },
+        ]
+      : []),
     {
       id: 'new-project',
       icon: 'folder',
@@ -147,6 +165,13 @@ function mainActions(projects, currentProjectId, typing, t) {
       label: t('sidebar.upcoming'),
       keywords: everyLocale('sidebar.upcoming'),
       action: { type: 'navigate', to: '/nadchazejici' },
+    },
+    {
+      id: 'nodue',
+      icon: 'nodue',
+      label: t('sidebar.noDue'),
+      keywords: everyLocale('sidebar.noDue'),
+      action: { type: 'navigate', to: '/bez-terminu' },
     },
     {
       id: 'trash',
@@ -179,7 +204,9 @@ function mainActions(projects, currentProjectId, typing, t) {
 /**
  * Položky hlavního režimu.
  * @param {{ query: string, projects: any[], tasks?: any[] | null, totalTasks?: number, online?: boolean,
- *   currentProjectId?: string | null, t: (key: string, params?: Record<string, unknown>) => string }} input
+ *   currentProjectId?: string | null, task?: { _id: string, title: string, projectId: string } | null,
+ *   t: (key: string, params?: Record<string, unknown>) => string }} input
+ *   `task` = úkol, který jde duplikovat (N29: řádek s fokusem nebo otevřený detail).
  * @returns {PaletteItem[]}
  */
 export function buildMainItems({
@@ -188,6 +215,7 @@ export function buildMainItems({
   tasks,
   totalTasks = 0,
   currentProjectId,
+  task = null,
   online = true,
   t,
 }) {
@@ -204,7 +232,7 @@ export function buildMainItems({
     push(
       'actions',
       t('palette.group.actions'),
-      ranked(terms, mainActions(projects, currentProjectId, typing, t), (a) => [
+      ranked(terms, mainActions(projects, currentProjectId, typing, t, task), (a) => [
         a.label,
         a.hint,
         ...a.keywords,

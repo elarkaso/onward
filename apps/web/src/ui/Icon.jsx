@@ -46,6 +46,9 @@ const SYMBOLS = {
   globe:
     'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c-2.6 2.4-3.8 5.4-3.8 9s1.2 6.6 3.8 9c2.6-2.4 3.8-5.4 3.8-9S14.6 5.4 12 3z',
   upcoming: 'M3.5 6.5h13v13h-13zM3.5 10.5h13M7.5 4.5v4M12.5 4.5v4M15 15h6M18.5 12.5 21 15l-2.5 2.5',
+  // N27: pohled „Bez termínu“, N29: duplikace úkolu
+  nodue: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M3 3l18 18',
+  copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
 };
 
 /** Jednou vykreslený SVG sprite (symboly z `preview/onward-preview.html`). */

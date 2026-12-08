@@ -124,6 +124,19 @@ const READS = {
     tasks: { subtrees: [id], paths: [parentId], groups: () => [{ sectionId, parentId }] },
   }),
   'task.delete': ({ id }) => ({ sections: true, tasks: { subtrees: [id] } }),
+  // N29: originál s podstromem, předci (I4), id kopií (nesmí existovat) a sourozenci originálu (pořadí).
+  'task.duplicate': ({ id, ids }) => ({
+    sections: true,
+    tasks: {
+      ids: Object.values(ids ?? {}),
+      subtrees: [id],
+      paths: [id],
+      groups: (state) => {
+        const task = state.tasks.get(id);
+        return task ? [{ sectionId: task.sectionId, parentId: task.parentId }] : [];
+      },
+    },
+  }),
   'trash.restore': restoreReads,
 };
 

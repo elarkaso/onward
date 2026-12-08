@@ -1,7 +1,7 @@
 import { DomainError } from '../errors.js';
 import { rankAfter } from '../rank.js';
 import { ChangeSet } from '../state.js';
-import { ancestorIds, descendantIds, sectionsOf, siblingsOf } from '../tree.js';
+import { ancestorIds, childrenOf, descendantIds, sectionsOf, siblingsOf } from '../tree.js';
 import {
   assertActive,
   assertSectionActive,
@@ -245,5 +245,55 @@ export function deleteTask(state, { id }) {
   assertEditable(state, task);
   const changes = new ChangeSet();
   for (const taskId of [id, ...descendantIds(state, id)]) changes.remove('tasks', taskId);
+  return changes.toJSON();
+}
+
+/**
+ * N29: vstup příkazu `task.duplicate`: nové id pro úkol a každého jeho potomka v `state`.
+ * @param {import('../state.js').ProjectState} state
+ * @param {string} id
+ * @param {() => string} newId
+ */
+export function duplicateInput(state, id, newId) {
+  return {
+    id,
+    ids: Object.fromEntries([id, ...descendantIds(state, id)].map((t) => [t, newId()])),
+  };
+}
+
+/**
+ * N29: kopie úkolu s celým podstromem hned za originálem. Kopie má nová id (`ids`), stejné
+ * atributy (název, priorita, termín, poznámka, pořadí potomků) a je nehotová, i když originál
+ * nebo jeho potomci hotoví jsou. Pod hotovým rodičem ho znovu otevře (I4 nahoru, jako nový úkol).
+ * Potomek, který v `ids` chybí (přibyl na jiném zařízení po sestavení vstupu), se nekopíruje
+ * ani s podstromem: kopíruje se to, co uživatel viděl. Jeden příkaz = jedno „Zpět“.
+ */
+export function duplicateTask(state, { id, ids }, now) {
+  const task = getTask(state, id);
+  assertEditable(state, task);
+  const iso = now.toISOString();
+  const changes = new ChangeSet();
+  const copy = (source, parentId, rank) => {
+    const copyId = ids[source._id];
+    if (!copyId) return;
+    if (state.tasks.has(copyId)) throw new DomainError('VALIDATION', `task ${copyId} exists`);
+    changes.upsert('tasks', {
+      _id: copyId,
+      projectId: task.projectId,
+      sectionId: task.sectionId,
+      parentId,
+      rank,
+      title: source.title,
+      done: false,
+      doneAt: null,
+      priority: source.priority,
+      due: source.due,
+      note: source.note,
+      ...stamps(iso),
+    });
+    for (const child of childrenOf(state, source._id)) copy(child, copyId, child.rank);
+  };
+  copy(task, task.parentId, rankAfter(siblingsOf(state, task.sectionId, task.parentId), id));
+  reopenDoneAncestors(state, task.parentId, changes, iso);
   return changes.toJSON();
 }

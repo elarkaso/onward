@@ -132,6 +132,13 @@ export function Sidebar() {
             <span className={styles.name}>{t('sidebar.upcoming')}</span>
           </NavLink>
           <NavLink
+            to="/bez-terminu"
+            className={({ isActive }) => cx(styles.item, isActive && styles.active)}
+          >
+            <Icon name="nodue" />
+            <span className={styles.name}>{t('sidebar.noDue')}</span>
+          </NavLink>
+          <NavLink
             to="/hledat"
             className={({ isActive }) => cx(styles.item, isActive && styles.active)}
           >

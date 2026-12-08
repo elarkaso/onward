@@ -185,6 +185,63 @@ export function UpcomingPage() {
   );
 }
 
+/**
+ * N27 · „Bez termínu“: otevřené úkoly bez termínu z aktivních projektů a oddílů, po projektech
+ * v pořadí projektu. Termín jde nastavit z řádku (N20); úkol pak z pohledu zmizí.
+ */
+export function NoDuePage() {
+  const t = useT();
+  const query = useView('nodue');
+  const today = useToday();
+  const projects = groupByProject(query.data?.tasks ?? []);
+  const subtitle = query.data
+    ? t('views.noDue.subtitle', { tasks: count('tasks', query.data.tasks.length) })
+    : null;
+
+  return (
+    <>
+      <PageHeader title={t('views.noDue.title')} subtitle={subtitle} />
+      <main className={styles.body}>
+        <div className={styles.narrow}>
+          <ViewBody query={query}>
+            {(data) =>
+              data.tasks.length === 0 ? (
+                <EmptyState icon="check-c" title={t('views.noDue.emptyTitle')}>
+                  {t('views.noDue.emptyText')}
+                </EmptyState>
+              ) : (
+                <>
+                  {projects.map(([projectId, tasks]) => (
+                    <TaskGroup
+                      key={projectId}
+                      id={projectId}
+                      title={tasks[0].context.projectName}
+                      tasks={tasks}
+                      today={today}
+                      dueMenu
+                    />
+                  ))}
+                  {data.truncated ? <TruncatedNote /> : null}
+                </>
+              )
+            }
+          </ViewBody>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** Úkoly v pořadí projektů → `[id projektu, úkoly][]`. */
+export function groupByProject(tasks) {
+  const groups = new Map();
+  for (const task of tasks) {
+    if (!groups.has(task.projectId)) groups.set(task.projectId, []);
+    groups.get(task.projectId).push(task);
+  }
+  return [...groups];
+}
+
 /** Úkoly seřazené podle termínu → `[termín, úkoly][]`. */
 export function groupByDue(tasks) {
   const groups = new Map();

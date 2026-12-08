@@ -2,6 +2,7 @@ import {
   childrenOf,
   columnStepTarget,
   descendantIds,
+  duplicateInput,
   indentTarget,
   outdentTarget,
   stepTarget,
@@ -15,6 +16,20 @@ import { t } from '../../i18n/index.js';
 import { showToast } from '../undo/store.js';
 import { useViewPrefsStore } from './viewPrefs.js';
 import { useViewStore } from './viewStore.js';
+
+/**
+ * N29: spustí `task.duplicate` nad stavem projektu z cache (nová id pro celý podstrom, jak ho
+ * zařízení zná; funguje i offline). Vrací id kopie, nebo `null`, když stav úkol nezná.
+ * @param {(type: any, input: any, options?: any) => any} run
+ * @param {import('@onward/domain').ProjectState | undefined} state
+ * @param {string} taskId
+ */
+export function duplicateTask(run, state, taskId) {
+  if (!state?.tasks.has(taskId)) return null;
+  const input = duplicateInput(state, taskId, () => crypto.randomUUID());
+  run('task.duplicate', input, { message: t('project.toast.duplicated') });
+  return input.ids[taskId];
+}
 
 /**
  * Akce nad úkoly sdílené řádkem, menu, detailem a klávesnicí. Čte vždy aktuální stav z cache,
@@ -48,6 +63,26 @@ export function useTaskActions(projectId) {
 
       update(id, fields) {
         return run('task.update', { id, ...fields });
+      },
+
+      /** N26: priorita zkratkou 0–3. Stejná priorita nic neodešle. */
+      setPriority(task, priority) {
+        if (task.priority === priority) return null;
+        const message =
+          priority === 'none'
+            ? t('project.toast.priorityNone')
+            : t('project.toast.priority', { priority: t(`priority.${priority}`) });
+        return run('task.update', { id: task._id, priority }, { message });
+      },
+
+      /** N26: rychlý termín (nabídka `DueMenu`, zkratka D). */
+      setDue(task, due, message) {
+        return run('task.update', { id: task._id, due }, { message });
+      },
+
+      /** N29: kopie úkolu s podstromem hned za originálem; vrací id kopie. */
+      duplicate(task) {
+        return duplicateTask(run, state(), task._id);
       },
 
       /** Zanořit pod předchozí sourozence; rodič se rozbalí, aby řádek zůstal vidět. */

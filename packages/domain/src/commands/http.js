@@ -56,6 +56,7 @@ export const COMMAND_HTTP = {
     { sectionId: i.sectionId, parentId: i.parentId, ...afterBody(i) },
   ],
   'task.delete': (i) => ['DELETE', `/api/tasks/${i.id}`],
+  'task.duplicate': (i) => ['POST', `/api/tasks/${i.id}/duplicate`, { ids: i.ids }],
 };
 
 /** `afterId`: chybí = na konec, `null` = na začátek, id = za sourozence. */

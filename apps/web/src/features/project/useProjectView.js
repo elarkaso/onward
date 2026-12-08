@@ -60,6 +60,9 @@ export function useProjectView(projectId, state) {
     navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate, readOnly]);
 
+  // N25: rozpracovaná úprava názvu v řádku nepřežije odchod z projektu.
+  useEffect(() => () => useViewStore.getState().setRenaming(null), []);
+
   // Úkol otevřený v detailu zmizel (smazán, přesunut do jiného projektu): detail se zavře.
   useEffect(() => {
     if (taskId && !state.tasks.has(taskId)) navigate(`/p/${projectId}`, { replace: true });
@@ -232,6 +235,8 @@ export function useProjectView(projectId, state) {
     setExpanded: useViewStore.getState().setExpanded,
     isExpanded: (id) => useViewStore.getState().expanded.has(id),
     requestDelete: removeTask,
+    startRename: (id) => useViewStore.getState().setRenaming(id),
+    openDue: dialogs.openDue,
     focusFirstRow: () => {
       /** @type {HTMLElement | null} */
       const tabbable = tabbableId

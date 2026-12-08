@@ -8,10 +8,13 @@ import { keys } from './keys.js';
  * dokončení fronty ji přepíše server (`invalidateDerived`).
  */
 
-/** Pořadí v rámci stejného termínu: projekt, oddíl, úkol (jako `compareByPlace` na serveru). */
+/**
+ * Pořadí v rámci stejného termínu: projekt, oddíl, úkol (jako `compareByPlace` na serveru).
+ * N27: úkoly bez termínu (`due: null`) jen podle místa.
+ */
 function compareByPlace(a, b) {
   return (
-    a.due.localeCompare(b.due) ||
+    (a.due ?? '').localeCompare(b.due ?? '') ||
     compareRank(
       { rank: a.context.projectRank ?? '', _id: a.projectId },
       { rank: b.context.projectRank ?? '', _id: b.projectId },
@@ -24,9 +27,12 @@ function compareByPlace(a, b) {
   );
 }
 
-/** Obsahují data pohledu otevřené úkoly s termínem v rozsahu pohledu? */
+/** Patří úkol s termínem `due` do pohledu (rozsah „Dnes“ / „Nadcházející“, N27 bez termínu)? */
 const inRange = (name, data, due) =>
-  Boolean(due) && (name === 'today' ? due <= data.today : due > data.today && due <= data.until);
+  name === 'nodue'
+    ? !due
+    : Boolean(due) &&
+      (name === 'today' ? due <= data.today : due > data.today && due <= data.until);
 
 // ---------------------------------------------------------------------------------------------
 // TS53: pohled nového dne odvozený z uložených dat předchozího dne
@@ -51,12 +57,15 @@ const inRange = (name, data, due) =>
  * kterého vznikl), podle něj stránka ukáže, že jde o uložená data. Po načtení ze serveru
  * `derivedFrom` zmizí.
  *
+ * N27: „Bez termínu“ na datu nezávisí, jeho klíč se o půlnoci nemění: nic se neodvozuje.
+ *
  * @param {import('@tanstack/react-query').QueryClient} queryClient
- * @param {'today' | 'upcoming'} name
+ * @param {'today' | 'upcoming' | 'nodue'} name
  * @param {{ today: string, days?: number }} range
  * @returns {{ data: any, updatedAt: number } | undefined}
  */
 export function deriveView(queryClient, name, { today, days }) {
+  if (name === 'nodue') return undefined;
   const sources = queryClient
     .getQueryCache()
     .findAll({ queryKey: keys.views })
@@ -189,12 +198,12 @@ function newRow(doc, known, state) {
 }
 
 /**
- * Promítne změny příkazu do cache pohledů („Dnes“, „Nadcházející“) a hledání, aby řádky
+ * Promítne změny příkazu do cache pohledů („Dnes“, „Nadcházející“, „Bez termínu“) a hledání, aby řádky
  * i počet „Dnes“ v navigaci reagovaly hned a offline, stejně jako projekty.
  *
  * - dokončený úkol zůstane v pohledu přeškrtnutý (stejně jako po dokončení bez sítě dřív),
  *   po dokončení fronty ho server z pohledu odstraní;
- * - změněný termín přesune úkol mezi „Dnes“ a „Nadcházejícími“ (ve kterém pohledu úkol chybí,
+ * - změněný termín přesune úkol mezi „Dnes“, „Nadcházejícími“ a „Bez termínu“ (ve kterém pohledu úkol chybí,
  *   vznikne řádek z jiného pohledu nebo ze stavu projektu);
  * - smazaný úkol, archivovaný projekt nebo oddíl řádky odstraní;
  * - přejmenování projektu, oddílu a rodiče upraví cestu řádku.

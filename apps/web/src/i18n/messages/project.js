@@ -15,6 +15,9 @@ export default {
     'project.toast.restored': 'Projekt obnoven',
     'project.toast.archived': 'Projekt archivován',
     'project.toast.deleted': 'Projekt smazán',
+    'project.toast.duplicated': 'Úkol zduplikován',
+    'project.toast.priority': 'Priorita: {priority}',
+    'project.toast.priorityNone': 'Priorita odebrána',
 
     // ---------- společné ovládací prvky ----------
     'project.addTask': 'Přidat úkol',
@@ -32,6 +35,7 @@ export default {
     'project.menu.delete': 'Smazat',
     'project.menu.deleteEllipsis': 'Smazat…',
     'project.menu.rename': 'Přejmenovat',
+    'project.menu.duplicate': 'Duplikovat',
     'project.menu.archive': 'Archivovat',
     'project.menu.restore': 'Obnovit z archivu',
     'project.menu.exportCsv': 'Exportovat do CSV',
@@ -91,7 +95,13 @@ export default {
     'project.archivedSections.restore': 'Obnovit',
     'project.archivedSections.restoreLabel': 'Obnovit oddíl {name}',
     'project.archivedSections.hint':
-      'Úkoly archivovaných oddílů nejsou v seznamu, nástěnce ani v pohledech Dnes a Nadcházející. Najde je hledání, upravit jdou až po obnovení.',
+      'Úkoly archivovaných oddílů nejsou v seznamu, nástěnce ani v pohledech Dnes a Nadcházející. Zde je lze jen prohlížet, upravit jdou až po obnovení oddílu. Najde je i hledání.',
+    'project.archivedSections.show': 'Zobrazit úkoly',
+    'project.archivedSections.showLabel': 'Zobrazit úkoly oddílu {name}',
+    'project.archivedSections.hide': 'Skrýt úkoly',
+    'project.archivedSections.hideLabel': 'Skrýt úkoly oddílu {name}',
+    'project.archivedSections.delete': 'Smazat…',
+    'project.archivedSections.deleteLabel': 'Smazat oddíl {name}',
     'project.archivedSections.close': 'Zavřít',
     'project.section.doneToggle': 'Dokončené ({count})',
     'project.section.doneTasks': 'Dokončené úkoly v oddílu {name}',
@@ -102,6 +112,7 @@ export default {
 
     // ---------- řádek úkolu ----------
     'project.row.priority': 'Priorita {priority}',
+    'project.row.rename': 'Přejmenovat úkol {title}',
     'project.row.subtasksDone': 'pod-úkolů hotovo',
     'project.row.subtasksAllDone': 'pod-úkolů hotovo, všechny',
     'project.row.hasNote': 'má poznámku',
@@ -129,6 +140,9 @@ export default {
     'project.toast.restored': 'Project restored',
     'project.toast.archived': 'Project archived',
     'project.toast.deleted': 'Project deleted',
+    'project.toast.duplicated': 'Task duplicated',
+    'project.toast.priority': 'Priority: {priority}',
+    'project.toast.priorityNone': 'Priority removed',
 
     'project.addTask': 'Add task',
     'project.addSection': 'Add section',
@@ -144,6 +158,7 @@ export default {
     'project.menu.delete': 'Delete',
     'project.menu.deleteEllipsis': 'Delete…',
     'project.menu.rename': 'Rename',
+    'project.menu.duplicate': 'Duplicate',
     'project.menu.archive': 'Archive',
     'project.menu.restore': 'Restore from archive',
     'project.menu.exportCsv': 'Export to CSV',
@@ -198,7 +213,13 @@ export default {
     'project.archivedSections.restore': 'Restore',
     'project.archivedSections.restoreLabel': 'Restore section {name}',
     'project.archivedSections.hint':
-      'Tasks of archived sections are not in the list, the board or the Today and Upcoming views. Search finds them; you can edit them after restoring.',
+      'Tasks of archived sections are not in the list, the board or the Today and Upcoming views. Here you can only browse them; you can edit them after restoring the section. Search finds them too.',
+    'project.archivedSections.show': 'Show tasks',
+    'project.archivedSections.showLabel': 'Show tasks of section {name}',
+    'project.archivedSections.hide': 'Hide tasks',
+    'project.archivedSections.hideLabel': 'Hide tasks of section {name}',
+    'project.archivedSections.delete': 'Delete…',
+    'project.archivedSections.deleteLabel': 'Delete section {name}',
     'project.archivedSections.close': 'Close',
     'project.section.doneToggle': 'Completed ({count})',
     'project.section.doneTasks': 'Completed tasks in section {name}',
@@ -207,6 +228,7 @@ export default {
     'project.addRow.close': 'close',
 
     'project.row.priority': 'Priority: {priority}',
+    'project.row.rename': 'Rename task {title}',
     'project.row.subtasksDone': 'subtasks done',
     'project.row.subtasksAllDone': 'subtasks done, all complete',
     'project.row.hasNote': 'has a note',

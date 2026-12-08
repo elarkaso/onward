@@ -9,7 +9,7 @@ import { useLocaleStore } from '../../i18n/index.js';
 import { useUndoStore } from '../undo/store.js';
 import { registerCommandDefaults } from '../../api/useCommand.js';
 import { SearchPage, resultSummary } from './SearchPage.jsx';
-import { TodayPage, UpcomingPage, groupByDue } from './ViewPages.jsx';
+import { NoDuePage, TodayPage, UpcomingPage, groupByDue } from './ViewPages.jsx';
 import { useUpcomingRangeStore } from './upcomingRange.js';
 import { TaskGroup } from './ViewTaskRow.jsx';
 
@@ -435,6 +435,88 @@ describe('SearchPage', () => {
     await screen.findByText('Nalezen 1 úkol');
     await userEvent.type(input, '{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${PROJECT}/u/${TASK}`));
+  });
+});
+
+describe('SearchPage: open only (N24)', () => {
+  const doneTask = { ...task, _id: crypto.randomUUID(), title: 'Dlažba hotová', done: true };
+  const searchUrl = (url) => new URL(String(url), 'http://x');
+
+  it('the filter goes to the URL and the server, keeps the open task, drops the done one and survives the detail', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const open = searchUrl(url).searchParams.get('open') === '1';
+      const tasks = open ? [task] : [task, doneTask];
+      return json({ terms: ['dlaz'], tasks, total: tasks.length });
+    });
+    const router = renderWith(<SearchPage />, '/hledat');
+    await userEvent.type(screen.getByLabelText('Hledat v úkolech'), 'dlaz');
+    expect(await screen.findByText('Nalezeny 2 úkoly')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Jen otevřené' }));
+    expect(await screen.findByText('Nalezen 1 úkol')).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Objednat/ })).toBeVisible();
+    expect(screen.queryByRole('link', { name: /hotová/ })).toBeNull();
+    expect(router.state.location.search).toBe('?q=dlaz&open=1');
+    expect(fetchSpy.mock.calls.at(-1)[0]).toBe('/api/search?q=dlaz&open=1');
+
+    // Detail a zpět: filtr i výsledky zůstanou (URL a klíč dotazu), bez dalšího požadavku.
+    await userEvent.click(screen.getByRole('link', { name: /^Objednat/ }));
+    expect(await screen.findByText('Detail otevřen')).toBeVisible();
+    const calls = fetchSpy.mock.calls.length;
+    await router.navigate(-1);
+    expect(await screen.findByRole('checkbox', { name: 'Jen otevřené' })).toBeChecked();
+    expect(screen.getByLabelText('Hledat v úkolech')).toHaveValue('dlaz');
+    expect(screen.getByText('Nalezen 1 úkol')).toBeVisible();
+    expect(screen.queryByRole('link', { name: /hotová/ })).toBeNull();
+    expect(fetchSpy.mock.calls.slice(calls).every(([url]) => String(url).endsWith('&open=1'))).toBe(
+      true,
+    );
+  });
+
+  it('typing keeps the filter in the URL', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      json({ terms: ['dlaz'], tasks: [task], total: 1 }),
+    );
+    const router = renderWith(<SearchPage />, '/hledat?open=1');
+    expect(screen.getByRole('checkbox', { name: 'Jen otevřené' })).toBeChecked();
+    await userEvent.type(screen.getByLabelText('Hledat v úkolech'), 'dlaz');
+    await screen.findByText('Nalezen 1 úkol');
+    expect(router.state.location.search).toBe('?q=dlaz&open=1');
+  });
+});
+
+describe('NoDuePage (N27)', () => {
+  const noDue = (title, projectId, projectName) => ({
+    ...task,
+    _id: crypto.randomUUID(),
+    title,
+    due: null,
+    projectId,
+    context: { ...task.context, projectName },
+  });
+
+  it('groups open tasks without a due date by project and offers the quick due menu', async () => {
+    const other = crypto.randomUUID();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({
+        tasks: [noDue('Okapy', PROJECT, 'Byt'), noDue('Dřevo', other, 'Chata')],
+        truncated: false,
+      }),
+    );
+    renderWith(<NoDuePage />);
+    expect(await screen.findByRole('heading', { name: 'Bez termínu', level: 1 })).toBeVisible();
+    expect(await screen.findByText('2 úkoly bez termínu')).toBeVisible();
+    expect(fetchSpy.mock.calls[0][0]).toBe('/api/views/no-due');
+    const byt = screen.getByRole('region', { name: /^Byt/ });
+    expect(within(byt).getByRole('link', { name: 'Okapy' })).toBeVisible();
+    expect(screen.getByRole('region', { name: /^Chata/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Změnit termín: Okapy' })).toBeVisible();
+  });
+
+  it('says when every open task has a due date', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ tasks: [], truncated: false }));
+    renderWith(<NoDuePage />);
+    expect(await screen.findByText('Všechno má termín')).toBeVisible();
   });
 });
 

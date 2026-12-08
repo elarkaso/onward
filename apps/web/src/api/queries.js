@@ -80,10 +80,18 @@ export function useProject(id) {
 /**
  * N4: „Dnes“ (po termínu + dnes) a „Nadcházející“. Klient posílá své místní datum.
  * N23: `days` (jen „Nadcházející“) je součástí URL i klíče, takže každý rozsah má vlastní cache.
- * @param {'today' | 'upcoming'} name
+ * N27: „Bez termínu“ (`nodue`) data nepotřebuje.
+ * @param {'today' | 'upcoming' | 'nodue'} name
  * @param {{ today?: string, days?: number }} [options]
  */
 export function viewQueryOptions(name, { today = localDateString(), days } = {}) {
+  if (name === 'nodue') {
+    return {
+      queryKey: keys.view(name),
+      queryFn: ({ signal }) => api.get('/api/views/no-due', { signal }),
+      staleTime: 0,
+    };
+  }
   const params = new URLSearchParams({ today });
   if (name === 'upcoming' && days !== undefined) params.set('days', String(days));
   return {
@@ -95,7 +103,7 @@ export function viewQueryOptions(name, { today = localDateString(), days } = {})
 }
 
 /**
- * @param {'today' | 'upcoming'} name @param {number} [days] jen pro „Nadcházející“
+ * @param {'today' | 'upcoming' | 'nodue'} name @param {number} [days] jen pro „Nadcházející“
  *
  * Datum bere z `useToday` (mění se o půlnoci a při návratu do záložky, TS53). Klíč nového
  * dne ještě nemá data, proto ho cache založí z posledních uložených dat téhož pohledu,
@@ -116,12 +124,16 @@ export function useView(name, days) {
 /** Minimální délka dotazu: jedno písmeno by vrátilo skoro všechno. */
 export const SEARCH_MIN_LENGTH = 2;
 
-/** N5: hledání. Při psaní zůstanou vidět předchozí výsledky, dokud nepřijdou nové. */
-export function useSearch(query) {
+/**
+ * N5: hledání. Při psaní zůstanou vidět předchozí výsledky, dokud nepřijdou nové.
+ * N24: `open` = jen otevřené úkoly (filtruje server před výběrem nejlepších výsledků).
+ */
+export function useSearch(query, { open = false } = {}) {
   const q = query.trim();
   return useQuery({
-    queryKey: keys.search(q),
-    queryFn: ({ signal }) => api.get(`/api/search?q=${encodeURIComponent(q)}`, { signal }),
+    queryKey: keys.search(q, open),
+    queryFn: ({ signal }) =>
+      api.get(`/api/search?q=${encodeURIComponent(q)}${open ? '&open=1' : ''}`, { signal }),
     enabled: q.length >= SEARCH_MIN_LENGTH,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
