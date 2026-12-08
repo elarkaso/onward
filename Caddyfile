@@ -37,7 +37,13 @@
 	}
 	handle {
 		root * /srv
-		try_files {path} /index.html
+		# SPA: ostatní adresy (/p/…, /dnes) obslouží index.html. TS58: kromě /assets: soubor, který
+		# po nasazení zmizel, je 404, ne HTML místo skriptu (rozepsané `try_files` s podmínkou).
+		@spa {
+			not path /assets/*
+			file {path} /index.html
+		}
+		rewrite @spa {file_match.relative}
 		file_server
 		# TS1: bezpečnostní hlavičky aplikace (odpovědi /api nastavuje helmet). Jen vlastní původ:
 		# žádný inline skript (téma a jazyk nastaví /boot.js), styly ze souborů a dva <style>, které
@@ -51,9 +57,17 @@
 			Referrer-Policy "no-referrer"
 			Cross-Origin-Opener-Policy "same-origin"
 		}
+		# Soubory s otiskem obsahu v názvu se nemění.
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		# N7: service worker a manifest se musí kontrolovat při každém načtení (nové verze).
-		header /sw.js Cache-Control "no-cache"
-		header /manifest.webmanifest Cache-Control "no-cache"
+		# N7, TS58: vše ostatní prohlížeč před použitím ověří (ETag): index.html i jako odpověď na
+		# /p/…, boot.js, service worker a manifest. Bez hlavičky by mohl podle heuristiky použít
+		# starý index.html s odkazy na smazané soubory v /assets.
+		@revalidate not path /assets/*
+		header @revalidate Cache-Control "no-cache"
+	}
+	# TS58: chybová odpověď (např. 404 chybějícího souboru v /assets) se neukládá, ani když už má
+	# hlavičku pro neměnný soubor.
+	handle_errors {
+		header Cache-Control "no-store"
 	}
 }

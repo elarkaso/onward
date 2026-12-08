@@ -632,18 +632,22 @@ describe('GET /api/events: odvolání přihlášení (N18)', () => {
 
   it('cookie, kterou je třeba vyměnit, stream neotevře; běžná odpověď ji vymění', async () => {
     const { client } = await account();
-    const { user } = (await client.get('/api/auth/me')).data;
-    const legacy = new Client(ctx.app);
-    legacy.cookie = `onward_session=${encodeURIComponent(
-      ctx.app.encodeSecureSession(ctx.app.createSecureSession({ userId: user.id, sv: 0 })),
-    )}`;
-    const stale = legacy.cookie;
-    const refreshed = await legacy.get('/api/events');
-    expect(refreshed.statusCode).toBe(204);
-    expect(legacy.cookie).not.toBe(stale);
-    const stream = await open(legacy);
-    expect(stream.res.status).toBe(200);
-    await stream.close();
+    // Rotace klíče: cookie zašifrovaná dosavadním klíčem dostane v odpovědi novou podobu.
+    const rotated = await buildApp({
+      mongo: ctx.mongo,
+      config: { sessionKey: [randomBytes(32), sessionKey], cookieSecure: false },
+    });
+    try {
+      const rotatedClient = Object.assign(new Client(rotated), { cookie: client.cookie });
+      const refreshed = await rotatedClient.get('/api/events');
+      expect(refreshed.statusCode).toBe(204);
+      expect(rotatedClient.cookie).not.toBe(client.cookie);
+      const stream = await openStream(await listen(rotated), rotatedClient);
+      expect(stream.res.status).toBe(200);
+      await stream.close();
+    } finally {
+      await rotated.close();
+    }
   });
 });
 

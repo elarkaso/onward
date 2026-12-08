@@ -36,10 +36,7 @@ interface UserDoc {
   /** TS22: po obnově bez současných přihlašovacích údajů ho nastaví až správce. */
   passwordHash?: string;
   opSeq: number;
-  /** N11, přechod na TS7: verze přihlášení starších cookie */
-  sessionVersion?: number;
   credentialVersion?: number;
-  legacySessionsDisabled?: boolean;
   /** TS6: využití účtu */
   usage?: Record<string, number>;
   createdAt: Date;

@@ -63,9 +63,20 @@ const pendingInScope = (queryClient, scopeId) =>
  * @typedef {{ changes: import('@onward/domain').Changes, opId?: string | null, rev?: Record<string, number>,
  *   replayed?: boolean, projectIds?: string[] }} CommandResult
  * @typedef {{ type: CommandType, input: any, projectId?: string, targetProjectId?: string,
- *   requestId?: string, queueKey?: string, retryAt?: number, accountRevision?: string }} CommandVariables
- *   `queueKey` má jen příkaz uložený před TS33, který `requestId` nemá.
+ *   requestId?: string, queueKey?: string, retryAt?: number, accountRevision?: string,
+ *   serverErrors?: number }} CommandVariables
+ *   `queueKey` má jen příkaz uložený před TS33, který `requestId` nemá. `serverErrors` počítá
+ *   chyby serveru (TS56) a s příkazem se ukládá, takže limit platí i přes obnovení stránky.
  */
+
+/**
+ * TS56: kolikrát nejvýš poslat příkaz, na který server odpověděl vlastní chybou 5xx (typicky 500
+ * z chyby v kódu nebo v datech). Stejná odpověď by se opakovala navždy a zdržela by všechny
+ * další změny projektu. 502, 503 a 504 hlásí nedostupný server (nasazení, restart, proxy bez API):
+ * ty se opakují bez omezení jako výpadek sítě, stejně jako 408 a 429.
+ */
+export const MAX_SERVER_ERRORS = 5;
+const UNAVAILABLE = new Set([502, 503, 504]);
 
 /** Odeslání příkazu na server podle kontraktu API. */
 async function sendCommand(/** @type {CommandVariables} */ variables) {
@@ -79,18 +90,25 @@ async function sendCommand(/** @type {CommandVariables} */ variables) {
     return await request(method, path, { body, requestId });
   } catch (error) {
     const status = error?.status;
-    if (requestId && (status === 408 || status === 429 || (status >= 500 && status < 600))) {
-      error.retryableCommand = true;
-      if (error.retryAfterMs) {
-        variables.retryAt = Date.now() + error.retryAfterMs;
-        void updateCommand(commandKey(variables), { retryAt: variables.retryAt });
-      }
+    const server = status >= 500 && status < 600;
+    if (requestId && (status === 408 || status === 429 || server)) {
+      /** @type {Partial<CommandVariables>} */
+      const patch = {};
+      const counted = server && !UNAVAILABLE.has(status);
+      if (counted) patch.serverErrors = variables.serverErrors = (variables.serverErrors ?? 0) + 1;
+      error.retryableCommand = !counted || variables.serverErrors < MAX_SERVER_ERRORS;
+      if (error.retryAfterMs) patch.retryAt = variables.retryAt = Date.now() + error.retryAfterMs;
+      if (Object.keys(patch).length) void updateCommand(commandKey(variables), patch);
     }
     throw error;
   }
 }
 
-/** Starší uložené příkazy bez klíče zachovají původní pravidlo (jen chyba sítě). */
+/**
+ * Starší uložené příkazy bez klíče zachovají původní pravidlo (jen chyba sítě). Po vyčerpání
+ * pokusů (TS56) příkaz skončí chybou: `onError` ho zapíše mezi odmítnuté změny a fronta
+ * projektu pokračuje dalším příkazem.
+ */
 export const shouldRetry = (_failureCount, error) =>
   error?.code === 'NETWORK' || error?.retryableCommand === true;
 export const retryDelay = (attempt, error = undefined) =>

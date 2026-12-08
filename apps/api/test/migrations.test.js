@@ -65,6 +65,26 @@ describe('migrace dat (TS19)', () => {
     });
   });
 
+  it('ts60-drop-legacy-session-fields: účty ztratí pole cookie z doby před TS7, nic jiného', async () => {
+    const users = ctx.mongo.db.collection('users');
+    await users.insertMany([
+      { _id: 'ts60-old', email: 'old@test.cz', opSeq: 2, sessionVersion: 3, credentialVersion: 1 },
+      { _id: 'ts60-restored', email: 'r@test.cz', opSeq: 0, legacySessionsDisabled: true },
+    ]);
+    expect(await rerun('ts60-drop-legacy-session-fields')).toEqual([
+      'ts60-drop-legacy-session-fields',
+    ]);
+    expect(
+      await users
+        .find({ _id: /^ts60-/ })
+        .sort({ _id: 1 })
+        .toArray(),
+    ).toEqual([
+      { _id: 'ts60-old', email: 'old@test.cz', opSeq: 2, credentialVersion: 1 },
+      { _id: 'ts60-restored', email: 'r@test.cz', opSeq: 0 },
+    ]);
+  });
+
   it('migrace běží v pořadí; po chybě se zastaví bez záznamu a příště proběhne znovu', async () => {
     const order = [];
     let fail = true;

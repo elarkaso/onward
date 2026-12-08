@@ -151,11 +151,6 @@ describe('zálohy (TS5)', () => {
       const { db } = app.mongo;
       expect(await db.collection('sessions').countDocuments()).toBe(0);
       expect(await db.listCollections({ name: /^restore_users_/ }).toArray()).toHaveLength(0);
-      const legacy = app.encodeSecureSession(app.createSecureSession({ userId: user.id, sv: 0 }));
-      const legacyClient = Object.assign(new Client(app), {
-        cookie: `onward_session=${encodeURIComponent(legacy)}`,
-      });
-      expect((await legacyClient.get('/api/auth/me')).data.code).toBe('SESSION_REVOKED');
       expect((await reader.post('/api/auth/login', { email, password })).statusCode).toBe(401);
       expect(
         (await reader.post('/api/auth/login', { email, password: livePassword })).statusCode,
@@ -294,7 +289,6 @@ describe('obnova do kandidáta (TS40) a soukromé zálohy (TS38)', () => {
         _id: ids[key],
         email: emails[key],
         passwordHash: archiveHash,
-        legacySessionsDisabled: false,
       })),
     );
     await ctx.mongo.db.collection('sessions').insertOne({ _id: uuid(), userId: ids.kept });
@@ -465,9 +459,8 @@ describe('obnova do kandidáta (TS40) a soukromé zálohy (TS38)', () => {
     const users = Object.fromEntries(
       (await db.collection('users').find({}).toArray()).map((entry) => [entry._id, entry]),
     );
-    expect(users[ids.kept]).toMatchObject({ passwordHash: liveHash, legacySessionsDisabled: true });
+    expect(users[ids.kept]).toMatchObject({ passwordHash: liveHash });
     for (const key of ['moved', 'unknown']) {
-      expect(users[ids[key]]).toMatchObject({ legacySessionsDisabled: true });
       expect(users[ids[key]]).not.toHaveProperty('passwordHash');
     }
     // Hash z archivu se nikde neobjevil.

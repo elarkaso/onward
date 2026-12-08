@@ -1,0 +1,9 @@
+# TS59: hadolint v CI (úloha `checks`) nad apps/api, apps/web a ops/backup Dockerfile.
+# Selhává od úrovně warning; info (např. DL3066 jméno uživatele místo UID) se jen vypíše.
+failure-threshold: warning
+ignored:
+  # Verze balíčků Debianu a Alpine se nepřipínají: základní image jsou připnuté digestem
+  # (Dependabot) a build záměrně bere aktuální bezpečnostní opravy distribuce (TS10). Staré
+  # verze z repozitářů mizí, připnutí by build časem rozbilo. Výsledné image kontroluje Trivy.
+  - DL3008
+  - DL3018

@@ -59,6 +59,21 @@ export const MIGRATIONS = [
     description: 'TS50: souhrn (`ops.trash`) trvale smazané položky, kterou si ponechala značka',
     up: stripPurgedSummaries,
   },
+  {
+    id: 'ts60-drop-legacy-session-fields',
+    description:
+      'TS60: bez cookie z doby před TS7 nejsou potřeba `users.sessionVersion` ani `legacySessionsDisabled`',
+    up: (db) =>
+      db.collection('users').updateMany(
+        {
+          $or: [
+            { sessionVersion: { $exists: true } },
+            { legacySessionsDisabled: { $exists: true } },
+          ],
+        },
+        { $unset: { sessionVersion: '', legacySessionsDisabled: '' } },
+      ),
+  },
 ];
 
 /**

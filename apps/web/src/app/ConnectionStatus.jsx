@@ -17,6 +17,7 @@ import { useLocale, useT } from '../i18n/index.js';
 import { Button } from '../ui/Button.jsx';
 import { AppDialog, DialogButtons } from '../ui/Dialog.jsx';
 import { Icon } from '../ui/Icon.jsx';
+import { usePwaUpdate } from './pwaUpdate.js';
 import styles from './ConnectionStatus.module.css';
 
 /** Stav připojení podle prohlížeče (a TanStack Query). */
@@ -136,6 +137,7 @@ function RejectedDialog({ isOpen, onClose, entries }) {
 /**
  * N7: lišta stavu připojení. Offline se ukáže hned; čekající změny při připojení
  * až po chvíli, aby neproblikla při každém běžném uložení (to trvá desítky ms).
+ * TS57: tamtéž trvalá lišta nové verze aplikace (zmizí až s načtením nové verze).
  */
 export function ConnectionStatus() {
   const t = useT();
@@ -144,6 +146,7 @@ export function ConnectionStatus() {
   const [showWaiting, setShowWaiting] = useState(false);
   const rejected = useRejectedCommands();
   const [listOpen, setListOpen] = useState(false);
+  const applyUpdate = usePwaUpdate((state) => state.apply);
 
   // TS55: seznam odmítnutých změn přežije obnovení stránky; změny z jiných karet se promítnou.
   useEffect(() => {
@@ -178,6 +181,15 @@ export function ConnectionStatus() {
         <div className={styles.bar}>
           <Icon name="alert" />
           <span>{message}</span>
+        </div>
+      ) : null}
+      {applyUpdate ? (
+        <div className={`${styles.bar} ${styles.update}`}>
+          <Icon name="download" />
+          <span>{t('pwa.updateReady')}</span>
+          <Button variant="secondary" className={styles.action} onPress={applyUpdate}>
+            {t('pwa.reload')}
+          </Button>
         </div>
       ) : null}
       {rejected.length ? (

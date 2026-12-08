@@ -42,6 +42,22 @@ jobs:
           git diff --exit-code -- apps/web/src/styles/tokens.css
       - run: npm run lint
       - run: npx prettier --check .
+      # TS59: provozní skripty v shellu, Dockerfile a compose. Nástroje z image připnutých digestem
+      # (Dependabot je v příkazech `run` neaktualizuje; novou verzi zvednout ručně i s digestem).
+      # Výjimky jsou zdůvodněné u místa (`# shellcheck disable=…`) nebo v .hadolint.yaml.
+      - name: shellcheck
+        run: |
+          git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+            koalaman/shellcheck:v0.12.0@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f
+      - name: hadolint
+        run: |
+          git ls-files -z '*Dockerfile' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+            hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d hadolint
+      # Syntaxe a interpolace compose (produkční i vývojová kombinace) bez spuštění čehokoli.
+      - name: docker compose config
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f compose.dev.yaml config --quiet
       # TS17: typy z JSDoc ve všech workspacích (TypeScript jen kontroluje, nic nepřekládá)
       - run: npm run typecheck
       - run: npm run build -w apps/web

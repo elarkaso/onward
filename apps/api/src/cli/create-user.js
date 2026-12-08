@@ -65,7 +65,7 @@ try {
     { email },
     {
       $set: { passwordHash },
-      $inc: { credentialVersion: 1, sessionVersion: 1 },
+      $inc: { credentialVersion: 1 },
       $setOnInsert: { _id: randomUUID(), email, opSeq: 0, createdAt: new Date() },
     },
     { upsert: true, returnDocument: 'after', includeResultMetadata: true },

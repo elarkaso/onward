@@ -20,6 +20,11 @@
   background: var(--color-danger-subtle);
   color: var(--color-danger);
 }
+/* TS57: nová verze aplikace. Zůstává, dokud ji uživatel nenačte. */
+.update {
+  background: var(--color-primary-subtle);
+  color: var(--color-text);
+}
 .action {
   margin-left: auto;
   flex: none;

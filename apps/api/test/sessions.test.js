@@ -115,29 +115,21 @@ describe('přihlášená zařízení (TS7)', () => {
     expect(await ctx.mongo.db.collection('sessions').countDocuments({ userId: user.id })).toBe(0);
   });
 
-  it('cookie z doby před TS7 (userId + verze) se vymění za záznam; odvolaná neprojde', async () => {
+  it('cookie z doby před TS7 (userId + verze) už nepřihlásí ani nevytvoří záznam (TS60)', async () => {
     const { email, password } = await account();
     const laptop = await device(email, password, FIREFOX_LINUX);
     const { user } = (await laptop.get('/api/auth/me')).data;
-    const legacy = (sv) =>
-      Object.assign(new Client(ctx.app), {
-        cookie: `onward_session=${encodeURIComponent(
-          ctx.app.encodeSecureSession(ctx.app.createSecureSession({ userId: user.id, sv })),
-        )}`,
-      });
-
-    const old = legacy(0);
+    const sessions = async () => (await laptop.get('/api/auth/sessions')).data.sessions.length;
+    const before = await sessions();
+    const old = Object.assign(new Client(ctx.app), {
+      cookie: `onward_session=${encodeURIComponent(
+        ctx.app.encodeSecureSession(ctx.app.createSecureSession({ userId: user.id, sv: 0 })),
+      )}`,
+    });
     const res = await old.get('/api/projects');
-    expect(res.statusCode).toBe(200);
-    // odpověď nese cookie nového formátu: záznam v `sessions`, ne userId
-    expect(old.cookie).not.toBe(legacy(0).cookie);
-    expect((await old.get('/api/auth/sessions')).data.sessions).toHaveLength(3);
-
-    // „Odhlásit ostatní zařízení“ zvýší verzi: starou cookie už vyměnit nejde
-    await laptop.post('/api/auth/sessions/revoke');
-    expect((await old.get('/api/projects')).data.code).toBe('SESSION_REVOKED');
-    expect((await legacy(0).get('/api/projects')).data.code).toBe('SESSION_REVOKED');
-    expect((await legacy(1).get('/api/projects')).statusCode).toBe(200);
+    expect(res.statusCode).toBe(401);
+    expect(res.data.code).toBe('UNAUTHORIZED');
+    expect(await sessions()).toBe(before);
   });
 });
 
@@ -221,13 +213,10 @@ describe('souběh přihlášení a změny hesla (TS37)', () => {
     },
   );
 
-  it('ponechá platnou relaci z doby před TS37, i když má účet nenulovou verzi staré cookie', async () => {
+  it('ponechá platnou relaci z doby před TS37 (záznam bez verze přihlašovacích údajů)', async () => {
     const { email, password } = await account();
     const laptop = await device(email, password, FIREFOX_LINUX);
     const { user } = (await laptop.get('/api/auth/me')).data;
-    await ctx.mongo.db
-      .collection('users')
-      .updateOne({ _id: user.id }, { $set: { sessionVersion: 3 } });
     await ctx.mongo.db
       .collection('sessions')
       .updateMany({ userId: user.id }, { $unset: { credentialVersion: '' } });

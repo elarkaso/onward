@@ -15,7 +15,14 @@ import { signOutOnUnauthorized } from '../features/auth/session.js';
 import { useUndoStore } from '../features/undo/store.js';
 import { setUnauthorizedHandler } from './client.js';
 import { keys } from './keys.js';
-import { registerCommandDefaults, retryDelay, runCommand, shouldRetry } from './useCommand.js';
+import {
+  MAX_SERVER_ERRORS,
+  registerCommandDefaults,
+  retryDelay,
+  runCommand,
+  shouldRetry,
+} from './useCommand.js';
+import { useRejectedStore } from '../app/rejectedCommands.js';
 
 const PROJECT = crypto.randomUUID();
 const SECTION = crypto.randomUUID();
@@ -162,6 +169,49 @@ describe('offline queue (N7)', () => {
       );
       expect(useUndoStore.getState().lastOpId).toBe('original');
       expect(queryClient.getQueryState(keys.project(PROJECT)).isInvalidated).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a permanent 500 gives up after a few attempts, is listed as rejected and the next change goes through (TS56)', async () => {
+    vi.useFakeTimers();
+    try {
+      useRejectedStore.setState({ entries: [] });
+      const queryClient = client();
+      queryClient.setQueryData(keys.project(PROJECT), state());
+      const fetchMock = vi.fn(async (_url, init) =>
+        JSON.parse(init.body).name === 'Rozbitý'
+          ? Response.json({ code: 'INTERNAL', title: 'Internal Server Error' }, { status: 500 })
+          : Response.json({ opId: 'next', changes: {} }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const broken = runCommand(queryClient, 'project.rename', { id: PROJECT, name: 'Rozbitý' });
+      const next = runCommand(queryClient, 'project.rename', { id: PROJECT, name: 'Další' });
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect(await broken).toMatchObject({ ok: false });
+      expect(await next).toMatchObject({ ok: true });
+      const names = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).name);
+      expect(names).toEqual([...Array(MAX_SERVER_ERRORS).fill('Rozbitý'), 'Další']);
+      expect(useRejectedStore.getState().entries).toMatchObject([
+        { type: 'project.rename', code: 'INTERNAL' },
+      ]);
+
+      // Nedostupný server (503 při nasazení) se nepočítá: příkaz čeká, dokud server nenaběhne.
+      let outage = MAX_SERVER_ERRORS + 1;
+      fetchMock.mockImplementation(async () =>
+        outage-- > 0
+          ? new Response(null, { status: 503 })
+          : Response.json({ opId: 'after-outage', changes: {} }),
+      );
+      const waiting = runCommand(queryClient, 'project.rename', {
+        id: PROJECT,
+        name: 'Po výpadku',
+      });
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(await waiting).toMatchObject({ ok: true });
+      expect(fetchMock).toHaveBeenCalledTimes(MAX_SERVER_ERRORS + 1 + MAX_SERVER_ERRORS + 2);
     } finally {
       vi.useRealTimers();
     }

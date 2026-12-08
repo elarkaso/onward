@@ -37,6 +37,8 @@ uid=${owner%%:*}
 fail() { echo "prepare-dir: $*" >&2; exit 1; }
 
 [ -d "$dir" ] && [ ! -L "$dir" ] || fail "$dir is not a directory"
+# Jedno volání `stat` pro vlastníka i režim; výstup jsou dvě čísla a rozdělení na slova je záměr.
+# shellcheck disable=SC2046
 set -- $(stat -c '%u %a' "$dir")
 dir_uid=$1
 dir_mode=$2

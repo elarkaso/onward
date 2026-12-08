@@ -129,7 +129,7 @@ export default async function authRoutes(
         const changed = await users.updateOne(
           { _id: request.userId, credentialVersion: atVersion(version) },
           {
-            $inc: { credentialVersion: 1, sessionVersion: 1 },
+            $inc: { credentialVersion: 1 },
             ...(passwordHash === undefined ? {} : { $set: { passwordHash } }),
           },
           { session },

@@ -50,14 +50,23 @@ test('Caddy: bezpečnostní hlavičky, bez HSTS na localhost, cache a komprese s
   });
   expect(headers['strict-transport-security']).toBeUndefined();
 
-  const sw = await request.get('/sw.js');
-  expect(sw.headers()['cache-control']).toBe('no-cache');
+  // TS58: HTML, boot.js, service worker a manifest se před použitím vždy ověří.
+  expect(headers['cache-control']).toBe('no-cache');
+  for (const path of ['/index.html', '/boot.js', '/sw.js', '/manifest.webmanifest']) {
+    expect((await request.get(path)).headers()['cache-control'], path).toBe('no-cache');
+  }
 
   const script = /src="(\/assets\/[^"]+\.js)"/.exec(await index.text())?.[1];
   expect(script).toBeTruthy();
   const asset = await request.get(script, { headers: { 'accept-encoding': 'gzip' } });
   expect(asset.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
   expect(asset.headers()['content-encoding']).toBe('gzip');
+
+  // TS58: soubor z /assets, který po nasazení zmizel, je 404 bez ukládání, ne index.html.
+  const gone = await request.get('/assets/neexistuje-0000.js');
+  expect(gone.status()).toBe(404);
+  expect(gone.headers()['cache-control']).toBe('no-store');
+  expect(gone.headers()['content-type'] ?? '').not.toContain('text/html');
 });
 
 test('Caddy: /api/* jde do API, ostatní cesty na index.html (try_files)', async ({ request }) => {
@@ -70,6 +79,7 @@ test('Caddy: /api/* jde do API, ostatní cesty na index.html (try_files)', async
   const deep = await request.get('/p/00000000-0000-4000-8000-000000000000');
   expect(deep.status()).toBe(200);
   expect(deep.headers()['content-type']).toContain('text/html');
+  expect(deep.headers()['cache-control']).toBe('no-cache');
   expect(await deep.text()).toContain('<div id="root">');
 });
 

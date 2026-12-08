@@ -60,14 +60,10 @@ if (RESTORE_MODE === 'cleanup') {
   while (saved.hasNext()) {
     const { _id, email } = saved.next();
     const kept = current ? current.findOne({ _id, email }, { passwordHash: 1 }) : null;
-    const legacySessionsDisabled = true;
     if (kept?.passwordHash) {
-      staged.updateOne(
-        { _id },
-        { $set: { passwordHash: kept.passwordHash, legacySessionsDisabled } },
-      );
+      staged.updateOne({ _id }, { $set: { passwordHash: kept.passwordHash } });
     } else {
-      staged.updateOne({ _id }, { $unset: { passwordHash: '' }, $set: { legacySessionsDisabled } });
+      staged.updateOne({ _id }, { $unset: { passwordHash: '' } });
       reset++;
     }
   }

@@ -64,7 +64,7 @@ export async function registerAuth(
       if (oldCookie !== undefined && Date.now() < cookieMigrationUntil) {
         if (request.cookies[HOST_COOKIE] === undefined) {
           const oldSession = app.decodeSecureSession(oldCookie, request.log);
-          if (oldSession?.get('sid') || oldSession?.get('userId')) {
+          if (oldSession?.get('sid')) {
             oldSession.touch();
             request.session = oldSession;
           }
@@ -81,7 +81,6 @@ export async function registerAuth(
   }
 
   const { db } = app.mongo;
-  const users = db.collection('users');
   const sessions = db.collection('sessions');
 
   function rejectSession(request, reason, userId = undefined) {
@@ -98,7 +97,8 @@ export async function registerAuth(
    * stejně jako u jiné 401, jen na přihlášení vysvětlí proč.
    */
   app.decorate('requireUser', async (request) => {
-    const sid = request.session.get('sid') ?? (await upgradeLegacySession(request));
+    const sid = request.session.get('sid');
+    if (!sid) throw new DomainError('UNAUTHORIZED');
     // Jeden snímek: souběžný požadavek zachovaného zařízení nesmí vidět polovinu změny.
     const [session] = await sessions
       .aggregate(
@@ -141,36 +141,11 @@ export async function registerAuth(
     const limiter = attemptLimiter(options);
     return async (request) => limiter.hit(request.userId);
   });
-
-  /**
-   * Přechod na TS7: cookie z doby před TS7 nese `userId` a verzi přihlášení `sv` (N11).
-   * Platí, dokud verze sedí (změna hesla, „Odhlásit ostatní zařízení“ a CLI ji dál zvyšují),
-   * a při prvním požadavku se vymění za záznam v `sessions`. Uživatel se tak po nasazení
-   * nemusí znovu přihlašovat a nepřijde o změny čekající v zařízení (TS3 maže data po 401).
-   * Starší cookie vyprší nejpozději 30 dní po nasazení TS7; potom jde tahle cesta i pole
-   * `users.sessionVersion` odstranit.
-   */
-  async function upgradeLegacySession(request) {
-    const userId = request.session.get('userId');
-    if (!userId) throw new DomainError('UNAUTHORIZED');
-    const user = await users.findOne(
-      { _id: userId },
-      { projection: { sessionVersion: 1, legacySessionsDisabled: 1, credentialVersion: 1 } },
-    );
-    if (
-      !user ||
-      user.legacySessionsDisabled ||
-      (user.sessionVersion ?? 0) !== (request.session.get('sv') ?? 0)
-    ) {
-      rejectSession(request, 'legacy_revoked', userId);
-    }
-    return (await signIn(app, request, user)) ?? rejectSession(request, 'legacy_revoked', userId);
-  }
 }
 
 /**
  * Přihlásí uživatele v tomto zařízení (přihlášení, registrace): nový záznam v `sessions`
- * a jeho id v cookie. Obsah předchozí cookie (jiný účet, starý formát) se zahodí.
+ * a jeho id v cookie. Obsah předchozí cookie (jiný účet) se zahodí.
  *
  * TS48: účet má nejvýš `app.maxSessionsPerUser` platných přihlášení; nejstarší (`createdAt`,
  * při shodě `_id`) se po vložení nového smažou a jejich SSE spojení skončí. Strop drží i při

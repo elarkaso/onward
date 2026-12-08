@@ -23,9 +23,9 @@
 # značky vytvořené tímto během) a původní databáze zůstanou beze změny. Skript sám NIC nepřepíná:
 # přepnutí API je výslovný krok správce (sdílená proměnná ONWARD_DATABASE v Compose, návrat
 # = původní hodnota; předchozí databáze zůstává nedotčená).
-# Přihlášení se neobnovují (TS22): žádné relace, žádné hashe z archivu ani starý příznak
-# sezení. Aktuální heslo dostane jen účet se stejným ID i e-mailem ve zdroji z --credentials-from;
-# u ostatních musí správce nastavit nové heslo přes user:create.
+# Přihlášení se neobnovují (TS22): žádné relace ani hashe z archivu; cookie z doby před TS7
+# API od TS60 nepřijímá. Aktuální heslo dostane jen účet se stejným ID i e-mailem ve zdroji
+# z --credentials-from; u ostatních musí správce nastavit nové heslo přes user:create.
 #
 # Přihlášení (TS8): uživatel `backup` z MONGO_URL smí jen číst (role backup), obnova potřebuje
 # práva obnovit data a vytvářet databáze. Proto se pro obnovu pod MONGO_RESTORE_USER
