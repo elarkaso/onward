@@ -1,4 +1,4 @@
-import { SEARCH_LIMITS, searchTerms, snippet, termPattern } from '@onward/domain';
+import { SEARCH_LIMITS, compareRank, searchTerms, snippet, termPattern } from '@onward/domain';
 import { READ_OPTIONS } from '../db/mongo.js';
 import { WITHOUT_NOTE, compareByPlace, withContext } from './task-context.js';
 
@@ -59,6 +59,11 @@ export async function dueTasks(db, { ownerId, after, until }) {
  * Řazení podle relevance: shoda v názvu > jen v poznámce, otevřené > hotové,
  * aktivní projekt > archiv, potom pořadí v projektu.
  *
+ * TS42: relevanci počítá databáze nad VŠEMI shodami; `total` je přesný počet shod. Do API jdou
+ * jen počty shod po skupinách (skóre bez projektu × oddíl), ne úkoly: skupiny API seřadí podle
+ * relevance a pořadí projektu a oddílu a druhý dotaz z vybraných skupin vrátí nejlepší úkoly.
+ * Cena odpovídá dotazu bez shody, který také projde všechny úkoly účtu (nejvýš kvóta `tasks`).
+ *
  * @param {import('mongodb').Db} db
  * @param {{ ownerId: string, query: string }} params
  */
@@ -66,41 +71,132 @@ export async function searchTasks(db, { ownerId, query }) {
   const terms = searchTerms(query);
   if (terms.length === 0) return { terms, tasks: [], total: 0 };
 
-  const patterns = terms.map((term) => ({ $regex: termPattern(term), $options: 'i' }));
+  const patterns = terms.map((term) => termPattern(term));
   const filter = {
     ownerId,
-    $and: patterns.map((regex) => ({ $or: [{ title: regex }, { note: regex }] })),
+    $and: patterns.map((regex) => ({
+      $or: [
+        { title: { $regex: regex, $options: 'i' } },
+        { note: { $regex: regex, $options: 'i' } },
+      ],
+    })),
   };
-  // Kandidátů může být víc než výsledků; seřadit podle relevance jde až v aplikaci.
-  // TS14: regulární výraz vyhodnotí databáze; do API jdou úkoly bez poznámek.
-  const found = await db
-    .collection('tasks')
-    .aggregate([{ $match: filter }, { $limit: VIEW_LIMIT }, ...WITHOUT_NOTE], READ_OPTIONS)
+  // Skóre bez projektu: 4 za každé slovo v názvu, 2 za otevřený úkol (+1 za aktivní projekt níž).
+  const base = {
+    $add: [
+      ...patterns.map((regex) => ({
+        $cond: [{ $regexMatch: { input: '$title', regex, options: 'i' } }, 4, 0],
+      })),
+      { $cond: ['$done', 0, 2] },
+    ],
+  };
+  const tasksCollection = db.collection('tasks');
+  // TS14: regulární výraz vyhodnotí databáze; do API nejdou úkoly ani poznámky.
+  const counts = await tasksCollection
+    .aggregate(
+      [
+        { $match: filter },
+        {
+          $group: {
+            _id: { base, projectId: '$projectId', sectionId: '$sectionId' },
+            count: { $sum: 1 },
+          },
+        },
+      ],
+      READ_OPTIONS,
+    )
+    .toArray();
+  if (counts.length === 0) return { terms, tasks: [], total: 0 };
+
+  const idsOf = (key) => [...new Set(counts.map((group) => group._id[key]))];
+  const [projectDocs, sectionDocs] = await Promise.all([
+    db
+      .collection('projects')
+      .find(
+        { ownerId, _id: { $in: idsOf('projectId') } },
+        { projection: { rank: 1, status: 1 }, ...READ_OPTIONS },
+      )
+      .toArray(),
+    db
+      .collection('sections')
+      .find(
+        { ownerId, _id: { $in: idsOf('sectionId') } },
+        { projection: { rank: 1 }, ...READ_OPTIONS },
+      )
+      .toArray(),
+  ]);
+  const projects = new Map(projectDocs.map((project) => [project._id, project]));
+  const sections = new Map(sectionDocs.map((section) => [section._id, section]));
+  // Stejné pořadí jako compareByPlace: projekt, oddíl (úkol uvnitř skupiny řadí druhý dotaz).
+  const groups = counts
+    .map(({ _id: { base: score, projectId, sectionId }, count }) => {
+      const project = projects.get(projectId);
+      return {
+        score: score + ((project?.status ?? 'active') === 'active' ? 1 : 0),
+        base: score,
+        count,
+        project: { rank: String(project?.rank ?? ''), _id: projectId },
+        section: { rank: String(sections.get(sectionId)?.rank ?? ''), _id: sectionId },
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score || compareRank(a.project, b.project) || compareRank(a.section, b.section),
+    );
+
+  // Nejlepší skupiny, dokud nepokryjí počet zobrazených výsledků (poslední jen zčásti).
+  const limit = SEARCH_LIMITS.results;
+  const chosen = [];
+  for (let covered = 0; covered < limit && chosen.length < groups.length;) {
+    covered += groups[chosen.length].count;
+    chosen.push(groups[chosen.length]);
+  }
+  const top = await tasksCollection
+    .aggregate(
+      [
+        { $match: { ...filter, sectionId: { $in: chosen.map((g) => g.section._id) } } },
+        {
+          $project: {
+            rank: 1,
+            group: {
+              $switch: {
+                branches: chosen.map((group, index) => ({
+                  case: {
+                    $and: [{ $eq: ['$sectionId', group.section._id] }, { $eq: [base, group.base] }],
+                  },
+                  then: index,
+                })),
+                default: null,
+              },
+            },
+          },
+        },
+        { $match: { group: { $ne: null } } },
+        { $sort: { group: 1, rank: 1, _id: 1 } },
+        { $limit: limit },
+        { $project: { _id: 1 } },
+      ],
+      READ_OPTIONS,
+    )
     .toArray();
 
-  const regexes = terms.map((term) => new RegExp(termPattern(term), 'i'));
-  const titleHits = (task) => regexes.filter((re) => re.test(task.title)).length;
-  const scored = (await withContext(db, ownerId, found)).map((task) => ({
-    task,
-    score:
-      titleHits(task) * 4 + (task.done ? 0 : 2) + (task.context.projectStatus === 'active' ? 1 : 0),
+  // Poznámka může mít 20 000 znaků: čtou se jen poznámky zobrazených výsledků a posílá se
+  // jen úryvek kolem shody.
+  const ids = top.map((task) => task._id);
+  const found = await tasksCollection.find({ ownerId, _id: { $in: ids } }, READ_OPTIONS).toArray();
+  const noteById = new Map(
+    found.map(({ _id, note }) => [_id, typeof note === 'string' ? note : '']),
+  );
+  const docs = found.map(({ note, ...task }) => ({
+    ...task,
+    hasNote: typeof note === 'string' && note.length > 0,
   }));
-  scored.sort((a, b) => b.score - a.score || compareByPlace(a.task, b.task));
-
-  // Poznámka může mít 20 000 znaků: posíláme jen úryvek kolem shody a načítáme jen poznámky
-  // zobrazených výsledků.
-  const shown = scored.slice(0, SEARCH_LIMITS.results).map(({ task }) => task);
-  const withNote = shown.filter((task) => task.hasNote).map((task) => task._id);
-  const notes = withNote.length
-    ? await db
-        .collection('tasks')
-        .find({ ownerId, _id: { $in: withNote } }, { projection: { note: 1 }, ...READ_OPTIONS })
-        .toArray()
-    : [];
-  const noteById = new Map(notes.map((t) => [t._id, t.note]));
-  const tasks = shown.map((task) => {
-    const note = noteById.get(task._id);
-    return { ...task, noteSnippet: typeof note === 'string' && note ? snippet(note, terms) : null };
-  });
-  return { terms, tasks, total: found.length };
+  const order = new Map(ids.map((id, index) => [id, index]));
+  const tasks = (await withContext(db, ownerId, docs))
+    .sort((a, b) => order.get(a._id) - order.get(b._id))
+    .map((task) => {
+      const note = noteById.get(task._id) ?? '';
+      return { ...task, noteSnippet: note ? snippet(note, terms) : null };
+    });
+  return { terms, tasks, total: counts.reduce((sum, group) => sum + group.count, 0) };
 }

@@ -8,6 +8,9 @@
 # Jedna záloha:
 #   1. mongodump --gzip --archive → age (je-li BACKUP_AGE_RECIPIENTS) → $BACKUP_DIR/onward-<UTC>.archive.gz[.age]
 #      přes dočasný soubor: neúplný archiv nikdy nevypadá jako záloha
+#      TS43: archiv platí, jen když se databáze během čtení nezměnila (oplog, backup-snapshot.js);
+#      jinak se čtení zopakuje za BACKUP_SNAPSHOT_RETRY_DELAY s (výchozí 30), nejvýš
+#      BACKUP_SNAPSHOT_ATTEMPTS pokusů (výchozí 5), potom běh selže
 #   2. kopie mimo server (rclone), je-li BACKUP_RCLONE_REMOTE; jen šifrované archivy
 #   3. teprve po úspěchu smazat archivy starší než BACKUP_KEEP_DAYS (lokálně i vzdáleně),
 #      takže opakované selhání nesmaže poslední dobré zálohy
@@ -33,6 +36,8 @@ RECIPIENTS=${BACKUP_AGE_RECIPIENTS:-}
 REMOTE=${BACKUP_RCLONE_REMOTE:-}
 PRUNE_REMOTE=${BACKUP_RCLONE_PRUNE:-true}
 PING=${BACKUP_PING_URL:-}
+ATTEMPTS=${BACKUP_SNAPSHOT_ATTEMPTS:-5}
+DELAY=${BACKUP_SNAPSHOT_RETRY_DELAY:-30}
 
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
@@ -41,14 +46,31 @@ if [[ ! $KEEP_DAYS =~ ^[1-9][0-9]{0,5}$ ]] || (( KEEP_DAYS > 106751 )); then
   log 'BACKUP_KEEP_DAYS must be a decimal integer between 1 and 106751'
   exit 2
 fi
+if [[ ! $ATTEMPTS =~ ^[1-9][0-9]?$ ]]; then
+  log 'BACKUP_SNAPSHOT_ATTEMPTS must be a decimal integer between 1 and 99'
+  exit 2
+fi
+if [[ ! $DELAY =~ ^(0|[1-9][0-9]{0,3})$ ]]; then
+  log 'BACKUP_SNAPSHOT_RETRY_DELAY must be a decimal integer between 0 and 9999'
+  exit 2
+fi
 
 ping_monitor() {
   [ -n "$PING" ] || return 0
   curl -fsS -m 10 --retry 3 -o /dev/null "$PING$1" || log "ping $PING$1 failed"
 }
 
+# TS43: SNAPSHOT_MODE mark | check (ops/backup/snapshot.js), heslo ze souboru jako u mongodump.
+# Výsledek je řádek `snapshot: …`; mongosh může na stdout vypsat i vlastní varování.
+# Bez zděděné pasti ERR: selhání v `$(…)` ohlásí až volající, jednou.
+snapshot() {
+  trap - ERR
+  SNAPSHOT_MODE=$1 SNAPSHOT_SINCE=${2:-} mongosh --nodb --quiet --norc \
+    --file "$(dirname "$0")/backup-snapshot.js" | sed -n 's/^snapshot: //p'
+}
+
 once() {
-  local stamp name args=() key auth=() password
+  local stamp name args=() key auth=() password attempt since changes
   tmp=''
   cfg=''
   trap 'rm -f "$tmp" "$cfg"' EXIT
@@ -83,12 +105,24 @@ once() {
   fi
   tmp=$(mktemp "$DIR/.partial-$name.XXXXXXXX")
 
-  if [ -n "$RECIPIENTS" ]; then
-    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet | age "${args[@]}" >"$tmp"
-  else
-    log "WARNING: archive is not encrypted (set BACKUP_AGE_RECIPIENTS)"
-    mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet >"$tmp"
-  fi
+  [ -n "$RECIPIENTS" ] || log "WARNING: archive is not encrypted (set BACKUP_AGE_RECIPIENTS)"
+
+  for ((attempt = 1; ; attempt++)); do
+    since=$(snapshot mark)
+    if [ -n "$RECIPIENTS" ]; then
+      mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet | age "${args[@]}" >"$tmp"
+    else
+      mongodump --uri="$MONGO_URL" "${auth[@]}" --gzip --archive --quiet >"$tmp"
+    fi
+    changes=$(snapshot check "$since")
+    [ "$changes" != 0 ] || break
+    if ((attempt >= ATTEMPTS)); then
+      log "database changed during each of $ATTEMPTS dumps; no consistent snapshot"
+      false
+    fi
+    log "database changed during dump ($changes writes), attempt $((attempt + 1))/$ATTEMPTS in ${DELAY}s"
+    sleep "$DELAY"
+  done
   mv -fT "$tmp" "$DIR/$name"
 
   if [ -n "$REMOTE" ]; then

@@ -266,8 +266,6 @@ Celý postup je v kapitole [Ochrana a obnova serverových záloh](docs/ONWARD-AR
 
 Otevřené položky z [`docs/TECHDEBT-AND-SECURITY.md`](docs/TECHDEBT-AND-SECURITY.md), které se týkají provozu:
 
-- **TS43:** denní záloha se čte za provozu bez společného snímku. Při souběžném zápisu může archiv obsahovat nekonzistentní vazby; obnovenou databázi proto vždy zkontrolujte, než na ni přepnete.
-- **TS44:** dokumentovaná obnova ze stdin není součástí automatického smoke testu; při první zkoušce obnovy ji ověřte ručně.
 - **TS57, TS58:** upozornění na novou verzi PWA se snadno ztratí a `index.html` nemá `Cache-Control`. Po nasazení může část uživatelů chvíli používat předchozí verzi, než stránku obnoví.
 - **Jedna instance API.** Limity pokusů jsou v paměti procesu a výchozí `EVENTS_BACKEND=memory`. Škálování na víc instancí vyžaduje `EVENTS_BACKEND=changestream` a sdílené limity, které zatím nejsou.
 - **Nasazení není automatizované.** CI publikuje image do GHCR (`ghcr.io/<owner>/<repo>/{api,web,backup}`), ale `compose.yaml` image staví na serveru (`build:`). Případná automatizace (GitHub Environments: STAGE po merge, PROD s ručním schválením; nasazení přes SSH nebo z GHCR přes override soubor s `image:`) je samostatná práce.

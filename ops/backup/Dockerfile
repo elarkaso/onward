@@ -13,6 +13,7 @@ RUN apt-get update \
 COPY backup.sh /usr/local/bin/backup
 COPY restore.sh /usr/local/bin/restore
 COPY restore-auth.js /usr/local/bin/restore-auth.js
+COPY snapshot.js /usr/local/bin/backup-snapshot.js
 COPY healthcheck.sh /usr/local/bin/backup-healthcheck
 RUN chmod 0755 /usr/local/bin/backup /usr/local/bin/restore /usr/local/bin/backup-healthcheck
 # Vstupní skript image `mongo` patří k mongod; tady se spouští přímo příkazy výše.

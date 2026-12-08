@@ -1,6 +1,6 @@
 # Technické dluhy a bezpečnostní rizika
 
-Verze 1.18 · 7. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
+Verze 1.19 · 8. 12. 2026 · navazuje na kap. 7 *Rizika a otevřené otázky* v `ONWARD-ARCHITEKTURA.md` a na kapitoly „Omezení“ v reportech N1–N13 (`docs/reports-Nx/`)
 
 Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny podle závažnosti, při shodě podle poměru přínos / náklad. Závažnost předpokládá nasazení podle `compose.yaml` na veřejně dostupném serveru. Omezení, která reporty už popisují jako záměr (např. žádné sdílení projektů), tu nejsou. Výjimkou jsou ta, která na veřejném serveru znamenají riziko; položka pak na report odkazuje.
 
@@ -8,9 +8,6 @@ Nejdřív bezpečnost (B), potom technický dluh (D). Uvnitř každé skupiny po
 
 | # | Položka | Typ | Závažnost | Náklad | Poznámka k realizaci |
 |---|---|---|---|---|---|
-| TS42 | Hledání vybírá kandidáty dřív, než je seřadí podle relevance | D | střední | M | `apps/api/src/read-models/views.js:61-101` vezme nejvýš 500 shod bez řazení, skóruje až tento výřez a jeho velikost vydává za celkový počet. Výsledek se silnou shodou může chybět a UI může hlásit méně shod, než existuje. Vybrat nejlepší výsledky ze všech shod bez načtení všech poznámek do API a při zastropování rozlišit přesný počet od dolní meze. Ověřit přes 500 shod, včetně silné shody mimo původní výřez. |
-| TS43 | Denní serverová záloha nemusí odpovídat žádnému okamžiku | D | střední | L | `ops/backup/backup.sh:68-73` čte databázi za provozu bez společného snímku, zatímco `apps/api/src/db/run-command.js:69-136` ukládá jednu změnu do více kolekcí. Při souběžném zápisu může archiv obsahovat nekonzistentní vazby, kvóty nebo potvrzení příkazů. Zvolit konzistentní snímek nebo řízené pozastavení zápisů bez zbytečného rozšíření oprávnění zálohy. Ověřit obnovu při souběžném přesunu úkolů a shodu vazeb, kvót a potvrzení po obnově. |
-| TS44 | Produkční smoke neověřuje dokumentovaný vstup obnovy ze stdin | D | nízká | M | Od TS45 `scripts/smoke.sh` v izolovaném stacku vytváří archiv službou `backup` a obnovuje ze souboru do vedlejší databáze. Zbývá ověřit [dokumentovanou obnovu](ONWARD-ARCHITEKTURA.md#ochrana-a-obnova-serverových-záloh) ze stdin. |
 | TS56 | Trvalá chyba 5xx zablokuje frontu projektu natrvalo | D | nízká | S | `shouldRetry` (`apps/web/src/api/useCommand.js:94-95`) opakuje 5xx, 408 a 429 bez omezení počtu pokusů. Příkazy jednoho projektu jdou za sebou a fronta přežije obnovení stránky. Příkaz, na kterém server deterministicky selže, tak zdrží všechny další změny projektu a uživatel ho nemůže zahodit jinak než odhlášením. Omezit pokusy nebo stáří u odpovědí 5xx (ne u výpadku sítě) a příkaz pak zapsat mezi odmítnuté změny přes `recordRejectedCommand` (`apps/web/src/app/rejectedCommands.js`, TS55). Ověřit test `shouldRetry` nad limitem a frontu, ve které trvalá 500 nezdrží další příkaz. |
 | TS57 | Upozornění na novou verzi aplikace se snadno ztratí | D | nízká | S | `onNeedRefresh` (`apps/web/src/app/pwa.js:15-20`) ukáže běžný toast, který přepíše další toast nebo zmizí po 8 s. Pro stejný čekající service worker se už znovu neukáže. Nainstalovaná PWA otevřená několik dní novou verzi průběžně nehledá (`registration.update()` chybí) a `pwa.js` nemá test. Upozornění držet, dokud ho uživatel nepotvrdí, a novou verzi kontrolovat periodicky. Ověřit test s nahrazeným `virtual:pwa-register`. |
 | TS58 | `index.html` a `boot.js` nemají `Cache-Control` | D | nízká | S | `Caddyfile:34-37` nastavuje `Cache-Control` jen pro `/assets/*`, `/sw.js` a manifest. Pro HTML bez této hlavičky může prohlížeč bez service workeru použít heuristickou platnost a po nasazení načíst starý `index.html` s odkazy na smazané soubory v `/assets`. `try_files` pak místo skriptu vrátí HTML a stránka zůstane prázdná [odvozeno, nereprodukováno]. Nastavit `no-cache` pro `/index.html`, `/boot.js` a odpovědi z `try_files`. Ověřit hlavičky v `e2e/smoke/stack.spec.js`. |
@@ -79,3 +76,6 @@ TS50–TS55 dokončeny a odstraněny ze seznamu, viz [implementační report](re
 
 Úpravy v rámci verze 1.18:
 TS36 dokončena a odstraněna ze seznamu, viz [implementační report](reports-TSx/ONWARD-REPORT-TS36.md).
+
+Úpravy v rámci verze 1.19:
+TS42 (řazení všech shod hledání), TS43 (záloha z jednoho okamžiku) a TS44 (obnova ze stdin ve smoke testu) dokončeny a odstraněny ze seznamu, viz [implementační report](reports-TSx/ONWARD-REPORT-TS42-TS44.md).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { useApp } from './helpers.js';
+import { useApp, uuid } from './helpers.js';
 
 const ctx = useApp();
 const TODAY = '2026-12-04';
@@ -134,5 +134,35 @@ describe('search (N5)', () => {
     await seed();
     const other = await ctx.signUp();
     expect((await other.get('/api/search?q=dlaz')).data.tasks).toEqual([]);
+  });
+
+  it('ranks every match, not the first 500 found: strong and best-placed matches come first (TS42)', async () => {
+    const client = await ctx.signUp();
+    const { sectionId } = await client.createProject('Chata');
+    const tasks = ctx.mongo.db.collection('tasks');
+    const template = await tasks.findOne({
+      _id: await client.createTask(sectionId, 'Vzor', { note: 'zahrada' }),
+    });
+    // 510 slabých shod (jen v poznámce) v pořadí, ve kterém je databáze najde dřív; nejlépe
+    // umístěné (nejmenší `rank`) až nakonec, za prvních 500.
+    const weak = Array.from({ length: 510 }, (_, k) => 509 - k).map((i) => ({
+      ...template,
+      _id: uuid(),
+      title: `Poznámka ${i}`,
+      note: `Rozmyslet zahradu ${i}`,
+      rank: `b${String(i).padStart(4, '0')}`,
+    }));
+    await tasks.insertMany(weak);
+    await client.createTask(sectionId, 'Zahrada u chaty');
+
+    const res = await client.get('/api/search?q=zahrad');
+    expect(res.statusCode).toBe(200);
+    expect(res.data.total).toBe(512);
+    expect(titles(res)).toEqual([
+      'Zahrada u chaty',
+      'Vzor',
+      ...Array.from({ length: 48 }, (_, i) => `Poznámka ${i}`),
+    ]);
+    expect(res.data.tasks[2].noteSnippet).toBe('Rozmyslet zahradu 0');
   });
 });

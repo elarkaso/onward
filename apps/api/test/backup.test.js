@@ -6,6 +6,7 @@ import { GenericContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMongo } from '../src/db/mongo.js';
+import { measureUsage } from '../src/db/usage.js';
 import { Client, testDbUrl, useApp, uuid } from './helpers.js';
 
 /**
@@ -556,4 +557,131 @@ describe('obnova do kandidáta (TS40) a soukromé zálohy (TS38)', () => {
     expect(missing.exitCode).toBe(2);
     expect(await databases()).not.toContain(name);
   });
+});
+
+describe('konzistentní snímek za provozu (TS43)', () => {
+  /** Účet se dvěma projekty; úkoly z prvního se pak přesouvají tam a zpět. */
+  async function seed() {
+    const client = await ctx.signUp();
+    const there = await client.createProject('Tam');
+    const back = await client.createProject('Zpět');
+    const tasks = [];
+    for (let i = 0; i < 6; i++) tasks.push(await client.createTask(there.sectionId, `Úkol ${i}`));
+    const { user } = (await client.get('/api/auth/me')).data;
+    return { client, user, sections: [there.sectionId, back.sectionId], tasks };
+  }
+
+  /**
+   * Přesuny úkolů mezi projekty s potvrzením příkazu (`idempotency-key`), dokud `stop()` nevrátí
+   * true. Každý přesun zapíše v jedné transakci úkol, oba projekty, operaci, potvrzení i kvóty.
+   * Pauza 100 ms drží přesuny pod limitem změn na účet (`USER_RATE_LIMIT`), a přesto jich během
+   * jednoho čtení zálohy (spuštění mongosh, mongodump, mongosh) proběhne několik.
+   * @returns {Promise<number>} počet přesunů
+   */
+  async function moveUntil({ client, sections, tasks }, stop) {
+    const place = new Map(tasks.map((id) => [id, 0]));
+    let moves = 0;
+    while (!stop()) {
+      const id = tasks[moves % tasks.length];
+      place.set(id, 1 - place.get(id));
+      const res = await client.app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        payload: { sectionId: sections[place.get(id)], parentId: null },
+        headers: { cookie: client.cookie, 'idempotency-key': `${Date.now()}:${uuid()}` },
+      });
+      if (res.statusCode !== 200) throw new Error(res.body);
+      moves++;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return moves;
+  }
+
+  it('archiv čtený během zápisů se zahodí; bez klidného okamžiku záloha selže', async () => {
+    await run('rm -rf /backup/* /backup/.[!.]*');
+    const data = await seed();
+    let stop = false;
+    const mover = moveUntil(data, () => stop);
+    let failed;
+    try {
+      failed = await run('backup --once', {
+        BACKUP_SNAPSHOT_ATTEMPTS: '2',
+        BACKUP_SNAPSHOT_RETRY_DELAY: '0',
+      });
+    } finally {
+      stop = true;
+    }
+    expect(await mover).toBeGreaterThan(0);
+    expect(failed.exitCode).not.toBe(0);
+    expect(failed.stderr).toContain('database changed during dump');
+    expect(failed.stderr).toContain('no consistent snapshot');
+    expect(failed.stderr).toContain('FAILED');
+    // Žádný archiv ani rozpracovaný soubor, žádná značka úspěchu.
+    expect(await files()).toEqual([]);
+
+    const invalid = await run('backup --once', { BACKUP_SNAPSHOT_ATTEMPTS: '0' });
+    expect(invalid.exitCode).toBe(2);
+    expect(invalid.stderr).toContain('BACKUP_SNAPSHOT_ATTEMPTS');
+  }, 60_000);
+
+  it('po souběžných přesunech obnova odpovídá jednomu okamžiku: vazby, kvóty i potvrzení', async () => {
+    await run('rm -rf /backup/* /backup/.[!.]*');
+    const data = await seed();
+    let stop = false;
+    const mover = moveUntil(data, () => stop);
+    // Přesuny běží 5 s: první čtení se s nimi potká, další pokus (za 10 s) už ne.
+    const timer = setTimeout(() => {
+      stop = true;
+    }, 5_000);
+    let once;
+    try {
+      once = await run('backup --once', { BACKUP_SNAPSHOT_RETRY_DELAY: '10' });
+    } finally {
+      clearTimeout(timer);
+      stop = true;
+    }
+    const moves = await mover;
+    expect(moves).toBeGreaterThan(0);
+    expect(once.exitCode, once.output).toBe(0);
+    expect(once.stderr).toContain('database changed during dump');
+
+    const [archive] = (await files()).filter((name) => name.startsWith('onward-'));
+    const target = `${ctx.mongo.db.databaseName}_ts43`;
+    const restored = await run(`restore --to-db ${target} /backup/${archive}`, asRoot);
+    expect(restored.exitCode, restored.output).toBe(0);
+    const live = ctx.mongo.db;
+    const copy = ctx.mongo.client.db(target);
+    try {
+      const ownerId = data.user.id;
+      const places = (db) =>
+        db
+          .collection('tasks')
+          .find({ ownerId }, { projection: { projectId: 1, sectionId: 1, parentId: 1, rank: 1 } })
+          .sort({ _id: 1 })
+          .toArray();
+      // Přesuny skončily před platným čtením: obnovený stav je stav po posledním přesunu.
+      const tasks = await places(copy);
+      expect(tasks).toEqual(await places(live));
+      // Vazby: každý úkol leží v existujícím oddílu svého projektu.
+      const sections = await copy.collection('sections').find({ ownerId }).toArray();
+      const projectOf = new Map(sections.map((section) => [section._id, section.projectId]));
+      for (const task of tasks) expect(projectOf.get(task.sectionId)).toBe(task.projectId);
+      // Kvóty: počítadla účtu odpovídají obnoveným datům (úkoly, operace, potvrzení).
+      const user = await copy.collection('users').findOne({ _id: ownerId });
+      expect(user.usage).toEqual(await measureUsage(copy, ownerId));
+      // Potvrzení: jedno na přesun; poslední operace má číslo z čítače účtu a své potvrzení.
+      const receipts = await copy.collection('commandReceipts').find({ ownerId }).toArray();
+      expect(receipts).toHaveLength(moves);
+      const [latest] = await copy
+        .collection('ops')
+        .find({ ownerId })
+        .sort({ seq: -1 })
+        .limit(1)
+        .toArray();
+      expect(latest.seq).toBe(user.opSeq);
+      expect(receipts.some((receipt) => receipt.opId === latest._id)).toBe(true);
+    } finally {
+      await copy.dropDatabase();
+    }
+  }, 90_000);
 });
