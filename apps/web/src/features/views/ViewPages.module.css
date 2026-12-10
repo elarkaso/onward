@@ -61,6 +61,34 @@
   margin: 0;
   accent-color: var(--color-primary);
 }
+/* F3: filtry hledání (štítek, priorita, termín) */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.filterSelect {
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+.filterSelect select {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.filterSelect select:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 .hint {
   margin-top: var(--space-2);
   font-size: var(--font-size-xs);

@@ -146,6 +146,7 @@ describe('tarif účtu (F1)', () => {
         tasks: 1,
         noteBytes: 4,
         retainedBytes: expect.any(Number),
+        labels: 0,
       },
     });
   });

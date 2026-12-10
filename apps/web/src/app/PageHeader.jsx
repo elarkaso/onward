@@ -18,6 +18,20 @@ export function ProjectsCrumb() {
   );
 }
 
+/** F3: drobeček „Štítky ›“ nad pohledem jednoho štítku (na mobilu tlačítko zpět). */
+export function LabelsCrumb() {
+  const t = useT();
+  return (
+    <nav aria-label={t('app.breadcrumb')} className={styles.crumb}>
+      <Link to="/stitky" className={styles.crumbLink}>
+        <Icon name="chev-l" size="lg" className={styles.onlyMobile} />
+        {t('labels.page.title')}
+        <Icon name="chev-r" size="xs" className={styles.onlyDesktop} />
+      </Link>
+    </nav>
+  );
+}
+
 /**
  * Hlavička obrazovky: hamburger (tablet a mobil), drobeček, nadpis, podnadpis a akce.
  * @param {{ title: React.ReactNode, subtitle?: React.ReactNode, crumb?: React.ReactNode,

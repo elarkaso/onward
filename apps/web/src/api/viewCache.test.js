@@ -205,3 +205,69 @@ describe('applyChangesToViews', () => {
     expect(today(queryClient)).toBe(before);
   });
 });
+
+describe('applyChangesToViews: pohled štítku (F3)', () => {
+  const labelKey = keys.labelView('nákup');
+  const setup = () => {
+    const queryClient = client();
+    queryClient.setQueryData(labelKey, {
+      label: 'nákup',
+      tasks: [
+        row('a', null, { labels: ['doma', 'nákup'] }),
+        row('b', '2026-12-06', { labels: ['nákup'] }),
+      ],
+      truncated: false,
+    });
+    queryClient.setQueryData(keys.search('úkol'), {
+      terms: ['úkol'],
+      tasks: [row('a', null, { labels: ['doma', 'nákup'] })],
+      total: 1,
+    });
+    return queryClient;
+  };
+  const doc = (id, extra = {}) => ({ ...row(id, null), note: '', ...extra });
+
+  it('a task that loses the label disappears from its view, and from search rows the label is dropped', () => {
+    const queryClient = setup();
+    applyChangesToViews(queryClient, { tasks: { upsert: [doc('a')], remove: [] } });
+    expect(ids(read(queryClient, labelKey))).toEqual(['b']);
+    expect(read(queryClient, keys.search('úkol')).tasks[0]).not.toHaveProperty('labels');
+  });
+
+  it('keeps the other labels of a changed task and its row, whatever the due date is', () => {
+    const queryClient = setup();
+    applyChangesToViews(queryClient, {
+      tasks: { upsert: [doc('a', { labels: ['nákup'], due: '2026-12-30' })], remove: [] },
+    });
+    expect(read(queryClient, labelKey).tasks.map((t) => [t._id, t.labels])).toEqual([
+      ['a', ['nákup']],
+      ['b', ['nákup']],
+    ]);
+    expect(read(queryClient, keys.search('úkol')).tasks[0].labels).toEqual(['nákup']);
+  });
+
+  it('a task that gets the label appears in the view (from a known row), in place order, not by due date', () => {
+    const queryClient = setup();
+    queryClient.setQueryData(
+      keys.view('today', '2026-12-04'),
+      todayView('2026-12-04', [row('c', '2026-12-03')]),
+    );
+    applyChangesToViews(queryClient, {
+      tasks: { upsert: [doc('c', { labels: ['nákup'], due: '2026-12-03' })], remove: [] },
+    });
+    // Řazení podle místa (`rank`), ne podle termínu: 'b' má termín později, ale je dřív než 'c'.
+    expect(ids(read(queryClient, labelKey))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a done task is not added to the view, a removed task leaves it', () => {
+    const queryClient = setup();
+    queryClient.setQueryData(
+      keys.view('today', '2026-12-04'),
+      todayView('2026-12-04', [row('c', '2026-12-03')]),
+    );
+    applyChangesToViews(queryClient, {
+      tasks: { upsert: [doc('c', { labels: ['nákup'], done: true })], remove: ['b'] },
+    });
+    expect(ids(read(queryClient, labelKey))).toEqual(['a']);
+  });
+});

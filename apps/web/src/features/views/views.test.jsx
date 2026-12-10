@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { localDateString } from '@onward/domain';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -484,6 +485,10 @@ describe('UpcomingPage range (N23)', () => {
   });
 });
 
+/** Požadavky hledání (stránka hledání si kromě nich načítá i štítky pro filtr). */
+const searchCalls = (spy) =>
+  spy.mock.calls.filter(([url]) => String(url).startsWith('/api/search'));
+
 describe('SearchPage', () => {
   it('searches after a short pause, keeps the query in the URL and highlights matches', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
@@ -498,8 +503,8 @@ describe('SearchPage', () => {
 
     expect(await screen.findByText('Nalezen 1 úkol')).toBeVisible();
     expect(router.state.location.search).toBe('?q=dlaz');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls[0][0]).toBe('/api/search?q=dlaz');
+    expect(searchCalls(fetchSpy)).toHaveLength(1);
+    expect(searchCalls(fetchSpy)[0][0]).toBe('/api/search?q=dlaz');
     const marks = screen.getAllByText((_, el) => el?.tagName === 'MARK').map((m) => m.textContent);
     expect(marks).toEqual(['dlaž', 'dlaž']);
   });
@@ -512,7 +517,7 @@ describe('SearchPage', () => {
     const input = screen.getByLabelText('Hledat v úkolech');
     await userEvent.type(input, 'd');
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(searchCalls(fetchSpy)).toHaveLength(0);
 
     await userEvent.type(input, 'l');
     await screen.findByText('Nalezen 1 úkol');
@@ -540,20 +545,22 @@ describe('SearchPage: open only (N24)', () => {
     expect(screen.getByRole('link', { name: /^Objednat/ })).toBeVisible();
     expect(screen.queryByRole('link', { name: /hotová/ })).toBeNull();
     expect(router.state.location.search).toBe('?q=dlaz&open=1');
-    expect(fetchSpy.mock.calls.at(-1)[0]).toBe('/api/search?q=dlaz&open=1');
+    expect(searchCalls(fetchSpy).at(-1)[0]).toBe('/api/search?q=dlaz&open=1');
 
     // Detail a zpět: filtr i výsledky zůstanou (URL a klíč dotazu), bez dalšího požadavku.
     await userEvent.click(screen.getByRole('link', { name: /^Objednat/ }));
     expect(await screen.findByText('Detail otevřen')).toBeVisible();
-    const calls = fetchSpy.mock.calls.length;
+    const calls = searchCalls(fetchSpy).length;
     await router.navigate(-1);
     expect(await screen.findByRole('checkbox', { name: 'Jen otevřené' })).toBeChecked();
     expect(screen.getByLabelText('Hledat v úkolech')).toHaveValue('dlaz');
     expect(screen.getByText('Nalezen 1 úkol')).toBeVisible();
     expect(screen.queryByRole('link', { name: /hotová/ })).toBeNull();
-    expect(fetchSpy.mock.calls.slice(calls).every(([url]) => String(url).endsWith('&open=1'))).toBe(
-      true,
-    );
+    expect(
+      searchCalls(fetchSpy)
+        .slice(calls)
+        .every(([url]) => String(url).endsWith('&open=1')),
+    ).toBe(true);
   });
 
   it('typing keeps the filter in the URL', async () => {
@@ -565,6 +572,93 @@ describe('SearchPage: open only (N24)', () => {
     await userEvent.type(screen.getByLabelText('Hledat v úkolech'), 'dlaz');
     await screen.findByText('Nalezen 1 úkol');
     expect(router.state.location.search).toBe('?q=dlaz&open=1');
+  });
+});
+
+describe('SearchPage: filtry (F3)', () => {
+  const LABELS = [
+    { name: 'doma', open: 1, total: 1 },
+    { name: 'nákup', open: 2, total: 3 },
+  ];
+  /** Odpovídá na štítky pro nabídku filtru a na hledání; hledání zaznamenává. */
+  const server = (tasks = [task]) =>
+    vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) =>
+        String(url) === '/api/labels'
+          ? json({ labels: LABELS })
+          : json({ terms: [], tasks, total: tasks.length }),
+      );
+
+  it('filters from the URL go to the server and an empty query lists the matching tasks', async () => {
+    const fetchSpy = server();
+    renderWith(
+      <SearchPage />,
+      `/hledat?label=${encodeURIComponent('nákup')}&priority=high&due=week`,
+    );
+    expect(await screen.findByText('Nalezen 1 úkol')).toBeVisible();
+    const calls = searchCalls(fetchSpy);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe(
+      `/api/search?q=&label=${encodeURIComponent('nákup')}&priority=high&due=week&today=${localDateString()}`,
+    );
+    expect(screen.getByLabelText('Hledat v úkolech')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Priorita' })).toHaveValue('high');
+    expect(screen.getByRole('combobox', { name: 'Termín' })).toHaveValue('week');
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Štítek' })).toHaveValue('nákup'),
+    );
+  });
+
+  it('without a query and a filter nothing is searched', async () => {
+    const fetchSpy = server();
+    renderWith(<SearchPage />, '/hledat');
+    await screen.findByRole('option', { name: 'nákup' });
+    expect(searchCalls(fetchSpy)).toHaveLength(0);
+    expect(screen.getByRole('status')).toHaveTextContent(/Bez textu vypíše úkoly podle filtrů/);
+  });
+
+  it('choosing filters writes them to the URL next to the query and the open-only flag', async () => {
+    const fetchSpy = server();
+    const router = renderWith(<SearchPage />, '/hledat?q=dlaz&open=1');
+    await screen.findByText('Nalezen 1 úkol');
+    await screen.findByRole('option', { name: 'doma' });
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Štítek' }), 'doma');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Priorita' }), 'none');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Termín' }), 'overdue');
+    expect(router.state.location.search).toBe(
+      `?q=dlaz&open=1&label=doma&priority=none&due=overdue`,
+    );
+    await waitFor(() =>
+      expect(searchCalls(fetchSpy).at(-1)[0]).toBe(
+        `/api/search?q=dlaz&open=1&label=doma&priority=none&due=overdue&today=${localDateString()}`,
+      ),
+    );
+
+    // Zrušení filtru ho z URL i požadavku odstraní.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Termín' }), '');
+    expect(router.state.location.search).toBe('?q=dlaz&open=1&label=doma&priority=none');
+    // Psaní nezahodí filtry.
+    await userEvent.type(screen.getByLabelText('Hledat v úkolech'), 'b');
+    await waitFor(() =>
+      expect(router.state.location.search).toBe('?q=dlazb&open=1&label=doma&priority=none'),
+    );
+  });
+
+  it('a filter with no result gets its own empty text; an unknown label from the URL stays selectable', async () => {
+    server([]);
+    renderWith(<SearchPage />, '/hledat?label=smazany');
+    expect(await screen.findByText('Nic nenalezeno')).toBeVisible();
+    expect(screen.getByText(/Žádný úkol neodpovídá zadaným filtrům/)).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Štítek' })).toHaveValue('smazany');
+  });
+
+  it('ignores an unknown priority or due value in the URL', async () => {
+    const fetchSpy = server();
+    renderWith(<SearchPage />, '/hledat?q=dlaz&priority=urgent&due=never');
+    await screen.findByText('Nalezen 1 úkol');
+    expect(searchCalls(fetchSpy)[0][0]).toBe('/api/search?q=dlaz');
   });
 });
 

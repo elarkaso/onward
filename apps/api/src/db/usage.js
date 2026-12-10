@@ -29,6 +29,11 @@ export const DEFAULT_QUOTAS = {
   retainedBytes: 256 * 1024 * 1024,
   /** TS46: potvrzení příkazů (`commandReceipts`) účtu; po 14 dnech vyprší. */
   receipts: 50_000,
+  /**
+   * F3: různých štítků účtu (seznam štítků, filtr hledání a paleta je načítají celé). Štítků
+   * na úkolu a jejich délku omezuje doména (`LABEL_LIMITS`).
+   */
+  labels: 1_000,
 };
 
 /** Pole `users.usage`: počet dokumentů po kolekcích a velikost poznámek. */
@@ -84,6 +89,38 @@ export async function assertProjectTaskQuota(db, ownerId, state, changes, sessio
       .countDocuments({ ownerId, projectId }, { session, limit: limit + 1 });
     if (count > limit) throw quotaError('tasksPerProject', limit, quotas.plan, projectId);
   }
+}
+
+/**
+ * F3: kvóta různých štítků účtu. Kontroluje se jen, když změna přidá úkolu štítek, který předtím
+ * neměl; volá se po zápisu ve stejné transakci, takže počet změnu obsahuje. Počítá databáze
+ * (`distinct` nad indexem `{ownerId, labels, done}`), počítadlo v `users.usage` se nevede:
+ * přejmenování nebo smazání štítku by ho jinak muselo přepočítat celé.
+ */
+export async function assertLabelQuota(db, ownerId, state, changes, session, quotas) {
+  const added = (changes.tasks?.upsert ?? []).some((task) => {
+    const before = state.tasks.get(task._id)?.labels ?? [];
+    return (task.labels ?? []).some((label) => !before.includes(label));
+  });
+  if (added) await assertLabelCount(db, ownerId, session, quotas);
+}
+
+/** F3: počet různých štítků účtu je nejvýš kvóta `labels` (jinak QUOTA_EXCEEDED). */
+export async function assertLabelCount(db, ownerId, session, quotas) {
+  const count = await countLabels(db, ownerId, session);
+  if (count > quotas.labels) throw quotaError('labels', quotas.labels, quotas.plan);
+}
+
+/**
+ * F3: počet různých štítků účtu.
+ * @param {import('mongodb').Db} db
+ * @param {string} ownerId
+ * @param {import('mongodb').ClientSession} [session]
+ */
+export async function countLabels(db, ownerId, session) {
+  // `$type`: úkoly bez štítků index vede pod `null`, ten se nepočítá.
+  const filter = { ownerId, labels: { $type: 'string' } };
+  return (await db.collection('tasks').distinct('labels', filter, { session })).length;
 }
 
 /**

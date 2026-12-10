@@ -117,12 +117,12 @@ function AddField({
 /**
  * Řádek přidání: „+ Přidat úkol“ → inline pole. Enter uloží a pole zůstane otevřené, Esc ho zavře,
  * prázdný název ukáže ⚠ chybu. Je-li zadáno `onIndent` / `onOutdent`, zanořuje je Tab / Shift+Tab.
- * `onSubmit` dostane `{ title, due, priority, repeat }`; s `quickParse` (N10) se termín, priorita a opakování
+ * `onSubmit` dostane `{ title, due, priority, repeat, labels }`; s `quickParse` (N10) se termín, priorita, opakování
  * rozpoznají na konci názvu (podle nastavení), jinak je `due: null` a `priority: 'none'`.
  *
  * @param {{ label: string, ariaLabel: string, open: boolean, depth?: number,
  *   onOpen: () => void, onClose: () => void, onSubmit: (fields: { title: string, due: string | null, priority: string,
- *     repeat: import('@onward/domain').Task['repeat'] }) => void,
+ *     repeat: import('@onward/domain').Task['repeat'], labels: string[] }) => void,
  *   onIndent?: () => void, onOutdent?: () => void, context?: string, className?: string,
  *   quickParse?: boolean }} props
  */

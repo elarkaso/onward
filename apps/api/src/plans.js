@@ -42,6 +42,7 @@ export const PLANS = {
       tasksPerProject: 300,
       noteBytes: 5 * MEBIBYTE,
       retainedBytes: 32 * MEBIBYTE,
+      labels: 50,
     },
   },
   paid: {

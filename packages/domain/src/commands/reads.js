@@ -14,6 +14,7 @@ import { describeDeleted, restorePlace } from './trash.js';
  * @typedef {{
  *   ids?: Array<string | null>,
  *   subtrees?: Array<string | null>,
+ *   labels?: string[],
  *   paths?: Array<string | null>,
  *   sections?: string[],
  *   groups?: (state: import('../state.js').ProjectState) => Group[],
@@ -22,6 +23,7 @@ import { describeDeleted, restorePlace } from './trash.js';
  * - `subtrees`: úkol a všichni jeho potomci (I2: leží ve stejném oddílu)
  * - `paths`: úkol a všichni jeho předci (I3: ve stejném oddílu)
  * - `sections`: všechny úkoly oddílu
+ * - `labels`: F3, všechny úkoly se štítkem (projekty s nimi vybere server, `scope.label`)
  * - `groups`: sourozenci, jen kvůli pořadí (`rank`). Načtou se jen pole `SIBLING_FIELDS`
  *   a příkaz je nesmí měnit ani mazat (server to ověří). Funkce dostane stav s projekty,
  *   oddíly a úkoly z `ids`, kořeny `subtrees` a `paths` (bez potomků a předků).
@@ -124,6 +126,9 @@ const READS = {
     tasks: { subtrees: [id], paths: [parentId], groups: () => [{ sectionId, parentId }] },
   }),
   'task.delete': ({ id }) => ({ sections: true, tasks: { subtrees: [id] } }),
+  // F3: úkoly se štítkem ze všech projektů (oddíly ani sourozence příkaz nečte).
+  'label.rename': ({ name }) => ({ tasks: { labels: [name] } }),
+  'label.delete': ({ name }) => ({ tasks: { labels: [name] } }),
   // N29: originál s podstromem, předci (I4), id kopií (nesmí existovat) a sourozenci originálu (pořadí).
   'task.duplicate': ({ id, ids }) => ({
     sections: true,

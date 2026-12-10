@@ -17,6 +17,7 @@ const documentQuotas = [
   'QUOTA_TASKS',
   'QUOTA_TASKS_PER_PROJECT',
   'QUOTA_RECEIPTS',
+  'QUOTA_LABELS',
 ];
 
 describe('validace konfigurace při startu (TS27)', () => {
@@ -76,6 +77,7 @@ describe('validace konfigurace při startu (TS27)', () => {
         QUOTA_NOTES_MB: '0.1',
         QUOTA_RETAINED_MB: '0.5',
         QUOTA_RECEIPTS: '7',
+        QUOTA_LABELS: '3',
         BACKUP_KEEP_DAYS: '106751',
       }),
     ).toMatchObject({
@@ -94,6 +96,7 @@ describe('validace konfigurace při startu (TS27)', () => {
         noteBytes: 104857,
         retainedBytes: 524288,
         receipts: 7,
+        labels: 3,
       },
       backupRetentionDays: 106751,
     });

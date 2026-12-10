@@ -14,7 +14,7 @@ const BANGS = { low: '!', medium: '!!', high: '!!!' };
  * (`polite`): čtečka oznámí jen změnu rozpoznaného výsledku, ne každý stisk klávesy.
  *
  * @param {{ id: string, result: { due: string | null, priority: string,
- *   repeat?: import('@onward/domain').Task['repeat'] } | null,
+ *   repeat?: import('@onward/domain').Task['repeat'], labels?: string[] } | null,
  *   onKeep: () => void, className?: string }} props
  */
 export function QuickParseHint({ id, result, onKeep, className }) {
@@ -24,6 +24,7 @@ export function QuickParseHint({ id, result, onKeep, className }) {
   const due = result?.due ? dueLabel(result.due, today, locale) : null;
   const repeat = result?.repeat ? repeatSummary(result.repeat, locale, result.due) : null;
   const priority = result && result.priority !== 'none' ? result.priority : null;
+  const labels = result?.labels ?? [];
 
   return (
     <div id={id} className={className} aria-live="polite">
@@ -42,6 +43,12 @@ export function QuickParseHint({ id, result, onKeep, className }) {
               {repeat}
             </Badge>
           ) : null}
+          {labels.map((label) => (
+            <Badge key={label}>
+              <Icon name="tag" />
+              {label} <span className="sr-only">({t('labels.chip')})</span>
+            </Badge>
+          ))}
           {priority ? (
             <Badge tone={priority}>
               <span aria-hidden="true">{BANGS[priority]}</span>

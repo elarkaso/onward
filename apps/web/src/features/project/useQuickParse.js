@@ -11,7 +11,7 @@ import { useShortcutSettings } from '../shortcuts/settings.js';
  * @param {boolean} [enabled] pole smí rozpoznávat (u oddílů ne)
  * @returns {{ recognized: ReturnType<typeof parseQuickAdd> | null,
  *   resolve: (text: string) => { title: string, due: string | null, priority: string,
- *     repeat: import('@onward/domain').Task['repeat'] },
+ *     repeat: import('@onward/domain').Task['repeat'], labels: string[] },
  *   track: (next: string) => void, keepInTitle: () => void, reset: () => void }}
  */
 export function useQuickParse(value, enabled = true) {
@@ -30,9 +30,11 @@ export function useQuickParse(value, enabled = true) {
     recognized,
     /** Výsledek pro odeslání; bez rozpoznávání je to surový název. */
     resolve(text) {
-      if (!active) return { title: text.trim(), due: null, priority: 'none', repeat: null };
-      const { title, due, priority, repeat } = parseQuickAdd(text, localDateString());
-      return { title: title.trim(), due, priority, repeat };
+      if (!active) {
+        return { title: text.trim(), due: null, priority: 'none', repeat: null, labels: [] };
+      }
+      const { title, due, priority, repeat, labels } = parseQuickAdd(text, localDateString());
+      return { title: title.trim(), due, priority, repeat, labels };
     },
     /** Vyprázdněné pole začíná nové zadání → „Ponechat v názvu“ přestane platit. */
     track(next) {
