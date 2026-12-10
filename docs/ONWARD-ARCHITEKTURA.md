@@ -145,6 +145,8 @@ Délkové limity jsou návrh, vize je neurčuje.
 
 **Aktualizace (F2):** `CompleteTask` otevřeného úkolu s pravidlem `repeat` úkol nedokončí. Termín posune na další výskyt (od termínu se zmeškané výskyty přeskočí, od dokončení se počítá od dne dokončení), úkol nechá otevřený na místě a znovu otevře hotové pod-úkoly. Den dokončení posílá klient (`today`, místní datum zařízení). `MoveTask` takového úkolu do oddílu pro dokončené splní výskyt stejně. I4 to neporušuje, úkol zůstává otevřený. Pravidla a výpočet jsou v `packages/domain/src/repeat.js`.
 
+**Aktualizace (F4):** Hromadné akce `CompleteTasks`, `UpdateTasks`, `MoveTasks` a `DeleteTasks` (`packages/domain/src/commands/bulk.js`) vezmou vybrané úkoly jednoho projektu (nejvýš `MAX_BULK_TASKS` = 500) a spustí pro každý stejnou funkci jako pro jeden úkol, takže platí stejné invarianty. Dokončení, přesun a smazání jednají jen na kořenech výběru: úkol s vybraným předkem jde s ním (I2, I4). Celá skupina je jeden příkaz, jedna operace a jedno „Zpět“. Hromadné smazání je v koši jedna položka (druh `tasks`) a obnovení vrátí každý kořen na jeho místo.
+
 ### 2.4 Životní cyklus
 
 ```mermaid
@@ -406,6 +408,7 @@ Příkazy místo obecného CRUD: změna `parentId` přes PATCH by obešla invari
 | `MoveTask` | `POST /api/tasks/:id/move` | `{sectionId, parentId, afterId}` |
 | `DeleteTask` | `DELETE /api/tasks/:id` | – |
 | `DuplicateTask` (N29) | `POST /api/tasks/:id/duplicate` | `{ids: {idOriginálu: idKopie}}` pro úkol a každého potomka |
+| `CompleteTasks`, `UpdateTasks`, `MoveTasks`, `DeleteTasks` (F4) | `POST /api/tasks/bulk/complete`, `…/update`, `…/move`, `…/delete` | `{ids}`, u úpravy `priority?`, `due?`, u přesunu `sectionId` |
 | `UndoOperation` | `POST /api/ops/:opId/undo` | – |
 | zdraví | `GET /api/health` | ping DB |
 

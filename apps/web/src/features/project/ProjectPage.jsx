@@ -17,6 +17,9 @@ import { ProjectDialogs } from './ProjectDialogs.jsx';
 import styles from './ProjectPage.module.css';
 import { useProjectView } from './useProjectView.js';
 import { ViewOptionsMenu } from './ViewOptionsMenu.jsx';
+import { SelectionAnnouncer } from './SelectionAnnouncer.jsx';
+import { SelectionBar } from './SelectionBar.jsx';
+import { useSelectionStore } from './selection.js';
 
 /** S2 (+ S3): načte stav projektu a vykreslí ho; chyby a neexistující projekt ošetří tady. */
 export function ProjectPage() {
@@ -60,7 +63,9 @@ function ProjectView({ projectId, state }) {
     detail,
     onArchiveProject,
     onLongPress,
+    selection,
   } = useProjectView(projectId, state);
+  const selectionActive = useSelectionStore((s) => s.ids.size > 0 || s.selecting);
   const {
     readOnly,
     mobile,
@@ -99,6 +104,16 @@ function ProjectView({ projectId, state }) {
               </>
             }
           />
+          {!readOnly ? (
+            <SelectionBar
+              state={state}
+              order={selection.order}
+              today={today}
+              onMove={selection.onMove}
+              onDone={selection.onDone}
+            />
+          ) : null}
+          <SelectionAnnouncer />
           <main className={cx(styles.body, board && styles.boardBody)}>
             <Body
               state={state}
@@ -127,7 +142,7 @@ function ProjectView({ projectId, state }) {
         ) : null}
       </div>
 
-      {!readOnly && mobile && !taskId ? (
+      {!readOnly && mobile && !taskId && !selectionActive ? (
         <Fab label={t('project.addTask')} onPress={() => dialogs.setQuickAdd(true)} />
       ) : null}
 

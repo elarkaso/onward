@@ -49,6 +49,19 @@ export const MAX_NEW_SECTIONS = 20;
 export const MAX_DUPLICATE_TASKS = 5_000;
 
 /**
+ * F4: nejvíc vybraných úkolů v jednom hromadném příkazu. Podstromy kořenů se počítají zvlášť
+ * (jako u smazání jednoho úkolu), celý projekt má nejvýš `tasksPerProject` úkolů.
+ */
+export const MAX_BULK_TASKS = 500;
+
+/** F4: vybrané úkoly hromadné akce (každý jednou). */
+const bulkIdsSchema = z
+  .array(idSchema)
+  .min(1)
+  .max(MAX_BULK_TASKS)
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate id');
+
+/**
  * N15: oddíly nového projektu. Klienti z doby před N15 (i změny čekající offline ve frontě)
  * posílají jeden `sectionId` a volitelné `sectionName`; převedou se na jeden oddíl.
  */
@@ -157,6 +170,13 @@ export const inputSchemas = {
       },
       { message: 'Duplicate id', path: ['ids'] },
     ),
+  // F4: hromadné akce nad vybranými úkoly jednoho projektu (jedna operace pro „Zpět“).
+  'task.completeMany': z.object({ ids: bulkIdsSchema, today: todaySchema }),
+  'task.updateMany': z
+    .object({ ids: bulkIdsSchema, priority: prioritySchema.optional(), due: dueSchema.optional() })
+    .refine((v) => v.priority !== undefined || v.due !== undefined, 'Chybí pole ke změně'),
+  'task.moveMany': z.object({ ids: bulkIdsSchema, sectionId: idSchema, today: todaySchema }),
+  'task.deleteMany': z.object({ ids: bulkIdsSchema }),
   // Vstup sestavuje server z před-obrazu operace v koši, ne uživatel.
   'trash.restore': z.object({
     deleted: z.object({

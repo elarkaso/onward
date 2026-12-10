@@ -125,11 +125,6 @@ describe('kontrakt API (TS18)', () => {
     ];
 
     await expectSameAsDomain(client, steps);
-
-    // Každý požadavek z tabulky prošel aspoň jednou.
-    expect([...new Set(steps.map(([type]) => type))].sort()).toEqual(
-      Object.keys(COMMAND_HTTP).sort(),
-    );
   });
 
   // Samostatný účet: limit čtení projektu (TS47) platí na uživatele.
@@ -168,7 +163,46 @@ describe('kontrakt API (TS18)', () => {
       ['task.update', { id: id.R, due: null }],
     ]);
   });
+
+  it('F4: hromadné akce (pod-úkoly, oddíl pro dokončené, jiný projekt, smazání)', async () => {
+    const client = await ctx.signUp();
+    /** @type {Record<string, string>} */
+    const id = new Proxy({}, { get: (ids, name) => (ids[name] ??= uuid()) });
+    await expectSameAsDomain(client, [
+      [
+        'project.create',
+        {
+          id: id.P,
+          name: 'Byt',
+          sections: [
+            { id: id.S1, name: 'Úkoly' },
+            { id: id.S2, name: 'Backlog' },
+            { id: id.S3, name: 'Hotovo' },
+          ],
+          doneSectionId: id.S3,
+        },
+      ],
+      ['project.create', { id: id.Q, name: 'Chata', sections: [{ id: id.Q1, name: 'Úkoly' }] }],
+      ['task.create', { id: id.A, sectionId: id.S1, title: 'A' }],
+      ['task.create', { id: id.A1, sectionId: id.S1, parentId: id.A, title: 'A1' }],
+      ['task.create', { id: id.B, sectionId: id.S1, title: 'B' }],
+      ['task.create', { id: id.C, sectionId: id.S1, title: 'C', due: '2026-12-04' }],
+      ['task.updateMany', { ids: [id.A1, id.B], priority: 'medium', due: '2026-12-31' }],
+      ['task.completeMany', { ids: [id.A1, id.C], today: '2026-12-10' }],
+      ['task.moveMany', { ids: [id.A1, id.B], sectionId: id.S2, today: '2026-12-10' }],
+      ['task.completeMany', { ids: [id.A, id.B] }],
+      ['task.moveMany', { ids: [id.A, id.C], sectionId: id.Q1 }],
+      ['task.deleteMany', { ids: [id.A1, id.B] }],
+    ]);
+  });
+
+  it('každý požadavek z COMMAND_HTTP prošel aspoň jednou', () => {
+    expect([...covered].sort()).toEqual(Object.keys(COMMAND_HTTP).sort());
+  });
 });
+
+/** Typy příkazů, které prošly `expectSameAsDomain` (pokrytí tabulky ověří poslední test). */
+const covered = new Set();
 
 /**
  * Každý krok jako požadavek z COMMAND_HTTP: stav serveru po něm = stav z domény. Stav po kroku je
@@ -180,6 +214,7 @@ describe('kontrakt API (TS18)', () => {
 async function expectSameAsDomain(client, steps) {
   let state = await serverState(client);
   for (const [type, rawInput] of steps) {
+    covered.add(type);
     const input = parseInput(type, rawInput);
     const expected = applyChanges(state, executeCommand(type, state, input, new Date()).changes);
     const [method, path, body] = COMMAND_HTTP[type](input);

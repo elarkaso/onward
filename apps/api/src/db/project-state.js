@@ -164,3 +164,16 @@ export async function projectIdOf(db, collection, ownerId, id, session) {
     .findOne({ _id: id, ownerId }, { session, projection: { projectId: 1 } });
   return doc?.projectId ?? null;
 }
+
+/**
+ * F4: projekty, do kterých patří úkoly vlastníka (hromadné akce), bez opakování.
+ * @param {import('mongodb').Db} db
+ * @param {{ ownerId: string, ids: string[], session?: import('mongodb').ClientSession }} query
+ * @returns {Promise<string[]>}
+ */
+export async function projectIdsOf(db, { ownerId, ids, session }) {
+  const projectIds = await db
+    .collection('tasks')
+    .distinct('projectId', { ownerId, _id: { $in: ids } }, { session });
+  return projectIds.map(String);
+}

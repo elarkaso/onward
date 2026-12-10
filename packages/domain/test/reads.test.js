@@ -213,7 +213,7 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
     const deleteItem = (type, itemId) => {
       const after = world();
       const before = after.state;
-      const changes = after.run(type, { id: itemId });
+      const changes = after.run(type, Array.isArray(itemId) ? { ids: itemId } : { id: itemId });
       const pick = (c) => (changes[c]?.remove ?? []).map((docId) => before[c].get(docId));
       const deleted = {
         projects: pick('projects'),
@@ -229,6 +229,8 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
       ['task.delete', id('B1a')],
       ['section.delete', id('Backlog')],
       ['project.delete', id('Chata')],
+      // F4: hromadné smazání (víc kořenů, i v různých oddílech).
+      ['task.deleteMany', [id('T1b'), id('T2'), id('B1a')]],
     ]) {
       cases.push(deleteItem(type, itemId));
     }
@@ -244,6 +246,9 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
       const item = deleteItem('task.delete', id('T1b'));
       variant(item.after);
       cases.push(item);
+      const many = deleteItem('task.deleteMany', [id('T1a'), id('T1b'), id('T2')]);
+      variant(many.after);
+      cases.push(many);
     }
     let restored = 0;
     for (const { after, input } of cases) {
@@ -256,6 +261,33 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
       compare(again, 'trash.restore', input);
     }
     expect(restored).toBe(cases.length);
+  });
+
+  it('F4 hromadné akce: výběr s potomky, hotovými, z více projektů, archivovaný i neexistující', () => {
+    const selections = [
+      ['T1', 'T1b'],
+      ['T1b1', 'T2', 'T3'],
+      ['T1a', 'B1'],
+      ['B1', 'B1a', 'B2', 'B3'],
+      ['B3', 'H1'],
+      ['T2', 'C1'],
+      ['S1'],
+      ['Z1'],
+      ['T1', 'T1a', 'T1b', 'T1b1', 'T2', 'T3'],
+    ].map((names) => names.map((name) => id(name)));
+    selections.push([id('T2'), unknown]);
+    let changed = 0;
+    for (const ids of selections) {
+      if (compare(state, 'task.completeMany', { ids, today: '2026-12-04' })) changed += 1;
+      if (compare(state, 'task.updateMany', { ids, priority: 'high', due: '2026-12-24' })) {
+        changed += 1;
+      }
+      if (compare(state, 'task.deleteMany', { ids })) changed += 1;
+      for (const sectionId of sections) {
+        if (compare(state, 'task.moveMany', { ids, sectionId })) changed += 1;
+      }
+    }
+    expect(changed).toBeGreaterThan(30);
   });
 
   it('změna úkolu načte jen ten úkol, přidání pod rodiče jen rodiče, předky a sourozence', () => {

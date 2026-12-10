@@ -14,6 +14,7 @@
 export { DomainError, ERROR_CODES, HTTP_STATUS } from './errors.js';
 export {
   LIMITS,
+  MAX_BULK_TASKS,
   MAX_DUPLICATE_TASKS,
   MAX_NEW_SECTIONS,
   PASSWORD_MIN_LENGTH,
@@ -66,6 +67,7 @@ export {
 } from './commands/projects.js';
 export { doneSectionOf } from './commands/guards.js';
 export { duplicateInput } from './commands/tasks.js';
+export { selectionRoots } from './commands/bulk.js';
 export {
   appendPosition,
   boardCards,

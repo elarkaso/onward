@@ -11,6 +11,8 @@ import { showToast } from '../undo/store.js';
 import { useProjectDialogs } from './ProjectDialogs.jsx';
 import { revealSection } from './revealSection.js';
 import { ROW, firstRow } from './rowDom.js';
+import { useSelectionStore } from './selection.js';
+import { useBulkActions } from './useBulkActions.js';
 import { useProjectRows } from './useProjectRows.js';
 import { refocusLater, useProjectShortcuts } from './useProjectShortcuts.js';
 import { useTaskActions } from './useTaskActions.js';
@@ -47,9 +49,26 @@ export function useProjectView(projectId, state) {
     archivedCount,
     rowsBySection,
     lingering,
+    flatIds,
     tabbableId,
     setRovingTask,
   } = useProjectRows(state, projectId, { board, mobile, doneSectionId, sort, hideDone });
+  const bulk = useBulkActions();
+
+  // ----- F4: výběr více úkolů -----
+  // Pořadí viditelných řádků pro rozsah (Shift) a řazení vybraných; čtou ho i zastaralé closure.
+  const order = useRef(flatIds);
+  const getOrder = useCallback(() => order.current, []);
+  // Ve výběru zůstanou jen viditelné řádky (dokončené odplulé, smazané, sbalený oddíl).
+  useEffect(() => {
+    order.current = flatIds;
+    useSelectionStore.getState().keepOnly(flatIds);
+  }, [flatIds]);
+  // Výběr patří projektu: odchodem z něj (i archivací) zmizí.
+  useEffect(() => () => useSelectionStore.getState().clear(), []);
+  useEffect(() => {
+    if (readOnly) useSelectionStore.getState().clear();
+  }, [readOnly]);
   const addSection = () => useViewStore.getState().setAddingSection(true);
 
   // Nový projekt (D1): fokus na „Přidat úkol“ prvního oddílu.
@@ -78,6 +97,29 @@ export function useProjectView(projectId, state) {
       });
     },
     [navigate, projectId, taskId, mobile, location.state],
+  );
+
+  /**
+   * Klik na řádek: Ctrl / Cmd přidá nebo odebere úkol z výběru, Shift vybere rozsah od kotvy,
+   * v režimu výběru (dotyk) klepnutí vybírá. Jinak se otevře detail a výběr se zruší.
+   */
+  const clickRow = useCallback(
+    (task, event) => {
+      const selection = useSelectionStore.getState();
+      if (!readOnly && event?.shiftKey) {
+        // Shift + klik jinak v prohlížeči označí text mezi kliky.
+        window.getSelection()?.removeAllRanges();
+        selection.selectRange(order.current, task._id);
+        return;
+      }
+      if (!readOnly && (event?.ctrlKey || event?.metaKey || selection.selecting)) {
+        selection.toggle(task._id);
+        return;
+      }
+      if (selection.ids.size) selection.clear();
+      openTask(task);
+    },
+    [readOnly, openTask],
   );
 
   const closeDetail = useCallback(() => {
@@ -161,6 +203,7 @@ export function useProjectView(projectId, state) {
       actions,
       lingering,
       openTask,
+      clickRow,
       openMenu,
       openMove,
       setRoving: setRovingTask,
@@ -181,6 +224,7 @@ export function useProjectView(projectId, state) {
       actions,
       lingering,
       openTask,
+      clickRow,
       openMenu,
       openMove,
       setRovingTask,
@@ -237,6 +281,10 @@ export function useProjectView(projectId, state) {
     requestDelete: removeTask,
     startRename: (id) => useViewStore.getState().setRenaming(id),
     openDue: dialogs.openDue,
+    getOrder,
+    bulk,
+    openMoveSelection: dialogs.setMoveIds,
+    openDueSelection: dialogs.openDueSelection,
     focusFirstRow: () => {
       /** @type {HTMLElement | null} */
       const tabbable = tabbableId
@@ -306,6 +354,13 @@ export function useProjectView(projectId, state) {
           onAction: addSection,
         },
         {
+          // F4: režim výběru (dotyk; myší jde i Ctrl / Shift + klik).
+          id: 'select',
+          label: t('bulk.selectTasks'),
+          icon: 'check',
+          onAction: () => useSelectionStore.getState().startSelecting(),
+        },
+        {
           id: 'archive',
           label: t('project.menu.archive'),
           icon: 'archive',
@@ -326,9 +381,21 @@ export function useProjectView(projectId, state) {
   // N16: úkol z archivovaného oddílu (otevřený z hledání) je jen pro čtení.
   const detailReadOnly = readOnly || Boolean(state.sections.get(detailTask?.sectionId)?.archivedAt);
 
+  /** Po akci z lišty výběru, která lištu skryje: fokus zpět na řádek seznamu. */
+  const focusList = () =>
+    refocusLater(
+      () =>
+        (tabbableId && document.querySelector(`${ROW}[data-row-id="${tabbableId}"]`)) || firstRow(),
+    );
+
   return {
     ctx,
     project,
+    selection: {
+      order: flatIds,
+      onMove: dialogs.setMoveIds,
+      onDone: focusList,
+    },
     sections,
     sectionIds,
     rowsBySection,

@@ -51,7 +51,8 @@ export default async function trashRoutes(app) {
         expiresAt: op.expiresAt.toISOString(),
         // `null` = projekt mezitím zmizel (obnovit jde až po obnovení projektu).
         projectName: kind === 'project' ? null : (projectName.get(projectId) ?? null),
-        sectionName: kind === 'task' ? (sectionName.get(sectionId) ?? null) : null,
+        sectionName:
+          kind === 'task' || kind === 'tasks' ? (sectionName.get(sectionId) ?? null) : null,
       })),
     };
   });

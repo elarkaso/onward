@@ -143,7 +143,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
             <div
               role="tree"
               aria-labelledby={headingId}
-              aria-multiselectable="false"
+              aria-multiselectable={!readOnly}
               className={styles.tree}
             >
               {rows.open.map((row) => (
@@ -197,6 +197,7 @@ export function SectionCard({ section, rows, openCount, index, total }) {
                 <div
                   role="tree"
                   aria-label={t('project.section.doneTasks', { name: section.name })}
+                  aria-multiselectable={!readOnly}
                   className={styles.tree}
                 >
                   {rows.done.map((row) => (

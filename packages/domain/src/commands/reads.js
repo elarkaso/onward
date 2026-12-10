@@ -1,6 +1,6 @@
 import { doneSectionOf } from './guards.js';
 import { reopenTargetSection } from './tasks.js';
-import { describeDeleted, restorePlace } from './trash.js';
+import { describeDeleted, restorePlaces } from './trash.js';
 
 /**
  * TS14: co příkaz čte ze stavu dotčených projektů. Server podle toho načte jen potřebnou část
@@ -69,20 +69,22 @@ function reopenGroups(state, id) {
 /** Obnovení z koše: existence všech položek, u úkolu místo návratu a jeho předci (I4). */
 function restoreReads({ deleted }) {
   const ids = deleted.tasks.map((task) => task._id);
-  if (describeDeleted(deleted).kind !== 'task' || ids.length === 0) {
+  const { kind, projectId } = describeDeleted(deleted);
+  if ((kind !== 'task' && kind !== 'tasks') || ids.length === 0) {
     return { sections: true, tasks: { ids } };
   }
   const named = new Set(ids);
-  const root = deleted.tasks.find((task) => !named.has(task.parentId));
+  const roots = deleted.tasks.filter((task) => !named.has(task.parentId));
   return {
     sections: true,
     tasks: {
       ids,
-      paths: [root.parentId],
+      paths: roots.map((root) => root.parentId),
       groups: (state) => {
-        if (!state.projects.has(root.projectId)) return [];
-        const { sectionId, parentId } = restorePlace(state, deleted);
-        return sectionId ? [{ sectionId, parentId }] : [];
+        if (!state.projects.has(projectId)) return [];
+        return restorePlaces(state, deleted)
+          .filter(({ sectionId }) => sectionId)
+          .map(({ sectionId, parentId }) => ({ sectionId, parentId }));
       },
     },
   };
@@ -138,6 +140,17 @@ const READS = {
     },
   }),
   'trash.restore': restoreReads,
+  // F4: hromadné akce čtou totéž co jejich příkaz pro jeden úkol, pro každý vybraný úkol.
+  'task.completeMany': ({ ids }) => ({
+    sections: true,
+    tasks: { subtrees: ids, groups: (state) => ids.flatMap((id) => completeGroups(state, id)) },
+  }),
+  'task.updateMany': ({ ids }) => ({ sections: true, tasks: { ids } }),
+  'task.moveMany': ({ ids, sectionId }) => ({
+    sections: true,
+    tasks: { subtrees: ids, groups: () => [{ sectionId, parentId: null }] },
+  }),
+  'task.deleteMany': ({ ids }) => ({ sections: true, tasks: { subtrees: ids } }),
 };
 
 /**

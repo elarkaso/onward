@@ -11,11 +11,13 @@ import { createContext, useContext } from 'react';
  *   actions: ReturnType<typeof import('./useTaskActions.js').useTaskActions>,
  *   lingering: Set<string>,
  *   openTask: (task: any) => void, openMenu: (task: any, anchor: HTMLElement) => void,
+ *   clickRow: (task: any, event?: import('react').MouseEvent) => void,
  *   openMove: (task: any) => void, setRoving: (task: any) => void,
  *   sectionActions: { rename: (s: any) => void, remove: (s: any) => void,
  *     move: (s: any, dir: 'up' | 'down') => void, toggleCollapsed: (s: any) => void,
  *     archive: (s: any) => void, setDone: (s: any | null) => void }
  * }} ProjectContextValue
+ *   F4: `clickRow` = klik na řádek (Ctrl / Shift + klik a režim výběru vybírají, jinak detail).
  */
 export const ProjectContext = createContext(/** @type {ProjectContextValue | null} */ (null));
 

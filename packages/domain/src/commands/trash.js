@@ -1,6 +1,6 @@
 import { DomainError } from '../errors.js';
 import { rankAfter } from '../rank.js';
-import { ChangeSet } from '../state.js';
+import { ChangeSet, applyChanges } from '../state.js';
 import { sectionsOf, siblingsOf } from '../tree.js';
 import { assertActive } from './guards.js';
 import { reopenDoneAncestors } from './tasks.js';
@@ -11,9 +11,10 @@ import { reopenDoneAncestors } from './tasks.js';
  * nevrací slepě (jako „Zpět“), ale přes tento příkaz, který znovu vynutí invarianty.
  */
 
-/** Typy operací, jejichž před-obraz tvoří koš. */
+/** Typy operací, jejichž před-obraz tvoří koš (F4: hromadné smazání úkolů je jedna položka). */
 export const DELETE_OP_TYPES = /** @type {const} */ ([
   'task.delete',
+  'task.deleteMany',
   'section.delete',
   'project.delete',
 ]);
@@ -51,6 +52,16 @@ export function describeDeleted({ projects, sections, tasks }) {
     };
   }
   const root = roots[0];
+  // F4: hromadné smazání = víc kořenů v jednom projektu. Název je první kořen, oddíl jen společný.
+  if (roots.length > 1) {
+    return {
+      kind: 'tasks',
+      title: root.title,
+      projectId: root.projectId,
+      sectionId: roots.every((t) => t.sectionId === root.sectionId) ? root.sectionId : null,
+      counts: { sections: 0, tasks: roots.length, subtasks: tasks.length - roots.length },
+    };
+  }
   return {
     kind: 'task',
     title: root?.title ?? '',
@@ -61,7 +72,7 @@ export function describeDeleted({ projects, sections, tasks }) {
 }
 
 /**
- * Obnoví smazaný projekt, oddíl nebo úkol (s podstromem).
+ * Obnoví smazaný projekt, oddíl nebo úkol (s podstromem), F4 i víc úkolů z hromadného smazání.
  *
  * Pravidla:
  * - nic z položky už nesmí existovat (jinak byla obnovena jinak, např. „Zpět“) → `TRASH_CONFLICT`,
@@ -103,38 +114,62 @@ export function restoreDeleted(state, { deleted }, now) {
     return changes.toJSON();
   }
 
-  // Úkol s podstromem: najít místo, kam se vrátí.
-  const { root, sectionId, parentId } = restorePlace(state, deleted);
-  const moved = sectionId !== root.sectionId || parentId !== root.parentId;
+  // Úkoly s podstromy: najít místo, kam se vrátí každý kořen. Kořen vrácený jinam jde na konec
+  // nového rodiče / oddílu; víc takových kořenů za sebou v původním pořadí (F4).
+  const places = restorePlaces(state, deleted);
+  const placeOf = new Map(places.map((place) => [place.root._id, place]));
+  const ranks = new Map();
+  let current = state;
+  for (const { root, sectionId, parentId } of places) {
+    if (sectionId === root.sectionId && parentId === root.parentId) continue;
+    const rank = rankAfter(siblingsOf(current, sectionId, parentId), undefined);
+    ranks.set(root._id, rank);
+    const placed = { ...root, sectionId, parentId, rank };
+    current = applyChanges(current, { tasks: { upsert: [placed], remove: [] } });
+  }
 
+  const byId = new Map(deleted.tasks.map((doc) => [doc._id, doc]));
+  /** Kořen smazání, pod kterým úkol leží (celý podstrom jde do oddílu kořene, I2). */
+  const rootOf = (doc) => {
+    let node = doc;
+    while (byId.has(node.parentId)) node = byId.get(node.parentId);
+    return placeOf.get(node._id);
+  };
   for (const doc of deleted.tasks) {
-    const restored = { ...touched(doc), sectionId };
-    if (doc._id === root._id) {
-      restored.parentId = parentId;
-      // Na původní místo, nebo na konec nového rodiče / oddílu.
-      if (moved) restored.rank = rankAfter(siblingsOf(state, sectionId, parentId), undefined);
+    const place = rootOf(doc);
+    const restored = { ...touched(doc), sectionId: place.sectionId };
+    if (doc._id === place.root._id) {
+      restored.parentId = place.parentId;
+      if (ranks.has(doc._id)) restored.rank = ranks.get(doc._id);
     }
     changes.upsert('tasks', restored);
   }
-  if (!root.done) reopenDoneAncestors(state, parentId, changes, iso);
+  for (const { root, parentId } of places) {
+    if (!root.done) reopenDoneAncestors(state, parentId, changes, iso);
+  }
   return changes.toJSON();
 }
 
 /**
- * Kam se vrátí smazaný úkol s podstromem. Oddíl, který zmizel nebo je archivovaný (N16, jen pro
- * čtení), nahradí první aktivní oddíl projektu; rodič zůstane, jen když ještě existuje v cílovém
- * oddílu. TS14: stejnou funkci používá `commandReads` (které sourozence načíst).
+ * Kam se vrátí smazané úkoly s podstromy (jeden kořen, F4 i víc kořenů hromadného smazání).
+ * Oddíl, který zmizel nebo je archivovaný (N16, jen pro čtení), nahradí první aktivní oddíl
+ * projektu; rodič zůstane, jen když ještě existuje v cílovém oddílu. TS14: stejnou funkci
+ * používá `commandReads` (které sourozence načíst).
  * @param {import('../state.js').ProjectState} state
  * @param {DeletedDocs} deleted
+ * @returns {{ root: any, sectionId: string | null, parentId: string | null }[]} v pořadí před-obrazu
  */
-export function restorePlace(state, deleted) {
+export function restorePlaces(state, deleted) {
   const ids = new Set(deleted.tasks.map((t) => t._id));
-  const root = deleted.tasks.find((t) => !ids.has(t.parentId));
-  let sectionId = root.sectionId;
-  if (!state.sections.get(sectionId) || state.sections.get(sectionId).archivedAt) {
-    sectionId = sectionsOf(state, root.projectId)[0]?._id ?? null;
-  }
-  const parent = root.parentId ? state.tasks.get(root.parentId) : null;
-  const parentId = parent && parent.sectionId === sectionId ? parent._id : null;
-  return { root, sectionId, parentId };
+  return deleted.tasks
+    .filter((t) => !ids.has(t.parentId))
+    .map((root) => {
+      let sectionId = root.sectionId;
+      if (!state.sections.get(sectionId) || state.sections.get(sectionId).archivedAt) {
+        sectionId = sectionsOf(state, root.projectId)[0]?._id ?? null;
+      }
+      const parent = root.parentId ? state.tasks.get(root.parentId) : null;
+      const parentId = parent && parent.sectionId === sectionId ? parent._id : null;
+      return { root, sectionId, parentId };
+    });
 }

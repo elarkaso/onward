@@ -26,6 +26,10 @@ export default {
     'rejected.type.task.move': 'Přesun úkolu',
     'rejected.type.task.delete': 'Smazání úkolu',
     'rejected.type.task.duplicate': 'Duplikace úkolu',
+    'rejected.type.task.completeMany': 'Hromadné dokončení úkolů',
+    'rejected.type.task.updateMany': 'Hromadná úprava úkolů',
+    'rejected.type.task.moveMany': 'Hromadný přesun úkolů',
+    'rejected.type.task.deleteMany': 'Hromadné smazání úkolů',
     'rejected.type.trash.restore': 'Obnovení z koše',
     'rejected.type.unknown': 'Změna',
 
@@ -72,6 +76,10 @@ export default {
     'rejected.type.task.move': 'Moving the task',
     'rejected.type.task.delete': 'Deleting the task',
     'rejected.type.task.duplicate': 'Duplicating the task',
+    'rejected.type.task.completeMany': 'Completing several tasks',
+    'rejected.type.task.updateMany': 'Editing several tasks',
+    'rejected.type.task.moveMany': 'Moving several tasks',
+    'rejected.type.task.deleteMany': 'Deleting several tasks',
     'rejected.type.trash.restore': 'Restoring from the trash',
     'rejected.type.unknown': 'Change',
 

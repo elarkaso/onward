@@ -3,7 +3,8 @@ import { moveToSectionTarget } from '@onward/domain';
 import { useId, useMemo, useState } from 'react';
 import { useProjects } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
-import { occurrenceMessage } from '../../format.js';
+import { count, occurrenceMessage } from '../../format.js';
+import { useBulkActions } from '../project/useBulkActions.js';
 import { useT } from '../../i18n/index.js';
 import { AppDialog } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
@@ -33,10 +34,20 @@ function buildOptions(projects, query, currentProjectId) {
   return groups;
 }
 
-function MoveBody({ task, onClose, onMoved }) {
+/**
+ * @param {{ tasks: any[], onClose: () => void,
+ *   onMoved?: (tasks: any[], project: any) => void }} props
+ */
+function MoveBody({ tasks, onClose, onMoved }) {
   const { data: projects = [] } = useProjects('active');
   const run = useCommand();
+  const bulk = useBulkActions();
   const t = useT();
+  const [task] = tasks;
+  // Aktuální oddíl (nedá se vybrat) jen u úkolů z jednoho oddílu.
+  const currentSectionId = tasks.every((other) => other.sectionId === task.sectionId)
+    ? task.sectionId
+    : null;
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState(null);
   const listId = useId();
@@ -49,21 +60,31 @@ function MoveBody({ task, onClose, onMoved }) {
     () =>
       groups.flatMap(({ project, sections }) =>
         sections
-          .filter((section) => section._id !== task.sectionId)
+          .filter((section) => section._id !== currentSectionId)
           .map((section) => ({ project, section })),
       ),
-    [groups, task.sectionId],
+    [groups, currentSectionId],
   );
   const active = targets.find(({ section }) => section._id === activeId);
   const optionId = (sectionId) => `${listId}-${sectionId}`;
 
   function choose({ project, section }) {
     onClose();
-    run('task.move', moveToSectionTarget(task._id, section._id), {
-      targetProjectId: project._id === task.projectId ? undefined : project._id,
-      message: (ctx) => occurrenceMessage(ctx) ?? t('move.toast', { name: section.name }),
-    });
-    onMoved?.(task, project);
+    const targetProjectId = project._id === task.projectId ? undefined : project._id;
+    // F4: víc úkolů jedním příkazem (jedna operace pro „Zpět“).
+    if (tasks.length > 1) {
+      bulk.move(
+        tasks.map((other) => other._id),
+        section,
+        targetProjectId,
+      );
+    } else {
+      run('task.move', moveToSectionTarget(task._id, section._id), {
+        targetProjectId,
+        message: (ctx) => occurrenceMessage(ctx) ?? t('move.toast', { name: section.name }),
+      });
+    }
+    onMoved?.(tasks, project);
   }
 
   function onKeyDown(event) {
@@ -113,7 +134,7 @@ function MoveBody({ task, onClose, onMoved }) {
                 {project.name}
               </div>
               {sections.map((section) => {
-                const current = section._id === task.sectionId;
+                const current = section._id === currentSectionId;
                 const selected = active?.section._id === section._id;
                 return (
                   // Volba se ovládá z pole hledání (aria-activedescendant), položky samy se nefokusují.
@@ -140,7 +161,10 @@ function MoveBody({ task, onClose, onMoved }) {
       )}
       {targets.length ? (
         <p>
-          {t('move.hint', { title: task.title })} <kbd>Enter</kbd>.
+          {tasks.length > 1
+            ? t('move.hintMany', { tasks: count('tasks', tasks.length) })
+            : t('move.hint', { title: task.title })}{' '}
+          <kbd>Enter</kbd>.
         </p>
       ) : groups.length ? (
         <p>{t('move.noTarget')}</p>
@@ -149,19 +173,25 @@ function MoveBody({ task, onClose, onMoved }) {
   );
 }
 
-/** D3: „Přesunout do…“ — hledání + oddíly aktivních projektů, šipky a Enter. */
-export function MoveDialog({ task, onClose, onMoved }) {
+/**
+ * D3: „Přesunout do…“ — hledání + oddíly aktivních projektů, šipky a Enter. F4: `tasks` může
+ * obsahovat víc vybraných úkolů (jednoho projektu, v pořadí řádků).
+ * @param {{ tasks: any[] | null, onClose: () => void,
+ *   onMoved?: (tasks: any[], project: any) => void }} props
+ */
+export function MoveDialog({ tasks, onClose, onMoved }) {
   const t = useT();
+  const open = Boolean(tasks?.length);
   return (
     <AppDialog
-      isOpen={Boolean(task)}
+      isOpen={open}
       onOpenChange={(next) => !next && onClose()}
       title={t('move.title')}
       icon="move"
       sheet
       width={380}
     >
-      {task ? <MoveBody task={task} onClose={onClose} onMoved={onMoved} /> : null}
+      {open ? <MoveBody tasks={tasks} onClose={onClose} onMoved={onMoved} /> : null}
     </AppDialog>
   );
 }

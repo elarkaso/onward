@@ -79,6 +79,7 @@ export function useProjectRows(state, projectId, { board, mobile, doneSectionId,
     archivedCount,
     rowsBySection,
     lingering,
+    flatIds,
     tabbableId,
     setRovingTask,
   };

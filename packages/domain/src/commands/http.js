@@ -58,6 +58,15 @@ export const COMMAND_HTTP = {
   ],
   'task.delete': (i) => ['DELETE', `/api/tasks/${i.id}`],
   'task.duplicate': (i) => ['POST', `/api/tasks/${i.id}/duplicate`, { ids: i.ids }],
+  // F4: hromadné akce; celý vstup v těle (seznam `ids`).
+  'task.completeMany': (i) => ['POST', '/api/tasks/bulk/complete', { ids: i.ids, ...todayBody(i) }],
+  'task.updateMany': (i) => ['POST', '/api/tasks/bulk/update', i],
+  'task.moveMany': (i) => [
+    'POST',
+    '/api/tasks/bulk/move',
+    { ids: i.ids, sectionId: i.sectionId, ...todayBody(i) },
+  ],
+  'task.deleteMany': (i) => ['POST', '/api/tasks/bulk/delete', { ids: i.ids }],
 };
 
 /** F2: místní dnešek zařízení (opakované úkoly); chybí u změn uložených starším klientem. */

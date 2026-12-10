@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useToday } from '../../api/today.js';
 import { useCommand } from '../../api/useCommand.js';
+import { count } from '../../format.js';
 import { useT } from '../../i18n/index.js';
 import { DeleteDialog } from '../../ui/DeleteDialog.jsx';
 import { AnchoredMenu } from '../../ui/Menu.jsx';
@@ -11,6 +12,8 @@ import { MoveDialog } from '../move-dialog/MoveDialog.jsx';
 import { DueMenu } from '../views/DueMenu.jsx';
 import { ArchivedSectionsDialog } from './ArchivedSectionsDialog.jsx';
 import { QuickAdd } from './QuickAdd.jsx';
+import { useSelectionStore } from './selection.js';
+import { useBulkActions } from './useBulkActions.js';
 import { useViewStore } from './viewStore.js';
 
 /**
@@ -20,7 +23,8 @@ import { useViewStore } from './viewStore.js';
 export function useProjectDialogs() {
   const [menuTaskId, setMenuTaskId] = useState(null);
   const anchorRef = useRef(null);
-  const [moveTask, setMoveTask] = useState(null);
+  // F4: přesouvané úkoly (jeden z menu / klávesy M, nebo vybrané) jako id; dokumenty z aktuálního stavu.
+  const [moveIds, setMoveIds] = useState(/** @type {string[] | null} */ (null));
   const [renameSection, setRenameSection] = useState(null);
   const [deleteSection, setDeleteSection] = useState(null);
   const [renameProject, setRenameProject] = useState(false);
@@ -29,6 +33,8 @@ export function useProjectDialogs() {
   const [archivedSections, setArchivedSections] = useState(false);
   // N26: nabídka rychlého termínu ukotvená na řádku (zkratka D).
   const [dueTaskId, setDueTaskId] = useState(null);
+  // F4: nabídka termínu pro vybrané úkoly (zkratka D při výběru).
+  const [dueIds, setDueIds] = useState(/** @type {string[] | null} */ (null));
   const dueAnchorRef = useRef(null);
 
   const openMenu = useCallback((task, anchor) => {
@@ -38,14 +44,23 @@ export function useProjectDialogs() {
 
   const openDue = useCallback((task, anchor) => {
     dueAnchorRef.current = anchor;
+    setDueIds(null);
     setDueTaskId(task._id);
   }, []);
+
+  const openDueSelection = useCallback((ids, anchor) => {
+    dueAnchorRef.current = anchor;
+    setDueTaskId(null);
+    setDueIds(ids);
+  }, []);
+
+  const setMoveTask = useCallback((task) => setMoveIds(task ? [task._id] : null), []);
 
   return useMemo(
     () => ({
       menuTaskId,
       anchorRef,
-      moveTask,
+      moveIds,
       renameSection,
       deleteSection,
       renameProject,
@@ -53,12 +68,18 @@ export function useProjectDialogs() {
       quickAdd,
       archivedSections,
       dueTaskId,
+      dueIds,
       dueAnchorRef,
       openMenu,
       openDue,
+      openDueSelection,
       closeMenu: () => setMenuTaskId(null),
-      closeDue: () => setDueTaskId(null),
+      closeDue: () => {
+        setDueTaskId(null);
+        setDueIds(null);
+      },
       setMoveTask,
+      setMoveIds,
       setRenameSection,
       setDeleteSection,
       setRenameProject,
@@ -68,7 +89,7 @@ export function useProjectDialogs() {
     }),
     [
       menuTaskId,
-      moveTask,
+      moveIds,
       renameSection,
       deleteSection,
       renameProject,
@@ -76,8 +97,11 @@ export function useProjectDialogs() {
       quickAdd,
       archivedSections,
       dueTaskId,
+      dueIds,
       openMenu,
       openDue,
+      openDueSelection,
+      setMoveTask,
     ],
   );
 }
@@ -102,6 +126,7 @@ export function ProjectDialogs({
 }) {
   const t = useT();
   const run = useCommand();
+  const bulk = useBulkActions();
   const navigate = useNavigate();
   const lastSectionId = useViewStore((s) => s.lastSectionId);
   const today = useToday();
@@ -110,6 +135,8 @@ export function ProjectDialogs({
 
   const menuTask = dialogs.menuTaskId ? state.tasks.get(dialogs.menuTaskId) : null;
   const dueTask = dialogs.dueTaskId ? state.tasks.get(dialogs.dueTaskId) : null;
+  const dueTasks = (dialogs.dueIds ?? []).map((id) => state.tasks.get(id)).filter(Boolean);
+  const moveTasks = (dialogs.moveIds ?? []).map((id) => state.tasks.get(id)).filter(Boolean);
   const rowMenuItems = menuTask
     ? [
         {
@@ -123,6 +150,13 @@ export function ProjectDialogs({
               requestAnimationFrame(() => useViewStore.getState().setRenaming(id)),
             );
           },
+        },
+        {
+          // F4: režim výběru s tímto úkolem (dotyk: dlouhý stisk → Vybrat).
+          id: 'select',
+          label: t('bulk.select'),
+          icon: 'check',
+          onAction: () => useSelectionStore.getState().startSelecting(menuTask._id),
         },
         {
           id: 'duplicate',
@@ -187,11 +221,31 @@ export function ProjectDialogs({
         />
       ) : null}
 
+      {dueTasks.length ? (
+        <DueMenu
+          task={{
+            title: count('tasks', dueTasks.length),
+            due: new Set(dueTasks.map((task) => task.due)).size === 1 ? dueTasks[0].due : undefined,
+          }}
+          today={today}
+          anchorRef={dialogs.dueAnchorRef}
+          open
+          onClose={dialogs.closeDue}
+          onChange={(due, message) =>
+            bulk.setDue(
+              dueTasks.map((task) => task._id),
+              due,
+              message,
+            )
+          }
+        />
+      ) : null}
+
       <MoveDialog
-        task={dialogs.moveTask}
-        onClose={() => dialogs.setMoveTask(null)}
-        onMoved={(task, target) => {
-          if (target._id !== projectId && taskId === task._id) closeDetail();
+        tasks={moveTasks.length ? moveTasks : null}
+        onClose={() => dialogs.setMoveIds(null)}
+        onMoved={(moved, target) => {
+          if (target._id !== projectId && moved.some((task) => task._id === taskId)) closeDetail();
         }}
       />
 

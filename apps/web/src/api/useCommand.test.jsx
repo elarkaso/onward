@@ -123,7 +123,7 @@ describe('useCommand', () => {
     expect(useUndoStore.getState().lastOpId).toBe('op-1');
   });
 
-  it('adds the device date (today) to task.complete and task.move unless the caller passes one', async () => {
+  it('adds the device date (today) to completing and moving (also in bulk) unless the caller passes one', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 23, 30, 0) });
     try {
       const fetchMock = vi.fn(async (/** @type {string} */ _url, /** @type {any} */ _init) =>
@@ -136,12 +136,17 @@ describe('useCommand', () => {
         await run('task.complete', { id: TASK, today: '2026-12-01' });
         await run('task.move', { id: TASK, sectionId: SECTION, parentId: null, afterId: null });
         await run('task.update', { id: TASK, priority: 'low' });
+        // F4: hromadné dokončení a přesun nesou dnešek stejně.
+        await run('task.completeMany', { ids: [TASK] });
+        await run('task.moveMany', { ids: [TASK], sectionId: SECTION });
       });
       const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
       expect(bodies[0]).toEqual({ today: '2026-12-08' });
       expect(bodies[1]).toEqual({ today: '2026-12-01' });
       expect(bodies[2]).toMatchObject({ today: '2026-12-08' });
       expect(bodies[3]).toEqual({ priority: 'low' });
+      expect(bodies[4]).toEqual({ ids: [TASK], today: '2026-12-08' });
+      expect(bodies[5]).toEqual({ ids: [TASK], sectionId: SECTION, today: '2026-12-08' });
     } finally {
       vi.useRealTimers();
     }

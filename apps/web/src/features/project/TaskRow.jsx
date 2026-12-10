@@ -134,16 +134,19 @@ function TitleEditor({ task, label, onDone }) {
  *
  * @param {{
  *   task: import('@onward/domain').Task, depth: number, hasChildren: boolean, expanded?: boolean,
- *   progress?: { done: number, total: number } | null, selected?: boolean, tabbable?: boolean,
+ *   progress?: { done: number, total: number } | null, selected?: boolean, current?: boolean,
+ *   tabbable?: boolean,
  *   readOnly?: boolean, mobile?: boolean, today?: string, lingering?: boolean,
  *   dnd?: any, className?: string,
  *   onToggleDone?: (task: any) => void, onToggleExpanded?: (task: any) => void,
- *   onOpen?: (task: any) => void, onMove?: (task: any) => void,
+ *   onOpen?: (task: any, event?: import('react').MouseEvent) => void, onMove?: (task: any) => void,
  *   onMenu?: (task: any, anchor: HTMLElement) => void, onFocusRow?: (task: any) => void,
  *   drill?: boolean, editing?: boolean,
  *   onRenameDone?: (task: any, title: string | null, options: { refocus: boolean }) => void
  * }} props
  *   N25: `editing` = místo názvu pole pro úpravu (`onRenameDone` s novým názvem, nebo `null`).
+ *   F4: `selected` = úkol je ve výběru (`aria-selected` ve stromu s více výběry), `current` =
+ *   úkol je otevřený v detailu (`aria-current`). Klik dostane i událost (Ctrl / Shift + klik).
  */
 function TaskRowImpl({
   task,
@@ -152,6 +155,7 @@ function TaskRowImpl({
   expanded = false,
   progress = null,
   selected = false,
+  current = false,
   tabbable = false,
   readOnly = false,
   mobile = false,
@@ -185,6 +189,7 @@ function TaskRowImpl({
       aria-labelledby={`${titleId} ${metaId}`}
       aria-expanded={hasChildren ? expanded : undefined}
       aria-selected={selected}
+      aria-current={current || undefined}
       data-row-id={task._id}
       tabIndex={tabbable ? 0 : -1}
       {...dnd?.rowProps}
@@ -192,7 +197,8 @@ function TaskRowImpl({
         styles.task,
         depth > 0 && styles.sub,
         showAsDone && styles.done,
-        selected && styles.selected,
+        current && styles.current,
+        selected && styles.picked,
         dnd?.isDragging && styles.dragging,
         dnd?.indicator === 'before' && styles.dropBefore,
         dnd?.indicator === 'after' && styles.dropAfter,
@@ -208,7 +214,7 @@ function TaskRowImpl({
       }}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('button, input, a')) return;
-        onOpen?.(task);
+        onOpen?.(task, event);
       }}
       onContextMenu={(event) => {
         if (!onMenu || readOnly || mobile) return;

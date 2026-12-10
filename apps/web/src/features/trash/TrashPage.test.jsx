@@ -83,6 +83,25 @@ describe('TrashPage', () => {
     expect(rows[1]).toHaveTextContent('Oddíl · projekt je smazaný · 2 úkoly a 4 pod-úkoly');
   });
 
+  it('F4: hromadné smazání je jedna položka s počtem úkolů', async () => {
+    const many = {
+      ...items[0],
+      opId: 'op-many',
+      kind: 'tasks',
+      title: 'Dlažba',
+      counts: { sections: 0, tasks: 3, subtasks: 1 },
+      sectionName: null,
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ items: [many] }));
+    renderPage();
+    const [row] = await screen.findAllByRole('listitem');
+    expect(row).toHaveTextContent('Dlažba a 2 další úkoly');
+    expect(row).toHaveTextContent('Úkoly · Byt · 3 úkoly a 1 pod-úkol');
+    expect(
+      within(row).getByRole('button', { name: 'Obnovit: Dlažba a 2 další úkoly' }),
+    ).toBeInTheDocument();
+  });
+
   it('restores an item and offers undo of the restore', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')

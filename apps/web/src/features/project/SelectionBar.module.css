@@ -1,0 +1,36 @@
+/* F4: lišta hromadných akcí; drží se nahoře v posuvném seznamu projektu. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 var(--space-8) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.count {
+  margin: 0;
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 1199px) {
+  .bar {
+    margin-inline: var(--space-4);
+  }
+}
+@media (max-width: 767px) {
+  .bar {
+    margin-inline: var(--space-3);
+  }
+}
