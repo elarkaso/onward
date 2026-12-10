@@ -1,5 +1,6 @@
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { localDateString } from '../dates.js';
+import { cleanLabels, splitLabels } from '../labels.js';
 import { firstDue, formatRepeat, normalizeRepeat, parseRepeat } from '../repeat.js';
 import { LIMITS } from '../schemas.js';
 import { childrenOf, sectionsOf, topLevelOf } from '../tree.js';
@@ -10,6 +11,8 @@ import { IMPORT_LIMITS, cleanLine, cleanNote, importError } from './plan.js';
  * CSV jednoho projektu ve formátu, který používá Todoist (TYPE, CONTENT, DESCRIPTION,
  * PRIORITY, INDENT, DATE) a rozumí mu řada dalších aplikací. Onward přidává sloupce
  * IS_COLLAPSED (také Todoist) a DONE, aby export → import nic neztratil.
+ * F3: štítky jsou jako v Todoistu na konci CONTENT („Koupit mléko @nákup“); import je odtud
+ * vyjme, případně je čte i ze sloupce LABELS (štítky oddělené čárkou nebo mezerou).
  * https://www.todoist.com/help/articles/import-or-export-todoist-project-templates-YC8YvN
  */
 export const CSV_HEADER = [
@@ -38,7 +41,7 @@ export function projectToCsv(state, projectId) {
   const walk = (task, depth) => {
     rows.push([
       'task',
-      escapeFormula(task.title),
+      escapeFormula([task.title, ...(task.labels ?? []).map((label) => `@${label}`)].join(' ')),
       escapeFormula(task.note),
       TO_TODOIST[task.priority],
       depth,
@@ -88,6 +91,7 @@ const COLUMN_ALIASES = {
   section: ['section', 'oddil', 'list', 'column', 'group', 'sekce'],
   collapsed: ['iscollapsed', 'collapsed', 'sbaleno'],
   repeat: ['repeat', 'recurrence', 'recurring', 'opakovani', 'opakuje'],
+  labels: ['labels', 'label', 'tags', 'tag', 'stitky', 'stitek'],
 };
 
 function mapColumns(header) {
@@ -223,8 +227,21 @@ export function planFromCsv(
       return warn('UNKNOWN_TYPE', cell('type'));
     }
 
-    const title = cleanLine(text('title'), LIMITS.title, (c) => warn(c));
+    // F3: Todoist nese štítky v názvu („Koupit mléko @nákup“). Vyjmou se před zkrácením názvu
+    // (export je připojí za název s 500 znaky); název ze samých štítků zůstane celý.
+    const content = text('title');
+    const named = splitLabels(content.replace(/[\r\n\t]+/g, ' '));
+    const title = cleanLine(named.text || content, LIMITS.title, (c) => warn(c));
     if (!title) return warn('TITLE_EMPTY_SKIPPED');
+    const labels = cleanLabels(
+      [
+        ...(named.text ? named.labels : []),
+        ...cell('labels')
+          .split(/[\s,;]+/)
+          .filter(Boolean),
+      ],
+      (c) => warn(c),
+    );
 
     const sectionName = cleanLine(text('section'), LIMITS.name, (c) => warn(c));
     if (sectionName) openSection(sectionName);
@@ -265,6 +282,7 @@ export function planFromCsv(
       due,
       note: cleanNote(text('note'), (c) => warn(c)),
       repeat,
+      labels,
       children: [],
     };
     (depth === 1 ? current.tasks : stack[depth - 2].children).push(task);

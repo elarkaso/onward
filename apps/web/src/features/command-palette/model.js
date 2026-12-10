@@ -22,6 +22,8 @@ import { THEME_OPTIONS } from '../theme/theme.js';
 export const TASK_LIMIT = 8;
 /** Nejvýš tolik oddílů při psaní (osobní měřítko, ale DOM zůstane malý). */
 const SECTION_LIMIT = 30;
+/** F3: nejvýš tolik štítků v paletě (účet jich může mít tisíc); zbytek najde psaní. */
+const LABEL_LIMIT = 30;
 
 /** Bez diakritiky a velkých písmen: „dlaz“ najde „Dlažbu“ (stejně jako `MoveDialog` a hledání). */
 export const fold = (text) =>
@@ -174,6 +176,13 @@ function mainActions(projects, currentProjectId, typing, t, task) {
       action: { type: 'navigate', to: '/bez-terminu' },
     },
     {
+      id: 'labels',
+      icon: 'tag',
+      label: t('sidebar.labels'),
+      keywords: everyLocale('sidebar.labels'),
+      action: { type: 'navigate', to: '/stitky' },
+    },
+    {
       id: 'trash',
       icon: 'trash',
       label: t('sidebar.trash'),
@@ -203,7 +212,8 @@ function mainActions(projects, currentProjectId, typing, t, task) {
 
 /**
  * Položky hlavního režimu.
- * @param {{ query: string, projects: any[], tasks?: any[] | null, totalTasks?: number, online?: boolean,
+ * @param {{ query: string, projects: any[], labels?: Array<{ name: string }>, tasks?: any[] | null,
+ *   totalTasks?: number, online?: boolean,
  *   currentProjectId?: string | null, task?: { _id: string, title: string, projectId: string } | null,
  *   t: (key: string, params?: Record<string, unknown>) => string }} input
  *   `task` = úkol, který jde duplikovat (N29: řádek s fokusem nebo otevřený detail).
@@ -212,6 +222,7 @@ function mainActions(projects, currentProjectId, typing, t, task) {
 export function buildMainItems({
   query,
   projects,
+  labels = [],
   tasks,
   totalTasks = 0,
   currentProjectId,
@@ -259,6 +270,23 @@ export function buildMainItems({
           : null,
       };
     }),
+  );
+
+  // F3: štítky vedou na svůj pohled; bez dotazu jen první, zbytek najde psaní.
+  push(
+    'labels',
+    t('palette.group.labels'),
+    ranked(terms, labels, (label) => [label.name])
+      .slice(0, LABEL_LIMIT)
+      .map((label) => ({
+        id: `label:${label.name}`,
+        icon: 'tag',
+        label: t('palette.label.item', { name: label.name }),
+        action: /** @type {PaletteAction} */ ({
+          type: 'navigate',
+          to: `/stitky/${encodeURIComponent(label.name)}`,
+        }),
+      })),
   );
 
   if (typing) {

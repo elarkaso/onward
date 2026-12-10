@@ -32,8 +32,10 @@ function select(full, reads) {
     const named = createState({ projects, sections, tasks: [...tasks.values()] });
     for (const root of known(spec.subtrees)) descendantIds(full, root).forEach(take);
     for (const root of known(spec.paths)) ancestorIds(full, root).forEach(take);
-    for (const task of full.tasks.values())
+    for (const task of full.tasks.values()) {
       if (spec.sections?.includes(task.sectionId)) take(task._id);
+      if (spec.labels?.some((label) => task.labels?.includes(label))) take(task._id);
+    }
     for (const group of spec.groups?.(named) ?? []) {
       for (const task of siblingsOf(full, group.sectionId, group.parentId)) {
         if (tasks.has(task._id)) continue;
@@ -178,6 +180,30 @@ describe('TS14: příkaz nad částí projektu = příkaz nad celým projektem',
       }
     }
     expect(changed).toBeGreaterThan(10);
+  });
+
+  it('F3 štítky: přejmenování, sloučení a smazání i v archivu', () => {
+    const labeled = createState({
+      projects: [...state.projects.values()],
+      sections: [...state.sections.values()],
+      tasks: [...state.tasks.values()].map((task, index) => ({
+        ...task,
+        labels: index % 3 === 0 ? ['a', 'b'] : index % 3 === 1 ? ['a'] : ['c'],
+      })),
+    });
+    let changed = 0;
+    for (const [name, newName] of [
+      ['a', 'b'],
+      ['a', 'nový'],
+      ['c', 'a'],
+      ['chybí', 'a'],
+    ]) {
+      if (compare(labeled, 'label.rename', { name, newName })) changed += 1;
+    }
+    for (const name of ['a', 'b', 'chybí']) {
+      if (compare(labeled, 'label.delete', { name })) changed += 1;
+    }
+    expect(changed).toBe(7);
   });
 
   it('oddíly a projekty', () => {

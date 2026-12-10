@@ -38,6 +38,7 @@ export default {
     'count.items': { one: '{count} položka', few: '{count} položky', other: '{count} položek' },
     'count.changes': { one: '{count} změna', few: '{count} změny', other: '{count} změn' },
     'count.days': { one: '{count} den', few: '{count} dny', other: '{count} dní' },
+    'count.labels': { one: '{count} štítek', few: '{count} štítky', other: '{count} štítků' },
     'list.and': '{a} a {b}',
 
     // ---------- termíny ----------
@@ -107,6 +108,10 @@ export default {
       'Server si pamatuje příliš mnoho nedávných změn z tohoto účtu, proto se změna neprovedla. Zkuste to později, nejstarší záznamy časem vyprší, nebo požádejte správce serveru o vyšší limit.',
     'error.QUOTA_EXCEEDED.free':
       'Účet narazil na limit tarifu Free (počet projektů, oddílů a úkolů nebo velikost poznámek). Smažte, co už nepotřebujete, nebo požádejte správce serveru o placený tarif. Přehled limitů je na stránce Účet.',
+    'error.QUOTA_EXCEEDED.labels':
+      'Účet už má příliš mnoho různých štítků, proto se změna neprovedla. Smažte nebo sloučte štítky, které nepoužíváte (stránka Štítky), nebo požádejte správce serveru o vyšší limit.',
+    'error.QUOTA_EXCEEDED.labelTasks':
+      'Změna štítku by se týkala víc než {limit} úkolů, proto se neprovedla. Odeberte štítek z části úkolů ručně a zkuste to znovu.',
     'error.PLAN_REQUIRED':
       'Tahle funkce patří placenému tarifu. Váš tarif a jeho limity najdete na stránce Účet; placený tarif nastaví správce serveru.',
     'error.CROSS_SITE':
@@ -146,6 +151,9 @@ export default {
     'import.warning.REPEAT_IGNORED': 'Opakování úkolu nerozumíme, úkol je bez opakování.',
     'import.warning.INDENT_FIXED': 'Zanoření přeskočilo úroveň, úkol byl zařazen o úroveň výš.',
     'import.warning.DONE_CASCADED': '„{value}“ je pod hotovým úkolem, proto je také hotový.',
+    'import.warning.LABEL_IGNORED':
+      'Štítku nerozumíme (štítek je jedno slovo z písmen, číslic, _ a -, nejvýš 40 znaků), proto byl vynechán.',
+    'import.warning.LABELS_TRUNCATED': 'Úkol měl víc než 10 štítků, ponecháno je prvních 10.',
     'import.warning.other': 'Část dat byla upravena.',
   },
 
@@ -162,6 +170,7 @@ export default {
     'count.items': { one: '{count} item', other: '{count} items' },
     'count.changes': { one: '{count} change', other: '{count} changes' },
     'count.days': { one: '{count} day', other: '{count} days' },
+    'count.labels': { one: '{count} label', other: '{count} labels' },
     'list.and': '{a} and {b}',
 
     'due.overdue': 'Overdue · {date}',
@@ -224,6 +233,10 @@ export default {
       'The server remembers too many recent changes from this account, so the change was not made. Try again later, the oldest records expire over time, or ask the server administrator for a higher limit.',
     'error.QUOTA_EXCEEDED.free':
       'Your account has reached a limit of the Free plan (number of projects, sections and tasks, or the size of notes). Delete what you no longer need, or ask the server administrator for the paid plan. The limits are listed on the Account page.',
+    'error.QUOTA_EXCEEDED.labels':
+      'Your account already has too many distinct labels, so the change was not made. Delete or merge labels you no longer use (Labels page), or ask the server administrator for a higher limit.',
+    'error.QUOTA_EXCEEDED.labelTasks':
+      'Changing the label would affect more than {limit} tasks, so it was not made. Remove the label from some tasks manually and try again.',
     'error.PLAN_REQUIRED':
       'This feature is part of the paid plan. Your plan and its limits are on the Account page; the server administrator sets up the paid plan.',
     'error.CROSS_SITE':
@@ -262,6 +275,9 @@ export default {
       'The repeat rule was not understood; the task does not repeat.',
     'import.warning.INDENT_FIXED': 'The indent skipped a level; the task was placed one level up.',
     'import.warning.DONE_CASCADED': '“{value}” is under a completed task, so it is completed too.',
+    'import.warning.LABEL_IGNORED':
+      'A label was not understood (a label is a single word of letters, digits, _ and -, at most 40 characters), so it was skipped.',
+    'import.warning.LABELS_TRUNCATED': 'A task had more than 10 labels; the first 10 are kept.',
     'import.warning.other': 'Some data was adjusted.',
   },
 };

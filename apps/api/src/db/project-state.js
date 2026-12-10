@@ -86,6 +86,10 @@ export async function loadCommandState(db, ownerId, scope, reads, session, optio
     const paths = known(spec.paths);
     await loadFull([...new Set([...known(spec.ids), ...subtrees, ...paths])]);
     const named = state();
+    // F3: úkoly se štítkem (index `{ownerId, labels, done}`).
+    if (spec.labels?.length) {
+      add(await find('tasks', { ...inProjects, labels: { $in: spec.labels } }));
+    }
     if (spec.sections?.length) {
       add(await find('tasks', { ...inProjects, sectionId: { $in: spec.sections } }));
     }

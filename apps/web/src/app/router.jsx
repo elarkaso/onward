@@ -7,7 +7,8 @@ import { ProjectsPage } from '../features/projects/ProjectsPage.jsx';
 import { ProjectPage } from '../features/project/ProjectPage.jsx';
 import { SearchPage } from '../features/views/SearchPage.jsx';
 import { TrashPage } from '../features/trash/TrashPage.jsx';
-import { NoDuePage, TodayPage, UpcomingPage } from '../features/views/ViewPages.jsx';
+import { LabelsPage } from '../features/labels/LabelsPage.jsx';
+import { LabelPage, NoDuePage, TodayPage, UpcomingPage } from '../features/views/ViewPages.jsx';
 import { AuthGate } from './AuthGate.jsx';
 import { NotFound } from './NotFound.jsx';
 import { Shell } from './Shell.jsx';
@@ -26,6 +27,8 @@ export const router = createBrowserRouter([
           { path: 'dnes', element: <TodayPage /> },
           { path: 'nadchazejici', element: <UpcomingPage /> },
           { path: 'bez-terminu', element: <NoDuePage /> },
+          { path: 'stitky', element: <LabelsPage /> },
+          { path: 'stitky/:name', element: <LabelPage /> },
           { path: 'hledat', element: <SearchPage /> },
           { path: 'kos', element: <TrashPage /> },
           { path: 'ucet', element: <AccountPage /> },

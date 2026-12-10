@@ -17,6 +17,7 @@ import { pruneSuperseded } from './retention.js';
 import {
   applyRetention,
   applyUsage,
+  assertLabelQuota,
   assertProjectTaskQuota,
   changedDocs,
   usageDelta,
@@ -241,9 +242,9 @@ export function beforeImage(state, changes, ownerId) {
  * (`insertOne`), takže id, které už existuje jinde, skončí chybou duplicitního
  * klíče a nikdy nepřepíše cizí dokument.
  *
- * TS6: po zápisu kvóta úkolů v projektu a využití účtu (`users.usage`) s jeho kvótami;
- * překročení vyhodí QUOTA_EXCEEDED a zruší celou transakci. TS14: úkoly v projektu počítá
- * databáze (stav příkazu celý projekt neobsahuje).
+ * TS6: po zápisu kvóta úkolů v projektu a využití účtu (`users.usage`) s jeho kvótami, F3 kvóta
+ * různých štítků; překročení vyhodí QUOTA_EXCEEDED a zruší celou transakci. TS14: úkoly
+ * v projektu počítá databáze (stav příkazu celý projekt neobsahuje).
  */
 export async function writeChanges(db, ownerId, changes, session, state, quotas) {
   for (const name of COLLECTIONS) {
@@ -260,6 +261,7 @@ export async function writeChanges(db, ownerId, changes, session, state, quotas)
     await db.collection(name).bulkWrite(ops, { session, ordered: true });
   }
   await assertProjectTaskQuota(db, ownerId, state, changes, session, quotas);
+  await assertLabelQuota(db, ownerId, state, changes, session, quotas);
   await applyUsage(db, ownerId, usageDelta(changedDocs(state, changes)), session, quotas);
 }
 

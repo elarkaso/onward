@@ -89,7 +89,6 @@ test.describe('N2 export a import', () => {
     const dialog = page.getByRole('dialog', { name: 'Import a export' });
     await dialog.getByLabel('Soubor k importu').setInputFiles('e2e/fixtures/todoist-japonsko.csv');
     await expect(dialog.getByText('Naimportuje se 1 projekt, 2 oddíly a 4 úkoly.')).toBeVisible();
-    await expect(dialog.getByText(/Řádek 5: Termínu „every week“ nerozumíme/)).toBeVisible();
     await dialog.getByLabel('Název nového projektu').fill('Cesta do Japonska');
     await dialog.getByRole('button', { name: 'Importovat' }).click();
 
@@ -109,6 +108,10 @@ test.describe('N2 export a import', () => {
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('task,Koupit letenky,Praha – Tokio,1,1,2026-12-20,,FALSE');
     expect(csv).toContain('task,Vybrat sedadlo,,4,2,,,FALSE');
+    // F2: Todoist nese opakování v DATE („every week“); import z něj udělá opakovaný úkol s termínem.
+    expect(csv).toMatch(
+      /task,Pojištění,,2,1,\d{4}-\d{2}-\d{2},,FALSE,every week on (mon|tue|wed|thu|fri|sat|sun)/,
+    );
   });
 
   test('an unusable file explains the problem without importing anything', async ({ page }) => {

@@ -184,16 +184,63 @@ export const SEARCH_MIN_LENGTH = 2;
 /**
  * N5: hledání. Při psaní zůstanou vidět předchozí výsledky, dokud nepřijdou nové.
  * N24: `open` = jen otevřené úkoly (filtruje server před výběrem nejlepších výsledků).
+ * F3: filtry `label`, `priority` (`none` | `low` | `medium` | `high`) a `due` (`overdue` | `today` |
+ * `week` | `none`; počítá se od místního dneška klienta). Dotaz může být prázdný, je-li zadaný
+ * aspoň jeden filtr; příliš krátký dotaz se pak neposílá.
+ * @param {string} query
+ * @param {{ open?: boolean, label?: string, priority?: string, due?: string }} [options]
  */
-export function useSearch(query, { open = false } = {}) {
+export function useSearch(query, { open = false, label = '', priority = '', due = '' } = {}) {
   const q = query.trim();
+  const today = useToday();
+  const filters = {
+    ...(label ? { label } : {}),
+    ...(priority ? { priority } : {}),
+    ...(due ? { due, today } : {}),
+  };
+  const filtered = Object.keys(filters).length > 0;
+  const sendQuery = q.length >= SEARCH_MIN_LENGTH;
   return useQuery({
-    queryKey: keys.search(q, open),
-    queryFn: ({ signal }) =>
-      api.get(`/api/search?q=${encodeURIComponent(q)}${open ? '&open=1' : ''}`, { signal }),
-    enabled: q.length >= SEARCH_MIN_LENGTH,
+    queryKey: keys.search(sendQuery ? q : '', open, filters),
+    queryFn: ({ signal }) => {
+      const params = [`q=${sendQuery ? encodeURIComponent(q) : ''}`];
+      if (open) params.push('open=1');
+      for (const [name, value] of Object.entries(filters)) {
+        params.push(`${name}=${encodeURIComponent(value)}`);
+      }
+      return api.get(`/api/search?${params.join('&')}`, { signal });
+    },
+    enabled: sendQuery || filtered,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
+  });
+}
+
+/**
+ * F3: štítky účtu (`{ name, open, total }`, podle názvu). `enabled: false` jen čte z cache
+ * (detail úkolu je načte až při použití pole).
+ * @param {{ enabled?: boolean }} [options]
+ */
+export function useLabels({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.labels,
+    queryFn: async ({ signal }) => (await api.get('/api/labels', { signal })).labels,
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * F3: otevřené úkoly se štítkem z aktivních projektů a oddílů (jako „Bez termínu“, bez termínů
+ * v klíči). Příkazy a „Zpět“ ho upravují v cache pohledů a po dokončení fronty ho obnoví server.
+ * @param {string} name
+ */
+export function useLabelView(name) {
+  return useQuery({
+    queryKey: keys.labelView(name),
+    queryFn: ({ signal }) =>
+      api.get(`/api/views/label?${new URLSearchParams({ name })}`, { signal }),
+    staleTime: 0,
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorMessage } from './errors.js';
+import { errorMessage, importWarningText } from './errors.js';
 
 describe('errorMessage: kvóty (TS46)', () => {
   const quota = (name) => errorMessage({ code: 'QUOTA_EXCEEDED', issues: [{ quota: name }] });
@@ -10,6 +10,20 @@ describe('errorMessage: kvóty (TS46)', () => {
     const generic = errorMessage({ code: 'QUOTA_EXCEEDED' });
     expect(quota('tasks')).toBe(generic);
     expect(generic).not.toBe(quota('retainedBytes'));
+  });
+});
+
+describe('errorMessage: štítky (F3)', () => {
+  it('limit různých štítků radí sloučit štítky, limit změny říká, kolik úkolů nejvýš', () => {
+    const labels = errorMessage({
+      code: 'QUOTA_EXCEEDED',
+      issues: [{ quota: 'labels', plan: 'free' }],
+    });
+    expect(labels).toMatch(/štítky/);
+    expect(labels).not.toBe(errorMessage({ code: 'QUOTA_EXCEEDED', issues: [{ plan: 'free' }] }));
+    expect(
+      errorMessage({ code: 'QUOTA_EXCEEDED', issues: [{ quota: 'labelTasks', limit: 5000 }] }),
+    ).toMatch(/víc než 5000 úkolů/);
   });
 });
 
@@ -32,5 +46,12 @@ describe('errorMessage: tarif (F1)', () => {
 
   it('funkce placeného tarifu má vlastní text', () => {
     expect(errorMessage({ code: 'PLAN_REQUIRED' })).toMatch(/placenému tarifu|paid plan/);
+  });
+});
+
+describe('importWarningText: štítky (F3)', () => {
+  it('neplatný štítek a nadlimitní počet štítků mají vlastní text', () => {
+    expect(importWarningText({ code: 'LABEL_IGNORED', line: 3 })).toMatch(/^Řádek 3: Štítku/);
+    expect(importWarningText({ code: 'LABELS_TRUNCATED' })).toMatch(/10 štítků/);
   });
 });

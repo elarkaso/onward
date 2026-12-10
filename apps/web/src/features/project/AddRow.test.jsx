@@ -8,7 +8,7 @@ import { AddRow } from './AddRow.jsx';
 
 /**
  * Rodič řídí `open` stejně jako v aplikaci.
- * @param {{ onSubmit?: (fields: { title: string, due: string | null, priority: string, repeat: unknown }) => void, onIndent?: () => void, onOutdent?: () => void,
+ * @param {{ onSubmit?: (fields: { title: string, due: string | null, priority: string, repeat: unknown, labels: string[] }) => void, onIndent?: () => void, onOutdent?: () => void,
  *   startOpen?: boolean, quickParse?: boolean }} props
  */
 function Harness({
@@ -57,6 +57,7 @@ describe('AddRow', () => {
       due: null,
       priority: 'none',
       repeat: null,
+      labels: [],
     });
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();
@@ -66,6 +67,7 @@ describe('AddRow', () => {
       due: null,
       priority: 'none',
       repeat: null,
+      labels: [],
     });
   });
 
@@ -139,6 +141,7 @@ describe('AddRow', () => {
         due: tomorrow(),
         priority: 'medium',
         repeat: null,
+        labels: [],
       });
       expect(field).toHaveValue('');
       expect(screen.queryByText('Rozpoznáno:')).not.toBeInTheDocument();
@@ -158,6 +161,7 @@ describe('AddRow', () => {
         due: null,
         priority: 'none',
         repeat: null,
+        labels: [],
       });
       // po odeslání se rozpoznávání vrací
       await userEvent.type(field, 'Další pátek');
@@ -176,6 +180,7 @@ describe('AddRow', () => {
         due: null,
         priority: 'none',
         repeat: null,
+        labels: [],
       });
     });
 
@@ -188,6 +193,7 @@ describe('AddRow', () => {
         due: null,
         priority: 'none',
         repeat: null,
+        labels: [],
       });
     });
 
@@ -200,6 +206,7 @@ describe('AddRow', () => {
         due: null,
         priority: 'none',
         repeat: null,
+        labels: [],
       });
     });
   });

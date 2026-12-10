@@ -10,8 +10,9 @@
  *   rank: string, title: string, done: boolean, doneAt: string | null,
  *   priority: 'none' | 'low' | 'medium' | 'high', due: string | null, note: string,
  *   doneFromSectionId?: string | null, repeat?: import('./repeat.js').Repeat | null,
- *   createdAt: string, updatedAt: string }} Task
- *   `doneFromSectionId` N16, `repeat` F2 (pravidlo opakování, s termínem)
+ *   labels?: string[], createdAt: string, updatedAt: string }} Task
+ *   `doneFromSectionId` N16, `repeat` F2 (pravidlo opakování, s termínem), `labels` F3 (štítky
+ *   abecedně; úkol bez štítků pole nemá)
  *
  * Stav, nad kterým běží příkazy: jeden nebo víc projektů s oddíly a úkoly.
  * Mapy jsou neměnné: změna vždy vytvoří nový objekt stavu.

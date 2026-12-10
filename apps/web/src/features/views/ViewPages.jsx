@@ -1,9 +1,9 @@
 import { Label, Radio, RadioGroup } from 'react-aria-components';
-import { Link } from 'react-router';
-import { usePlan, useView } from '../../api/queries.js';
+import { Link, useParams } from 'react-router';
+import { useLabelView, usePlan, useView } from '../../api/queries.js';
 import { useToday } from '../../api/today.js';
 import { LoadingMessage } from '../../app/LoadingMessage.jsx';
-import { PageHeader } from '../../app/PageHeader.jsx';
+import { LabelsCrumb, PageHeader } from '../../app/PageHeader.jsx';
 import { count } from '../../format.js';
 import { dayHeading, shortDate } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
@@ -242,6 +242,59 @@ export function NoDuePage() {
               data.tasks.length === 0 ? (
                 <EmptyState icon="check-c" title={t('views.noDue.emptyTitle')}>
                   {t('views.noDue.emptyText')}
+                </EmptyState>
+              ) : (
+                <>
+                  {projects.map(([projectId, tasks]) => (
+                    <TaskGroup
+                      key={projectId}
+                      id={projectId}
+                      title={tasks[0].context.projectName}
+                      tasks={tasks}
+                      today={today}
+                      dueMenu
+                    />
+                  ))}
+                  {data.truncated ? <TruncatedNote /> : null}
+                </>
+              )
+            }
+          </ViewBody>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/**
+ * F3 · Pohled štítku (`/stitky/:name`): otevřené úkoly se štítkem z aktivních projektů a oddílů,
+ * po projektech v pořadí projektu. Řádky se mění stejně jako v ostatních pohledech; úkol, který
+ * štítek ztratí, z pohledu zmizí.
+ */
+export function LabelPage() {
+  const t = useT();
+  const { name = '' } = useParams();
+  const query = useLabelView(name);
+  const today = useToday();
+  const projects = groupByProject(query.data?.tasks ?? []);
+  const subtitle = query.data
+    ? t('views.label.subtitle', { tasks: count('openTasks', query.data.tasks.length) })
+    : null;
+
+  return (
+    <>
+      <PageHeader
+        title={t('views.label.title', { name })}
+        subtitle={subtitle}
+        crumb={<LabelsCrumb />}
+      />
+      <main className={styles.body}>
+        <div className={styles.narrow}>
+          <ViewBody query={query}>
+            {(data) =>
+              data.tasks.length === 0 ? (
+                <EmptyState icon="tag" title={t('views.label.emptyTitle')}>
+                  {t('views.label.emptyText', { name })}
                 </EmptyState>
               ) : (
                 <>

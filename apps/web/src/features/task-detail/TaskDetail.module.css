@@ -214,6 +214,66 @@
 .repeatSummary {
   margin: 0;
 }
+/* F3: štítky úkolu */
+.labelEditor {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.labelList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.labelItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-hover);
+}
+.labelLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.labelLink svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.labelLink:hover {
+  color: var(--color-text-accent);
+}
+.labelInput {
+  width: 100%;
+  max-width: 240px;
+  height: 30px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-2);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+.labelInput:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 .blockHead {
   display: flex;
   align-items: center;

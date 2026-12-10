@@ -78,7 +78,7 @@ function relocateToTop(state, changes, id, sectionId, fields, iso) {
 
 /** UC-03, UC-04: nový úkol nebo pod-úkol. */
 export function createTask(state, input, now) {
-  const { id, sectionId, parentId, afterId, title, priority, due, note, repeat } = input;
+  const { id, sectionId, parentId, afterId, title, priority, due, note, repeat, labels } = input;
   const section = getSection(state, sectionId);
   assertActive(state, section.projectId);
   assertSectionActive(state, sectionId);
@@ -99,6 +99,7 @@ export function createTask(state, input, now) {
     due: due ?? null,
     note: note ?? '',
     ...(rule ? { repeat: rule } : {}),
+    ...(labels?.length ? { labels } : {}),
     ...stamps(iso),
   });
   reopenDoneAncestors(state, parentId, changes, iso);
@@ -130,7 +131,10 @@ export function repeatAfter(current, patch, due) {
   return normalizeRepeat(repeat, due);
 }
 
-/** UC-08: změní jen poslaná pole. F2: pravidlo opakování podle `repeatAfter`. */
+/**
+ * UC-08: změní jen poslaná pole. F2: pravidlo opakování podle `repeatAfter`.
+ * F3: prázdný seznam štítků pole `labels` odebere (úkol bez štítků ho nemá).
+ */
 export function updateTask(state, { id, ...fields }, now) {
   const task = getTask(state, id);
   assertEditable(state, task);
@@ -141,6 +145,7 @@ export function updateTask(state, { id, ...fields }, now) {
   // Úkoly z doby před F2 pole nemají; přidá se, až když se pravidlo nastaví.
   if (repeat || task.repeat) next.repeat = repeat;
   else delete next.repeat;
+  if (next.labels?.length === 0) delete next.labels;
   return new ChangeSet().upsert('tasks', next).toJSON();
 }
 
@@ -329,8 +334,9 @@ export function duplicateInput(state, id, newId) {
 
 /**
  * N29: kopie úkolu s celým podstromem hned za originálem. Kopie má nová id (`ids`), stejné
- * atributy (název, priorita, termín, poznámka, pořadí potomků) a je nehotová, i když originál
- * nebo jeho potomci hotoví jsou. Pod hotovým rodičem ho znovu otevře (I4 nahoru, jako nový úkol).
+ * atributy (název, priorita, termín, poznámka, F2 opakování, F3 štítky, pořadí potomků) a je
+ * nehotová, i když originál nebo jeho potomci hotoví jsou. Pod hotovým rodičem ho znovu otevře
+ * (I4 nahoru, jako nový úkol).
  * Potomek, který v `ids` chybí (přibyl na jiném zařízení po sestavení vstupu), se nekopíruje
  * ani s podstromem: kopíruje se to, co uživatel viděl. Jeden příkaz = jedno „Zpět“.
  */
@@ -356,6 +362,7 @@ export function duplicateTask(state, { id, ids }, now) {
       due: source.due,
       note: source.note,
       ...(source.repeat ? { repeat: source.repeat } : {}),
+      ...(source.labels?.length ? { labels: source.labels } : {}),
       ...stamps(iso),
     });
     for (const child of childrenOf(state, source._id)) copy(child, copyId, child.rank);
