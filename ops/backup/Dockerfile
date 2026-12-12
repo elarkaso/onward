@@ -1,6 +1,6 @@
 # TS5: záloha MongoDB. mongodump / mongorestore z oficiálního image (stejná verze jako
 # server) + age (šifrování na veřejný klíč), rclone (kopie mimo server), curl (ping monitoringu).
-FROM mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+FROM mongo:8.2@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
 # TS10: pryč je vše, co záloha nepoužívá a sken Trivy by v tom hlásil zranitelnosti: vstupní
 # skript image `mongo` s pomocníky gosu a js-yaml (ENTRYPOINT níže je prázdný) a nástroje
 # mimo mongodump / mongorestore.
