@@ -13,7 +13,7 @@
     "migrate": "node --env-file-if-exists=../../.env src/cli/migrate.js"
   },
   "dependencies": {
-    "@fastify/helmet": "^13.2.0",
+    "@fastify/helmet": "^13.2.1",
     "@fastify/secure-session": "^8.4.2",
     "@node-rs/argon2": "^2.2.2",
     "@onward/domain": "*",
