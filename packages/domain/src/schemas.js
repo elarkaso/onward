@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_SECTION_NAME } from './commands/projects.js';
+import { labelSchema, labelsSchema } from './labels.js';
 import { repeatInputSchema } from './repeat.js';
 
 /** Limity délek (architektura 2.2, otevřená otázka 4). */
@@ -116,6 +117,8 @@ export const inputSchemas = {
     note: noteSchema.default(''),
     // F2: pravidlo opakování; vyžaduje termín (I11).
     repeat: repeatInputSchema.default(null),
+    // F3: štítky (normalizované, abecedně, nejvýš `LABEL_LIMITS.perTask`).
+    labels: labelsSchema.default([]),
   }),
   'task.update': z
     .object({
@@ -125,6 +128,7 @@ export const inputSchemas = {
       due: dueSchema.optional(),
       note: noteSchema.optional(),
       repeat: repeatInputSchema.optional(),
+      labels: labelsSchema.optional(),
     })
     .refine((v) => Object.keys(v).length > 1, 'Chybí pole ke změně'),
   // F2: `today` = místní datum dokončení v zařízení (další termín opakovaného úkolu).
@@ -139,6 +143,11 @@ export const inputSchemas = {
     today: todaySchema,
   }),
   'task.delete': z.object({ id: idSchema }),
+  // F3: přejmenování (sloučení se stejnojmenným) a smazání štítku na všech úkolech účtu.
+  'label.rename': z
+    .object({ name: labelSchema, newName: labelSchema })
+    .refine((v) => v.name !== v.newName, { message: 'Same name', path: ['newName'] }),
+  'label.delete': z.object({ name: labelSchema }),
   /**
    * N29: kopie úkolu s podstromem. `ids` = nové id pro každý kopírovaný úkol (id originálu → id kopie);
    * sestavuje je klient (`duplicateInput`), aby optimistická změna a server vytvořily stejná id.

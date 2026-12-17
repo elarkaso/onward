@@ -20,6 +20,10 @@ const projects = [
   { ...ZAHRADA, doneSectionId: 'zahrada-hotovo', sections: SECTIONS.zahrada },
   { _id: 'byt', name: 'Byt', status: 'active', rank: 'a1', sections: SECTIONS.byt },
 ];
+const LABELS = [
+  { name: 'doma', open: 1, total: 1 },
+  { name: 'nákup', open: 2, total: 3 },
+];
 const found = {
   _id: 'task-1',
   title: 'Roztřídit požadavky',
@@ -48,6 +52,7 @@ function Where() {
 function openPalette(path = '/') {
   const fetch = vi.fn(async (url, options) => {
     if (url.startsWith('/api/projects?')) return Response.json({ projects });
+    if (url === '/api/labels') return Response.json({ labels: LABELS });
     if (url.startsWith('/api/search?')) {
       const hit = url.includes('roztr');
       return Response.json({ tasks: hit ? [found] : [], total: hit ? 1 : 0 });
@@ -97,6 +102,23 @@ describe('CommandPalette', () => {
       expect(screen.getByRole('option', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     }
     expect(list).toContainElement(screen.getByRole('option', { name: /^Změnit vzhled/ }));
+  });
+
+  it('F3: offers the Labels page and every label as a navigation target', async () => {
+    const user = userEvent.setup();
+    const { fetch } = openPalette();
+    expect(await screen.findByRole('option', { name: /^Štítek: nákup/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /^Štítek: doma/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: /^Štítky/ }));
+    await waitFor(() => expect(where()).toContain('/stitky|'));
+
+    useUiStore.setState({ paletteOpen: true });
+    await user.type(await screen.findByRole('combobox'), 'nakup');
+    const option = await screen.findByRole('option', { name: /^Štítek: nákup/ });
+    expect(screen.queryByRole('option', { name: /^Štítek: doma/ })).not.toBeInTheDocument();
+    await user.click(option);
+    await waitFor(() => expect(where()).toContain(`/stitky/${encodeURIComponent('nákup')}|`));
+    expect(writes(fetch)).toEqual([]);
   });
 
   it('jumps to a section found without diacritics and never writes', async () => {

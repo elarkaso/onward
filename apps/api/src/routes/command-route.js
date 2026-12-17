@@ -1,4 +1,6 @@
+import { LABEL_LIMITS } from '@onward/domain';
 import { runCommand } from '../db/run-command.js';
+import { quotaError } from '../db/usage.js';
 import { clientIdOf } from '../http/client-id.js';
 import { projectIdOf } from '../db/project-state.js';
 
@@ -46,5 +48,19 @@ export function scopes(db) {
     /** přesun úkolu: zdrojový i cílový projekt */
     taskMove: async (input, ctx) =>
       only(await lookup('tasks', input.id, ctx), await lookup('sections', input.sectionId, ctx)),
+    /**
+     * F3: projekty s úkoly se štítkem `input.name`. Přejmenování a smazání štítku mění všechny
+     * jeho úkoly v jedné transakci; nad `LABEL_LIMITS.renameTasks` úkolů je odmítne dřív, než je
+     * načte (`QUOTA_EXCEEDED` s `labelTasks`).
+     */
+    label: async (input, { ownerId, session }) => {
+      const tasks = db.collection('tasks');
+      const filter = { ownerId, labels: input.name };
+      const limit = LABEL_LIMITS.renameTasks;
+      if ((await tasks.countDocuments(filter, { session, limit: limit + 1 })) > limit) {
+        throw quotaError('labelTasks', limit);
+      }
+      return { projectIds: await tasks.distinct('projectId', filter, { session }) };
+    },
   };
 }

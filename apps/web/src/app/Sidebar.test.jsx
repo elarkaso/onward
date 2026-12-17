@@ -9,6 +9,25 @@ const second = { _id: crypto.randomUUID(), name: 'Zahrada', status: 'active', ra
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('F3: navigation has the Labels page', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url) => {
+      if (url.startsWith('/api/projects?')) return Response.json({ projects: [] });
+      if (url === '/api/auth/me') return Response.json({ user: { id: 'a', email: 'a@test.cz' } });
+      if (url.startsWith('/api/views/today?')) return Response.json({ tasks: [] });
+      if (url === '/api/trash') return Response.json({ items: [] });
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+  renderRoutes([{ path: '*', element: <Sidebar /> }], '/stitky');
+  const link = within(screen.getByRole('navigation', { name: 'Projekty' })).getByRole('link', {
+    name: 'Štítky',
+  });
+  expect(link).toHaveAttribute('href', '/stitky');
+  expect(link).toHaveAttribute('aria-current', 'page');
+});
+
 it('reorders projects with Alt+ArrowDown without leaving the focused project link', async () => {
   const user = userEvent.setup();
   let projects = [first, second];

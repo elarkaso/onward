@@ -96,6 +96,7 @@ describe('kontrakt API (TS18)', () => {
           priority: 'high',
           due: '2026-12-24',
           note: 'Rozměry',
+          labels: ['Práce', 'doma'],
         },
       ],
       ['task.create', { id: id.T2, sectionId: id.S1, parentId: id.T1, title: 'Změřit' }],
@@ -122,6 +123,9 @@ describe('kontrakt API (TS18)', () => {
       ['project.archive', { id: id.Q }],
       ['project.restore', { id: id.Q }],
       ['project.delete', { id: id.Q }],
+      // F3: kopie D1 nese štítky T1 (T1 zmizel s projektem Q).
+      ['label.rename', { name: 'práce', newName: 'Doma' }],
+      ['label.delete', { name: 'doma' }],
     ];
 
     await expectSameAsDomain(client, steps);

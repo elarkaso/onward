@@ -131,6 +131,8 @@ export function useTaskDetail({ state, task, today, actions, readOnly, onMove, o
     // aby „Zpět“ vrátilo obojí a server nikdy neviděl pravidlo bez termínu.
     setRepeat: (repeat) =>
       actions.update(task._id, repeat && !task.due ? { due: today, repeat } : { repeat }),
+    // F3: celé nové pole štítků (`[]` odebere všechny), doména ho normalizuje a seřadí.
+    setLabels: (labels) => actions.update(task._id, { labels }),
   };
 }
 
@@ -158,7 +160,7 @@ export function useTaskSubtree(state, task, mobile) {
     return out;
   }, [state, task, expanded, mobile]);
 
-  function addTask({ title, due, priority, repeat }) {
+  function addTask({ title, due, priority, repeat, labels }) {
     setExpanded(task._id, true);
     run('task.create', {
       id: crypto.randomUUID(),
@@ -168,6 +170,7 @@ export function useTaskSubtree(state, task, mobile) {
       due,
       priority,
       repeat,
+      labels,
     });
   }
 

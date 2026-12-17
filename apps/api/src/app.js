@@ -10,6 +10,7 @@ import { registerAuth } from './plugins/auth.js';
 import { PLAN_IDS, planQuotas } from './plans.js';
 import authRoutes from './routes/auth.js';
 import eventRoutes from './routes/events.js';
+import labelRoutes from './routes/labels.js';
 import opsRoutes from './routes/ops.js';
 import projectRoutes from './routes/projects.js';
 import sectionRoutes from './routes/sections.js';
@@ -132,6 +133,7 @@ export async function buildApp({ mongo, config, logger = false }) {
   await app.register(opsRoutes);
   await app.register(transferRoutes);
   await app.register(viewRoutes);
+  await app.register(labelRoutes);
   await app.register(trashRoutes);
   await app.register(eventRoutes);
   await events.start();

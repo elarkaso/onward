@@ -141,6 +141,7 @@ describe('repeat phrases (F2)', () => {
       due: '2026-12-07',
       priority: 'medium',
       repeat: week([1]),
+      labels: [],
       tokens: [
         { kind: 'repeat', text: 'každé pondělí' },
         { kind: 'priority', text: '!!' },

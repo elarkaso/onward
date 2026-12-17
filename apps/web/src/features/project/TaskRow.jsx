@@ -1,5 +1,6 @@
 import { LIMITS } from '@onward/domain';
-import { memo, useEffect, useId, useRef } from 'react';
+import { Fragment, memo, useEffect, useId, useRef } from 'react';
+import { Link } from 'react-router';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
 import { repeatSummary } from '../../i18n/repeat.js';
@@ -17,10 +18,14 @@ const PRIORITY = {
 };
 
 /**
- * Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka. Dnešní datum (`today`) dostává
- * od volajícího, aby řádky seznamu nemusely odebírat změnu dne každý zvlášť (TS53).
+ * Štítky pod názvem: priorita, termín, `n/m` pod-úkolů, poznámka, F3 štítky úkolu (odkazy na
+ * pohled štítku). Dnešní datum (`today`) dostává od volajícího, aby řádky seznamu nemusely odebírat
+ * změnu dne každý zvlášť (TS53). `labelTabIndex={-1}`: odkazy na štítky v řádku stromu nejsou
+ * zastávky Tab (strom má roving tabindex), vedou na ně myš a dotyk.
+ * @param {{ task: any, progress?: { done: number, total: number } | null, mobile?: boolean,
+ *   today?: string, labelTabIndex?: number }} props
  */
-export function TaskMeta({ task, progress, mobile = false, today }) {
+export function TaskMeta({ task, progress, mobile = false, today, labelTabIndex }) {
   const t = useT();
   const locale = useLocale();
   const priority = PRIORITY[task.priority];
@@ -28,7 +33,8 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
   const due = task.due ? dueLabel(task.due, today, locale) : null;
   const overdue = due?.kind === 'overdue' && !task.done;
   const complete = progress && progress.total > 0 && progress.done === progress.total;
-  if (!priority && !due && !task.repeat && !progress && !task.note) return null;
+  const labels = task.labels ?? [];
+  if (!priority && !due && !task.repeat && !progress && !task.note && !labels.length) return null;
   // F2: význam nese skrytý text (souhrn pravidla), ikona je jen vodítko; celý souhrn je i v tooltipu.
   const repeat = task.repeat ? repeatSummary(task.repeat, locale, task.due) : null;
 
@@ -76,6 +82,19 @@ export function TaskMeta({ task, progress, mobile = false, today }) {
           <span className="sr-only">{t('project.row.hasNote')}</span>
         </Badge>
       ) : null}
+      {labels.map((label) => (
+        <Fragment key={label}>
+          {' '}
+          <Link
+            to={`/stitky/${encodeURIComponent(label)}`}
+            className={styles.label}
+            tabIndex={labelTabIndex}
+          >
+            <Icon name="tag" />
+            {label} <span className="sr-only">({t('labels.chip')})</span>
+          </Link>
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -255,7 +274,13 @@ function TaskRowImpl({
           {task.title}
         </div>
         <div id={metaId} className={styles.metaWrap}>
-          <TaskMeta task={task} progress={progress} mobile={mobile} today={today} />
+          <TaskMeta
+            task={task}
+            progress={progress}
+            mobile={mobile}
+            today={today}
+            labelTabIndex={-1}
+          />
         </div>
       </div>
       {drill && mobile ? (

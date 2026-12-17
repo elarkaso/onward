@@ -12,6 +12,7 @@ import {
   PROJECT_VIEWS,
   dueSchema,
   idSchema,
+  labelsSchema,
   nameSchema,
   noteSchema,
   normalizeRepeat,
@@ -24,7 +25,7 @@ import { z } from 'zod';
 import { readBackupLines } from '../http/backup-lines.js';
 import { toDb } from './mapping.js';
 import { TX_OPTIONS, recordOperation } from './run-command.js';
-import { applyUsage, quotaError } from './usage.js';
+import { applyUsage, assertLabelCount, quotaError } from './usage.js';
 
 const SORT = /** @type {const} */ ({ rank: 1, _id: 1 });
 const BATCH_SIZE = 64;
@@ -85,6 +86,7 @@ export async function* streamBackup({ client, db }, ownerId, exportedAt, signal)
           createdAt: t.createdAt,
           doneFromSectionId: t.doneFromSectionId ?? null,
           repeat: t.repeat ?? null,
+          labels: t.labels ?? [],
         });
       }
     }
@@ -134,6 +136,8 @@ const record = z.discriminatedUnion('kind', [
     doneFromSectionId: idSchema.nullable(),
     // F2: chybí v zálohách z doby před opakovanými úkoly.
     repeat: repeatSchema.nullable().default(null),
+    // F3: chybí v zálohách z doby před štítky.
+    labels: labelsSchema.default([]),
   }),
   z.object({ kind: z.literal('end') }),
 ]);
@@ -245,6 +249,7 @@ async function* normalizeBackup(source, quotas, usage, signal) {
       parentId,
       doneFromSectionId,
       repeat: rawRepeat,
+      labels,
       ...fields
     } = parsed.data;
     // F2: opakovaný úkol má termín (I11); chybějící dny / den v měsíci doplní termín.
@@ -280,8 +285,10 @@ async function* normalizeBackup(source, quotas, usage, signal) {
         updatedAt,
         doneFromSectionId: project.sections.get(doneFromSectionId)?.id ?? null,
         ...(repeat ? { repeat } : {}),
+        ...(labels.length ? { labels } : {}),
       },
     });
+    if (labels.length) usage.labeled = true;
   }
   if (!ended) throw invalid('INVALID_JSON');
   if (!usage.projects) throw invalid('EMPTY');
@@ -302,7 +309,8 @@ export async function importBackup(
   let event = null;
   const dir = await mkdtemp(join(tmpdir(), 'onward-backup-'));
   const path = join(dir, 'records');
-  const usage = { projects: 0, sections: 0, tasks: 0, noteBytes: 0 };
+  // `labeled`: F3, záloha obsahuje štítky (kvóta `labels` se ověří po vložení).
+  const usage = { projects: 0, sections: 0, tasks: 0, noteBytes: 0, labeled: false };
   try {
     await pipeline(
       Readable.from(normalizeBackup(source, quotas, usage, signal), { objectMode: false }),
@@ -341,6 +349,7 @@ export async function importBackup(
         }
         for (const c of Object.keys(batches)) await flush(c);
         signal.throwIfAborted();
+        if (usage.labeled) await assertLabelCount(db, ownerId, session, quotas);
         const opId = await recordOperation(db, session, {
           ownerId,
           type: 'data.import',

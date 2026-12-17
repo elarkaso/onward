@@ -15,7 +15,8 @@ import { normalizeRepeat, repeatSchema } from '../repeat.js';
  *
  * @typedef {{ title: string, done: boolean, doneAt?: string | null, priority: string,
  *   due: string | null, note: string, repeat?: import('../repeat.js').Repeat | null,
- *   createdAt?: string, children: PlanTask[] }} PlanTask `repeat` F2 (už ověřené, s termínem)
+ *   labels?: string[], createdAt?: string, children: PlanTask[] }} PlanTask `repeat` F2 (už
+ *   ověřené, s termínem), `labels` F3 (už normalizované, `cleanLabels`)
  * @typedef {{ name: string, collapsed: boolean, archived?: boolean, done?: boolean,
  *   tasks: PlanTask[] }} PlanSection `archived` = N16 archivovaný oddíl, `done` = oddíl pro dokončené
  * @typedef {{ name: string, status: 'active' | 'archived', archivedAt?: string | null,
@@ -204,6 +205,7 @@ export function materializePlan(plan, { existingProjects, newId, now, names = DE
             due: planTask.due,
             note: planTask.note,
             ...(planTask.repeat ? { repeat: planTask.repeat } : {}),
+            ...(planTask.labels?.length ? { labels: planTask.labels } : {}),
             createdAt: planTask.createdAt ?? iso,
             updatedAt: iso,
           });

@@ -46,6 +46,7 @@ export const COMMAND_HTTP = {
       due: i.due,
       note: i.note,
       repeat: i.repeat,
+      labels: i.labels,
     },
   ],
   'task.update': ({ id, ...fields }) => ['PATCH', `/api/tasks/${id}`, fields],
@@ -58,6 +59,13 @@ export const COMMAND_HTTP = {
   ],
   'task.delete': (i) => ['DELETE', `/api/tasks/${i.id}`],
   'task.duplicate': (i) => ['POST', `/api/tasks/${i.id}/duplicate`, { ids: i.ids }],
+  // F3: štítek v cestě (Unicode, `encodeURIComponent`).
+  'label.rename': (i) => [
+    'PATCH',
+    `/api/labels/${encodeURIComponent(i.name)}`,
+    { newName: i.newName },
+  ],
+  'label.delete': (i) => ['DELETE', `/api/labels/${encodeURIComponent(i.name)}`],
 };
 
 /** F2: místní dnešek zařízení (opakované úkoly); chybí u změn uložených starším klientem. */

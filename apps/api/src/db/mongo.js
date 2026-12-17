@@ -63,6 +63,9 @@ export async function ensureIndexes(db) {
     db.collection('tasks').createIndex(TASK_SUMMARY_INDEX),
     // N4: pohledy „Dnes“ a „Nadcházející“ (otevřené úkoly podle termínu).
     db.collection('tasks').createIndex({ ownerId: 1, done: 1, due: 1 }),
+    // F3: pohled štítku (otevřené úkoly se štítkem), seznam štítků účtu (`distinct`) a načtení
+    // úkolů se štítkem pro přejmenování a smazání (pole `labels` je pole: multikey index).
+    db.collection('tasks').createIndex({ ownerId: 1, labels: 1, done: 1 }),
     // `n/m` a předci v pohledech a výsledcích hledání.
     db.collection('tasks').createIndex({ ownerId: 1, parentId: 1 }),
     // TS14: sourozenci (úkoly nejvyšší úrovně oddílu i děti úkolu) a úkoly oddílu bez celého

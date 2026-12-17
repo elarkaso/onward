@@ -18,7 +18,8 @@ export function errorMessage(error) {
   if (code === 'QUOTA_EXCEEDED') {
     // TS46: kvóty zadržených dat (koš, Zpět, potvrzení příkazů) mají vlastní návod.
     const key = `error.QUOTA_EXCEEDED.${error.issues?.[0]?.quota}`;
-    if (known(key)) return t(key);
+    // `limit` doplňuje jen zprávy, které ho mají (`labelTasks`: nejvíc úkolů jedné změny štítku).
+    if (known(key)) return t(key, { limit: error.issues?.[0]?.limit });
     // F1: limit tarifu Free má jiné řešení než limit serveru (placený tarif).
     if (error.issues?.[0]?.plan === 'free') return t('error.QUOTA_EXCEEDED.free');
   }

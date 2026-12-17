@@ -80,6 +80,16 @@ export {
 export { addDays, dueKind, localDateString, msUntilNextLocalDay } from './dates.js';
 export { parseQuickAdd } from './quick-add.js';
 export {
+  LABEL_LIMITS,
+  SEARCH_DUE_FILTERS,
+  compareLabels,
+  labelSchema,
+  labelsSchema,
+  normalizeLabel,
+  sortLabels,
+  splitLabels,
+} from './labels.js';
+export {
   REPEAT_FROM,
   REPEAT_MAX_INTERVAL,
   REPEAT_UNITS,

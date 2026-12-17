@@ -70,11 +70,19 @@ const PLAN = {
     projects: 5,
     sections: 100,
     tasks: 1000,
+    labels: 50,
     tasksPerProject: 300,
     noteBytes: 5 * 1024 * 1024,
     retainedBytes: 32 * 1024 * 1024,
   },
-  usage: { projects: 7, sections: 9, tasks: 120, noteBytes: 1536 * 1024, retainedBytes: 0 },
+  usage: {
+    projects: 7,
+    sections: 9,
+    tasks: 120,
+    labels: 12,
+    noteBytes: 1536 * 1024,
+    retainedBytes: 0,
+  },
 };
 
 function renderPage(responses) {
@@ -120,6 +128,7 @@ describe('Účet: tarif (F1)', () => {
     expect(card).toHaveTextContent('Nadcházející až na 14 dní dopředu.');
     const usage = await within(card).findByText('Projekty');
     expect(usage.closest('div')).toHaveTextContent('Projekty7 z 5 · nad limitem');
+    expect(within(card).getByText('Různé štítky').closest('div')).toHaveTextContent('12 z 50');
     expect(within(card).getByText('Poznámky').closest('div')).toHaveTextContent('1,5 MB z 5 MB');
     expect(card).toHaveTextContent('V jednom projektu může být nejvýš 300 úkolů.');
     expect(card).toHaveTextContent(/zůstane čitelné a jde upravit i smazat/);

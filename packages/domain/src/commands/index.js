@@ -28,6 +28,7 @@ import {
   reopenTask,
   updateTask,
 } from './tasks.js';
+import { deleteLabel, renameLabel } from './labels.js';
 import { restoreDeleted } from './trash.js';
 
 /**
@@ -57,6 +58,8 @@ export const COMMANDS = {
   'task.move': { run: moveTask, recordsOp: true },
   'task.delete': { run: deleteTask, recordsOp: true },
   'task.duplicate': { run: duplicateTask, recordsOp: true },
+  'label.rename': { run: renameLabel, recordsOp: true },
+  'label.delete': { run: deleteLabel, recordsOp: true },
   'trash.restore': { run: restoreDeleted, recordsOp: true },
 };
 

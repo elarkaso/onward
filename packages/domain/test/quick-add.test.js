@@ -3,10 +3,10 @@ import { parseQuickAdd } from '../src/index.js';
 
 // 2026-12-04 je pátek.
 const TODAY = '2026-12-04';
-/** Výsledek bez `repeat: null` (testy termínu a priority, F2 má vlastní testy níže). */
+/** Výsledek bez `repeat: null` a `labels: []` (F2 a F3 mají vlastní testy níže). */
 const parse = (text, today = TODAY) => {
-  const { repeat, ...result } = parseQuickAdd(text, today);
-  return repeat ? { ...result, repeat } : result;
+  const { repeat, labels, ...result } = parseQuickAdd(text, today);
+  return { ...result, ...(repeat ? { repeat } : {}), ...(labels.length ? { labels } : {}) };
 };
 
 describe('parseQuickAdd: priority', () => {
@@ -306,4 +306,54 @@ describe('parseQuickAdd: empty title rule', () => {
       expect(parse(text)).toEqual({ title: text, due: null, priority: 'none', tokens: [] });
     },
   );
+});
+
+describe('parseQuickAdd: labels (F3)', () => {
+  it('takes @labels anywhere, normalized and sorted, together with due date and priority', () => {
+    expect(parseQuickAdd('Koupit @Nákup mléko zítra @doma !!', TODAY)).toEqual({
+      title: 'Koupit mléko',
+      due: '2026-12-05',
+      priority: 'medium',
+      repeat: null,
+      labels: ['doma', 'nákup'],
+      tokens: [
+        { kind: 'label', text: '@Nákup' },
+        { kind: 'label', text: '@doma' },
+        { kind: 'due', text: 'zítra' },
+        { kind: 'priority', text: '!!' },
+      ],
+    });
+  });
+
+  it('a trailing @label does not hide the due date before it', () => {
+    expect(parse('Zavolat zítra @práce')).toMatchObject({
+      title: 'Zavolat',
+      due: '2026-12-05',
+      labels: ['práce'],
+    });
+  });
+
+  it('collapses duplicates and keeps the title when only labels are given', () => {
+    expect(parse('Úkol @a @A')).toMatchObject({ title: 'Úkol', labels: ['a'] });
+    expect(parse('@jen @štítky')).toEqual({
+      title: '@jen @štítky',
+      due: null,
+      priority: 'none',
+      tokens: [],
+    });
+  });
+
+  it.each(['Napsat jan@firma.cz', 'Cena @ 5 Kč', 'Poznámka @a,b', 'Ahoj @@x'])(
+    'leaves "%s" untouched',
+    (text) => {
+      expect(parse(text)).toEqual({ title: text, due: null, priority: 'none', tokens: [] });
+    },
+  );
+
+  it('keeps labels over the per-task limit in the title', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `@l${i}`).join(' ');
+    const result = parse(`Úkol ${many}`);
+    expect(result.labels).toHaveLength(10);
+    expect(result.title).toBe('Úkol @l10 @l11');
+  });
 });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_NAMES } from '../commands/projects.js';
 import { compareRank } from '../rank.js';
+import { cleanLabels } from '../labels.js';
 import { LIMITS, PRIORITIES, PROJECT_VIEWS } from '../schemas.js';
 import { IMPORT_LIMITS, cleanLine, cleanNote, cleanRepeat, importError } from './plan.js';
 
@@ -68,6 +69,8 @@ const taskSchema = z.object({
   note: z.string().default(''),
   // F2: ověří `cleanRepeat` (neplatné pravidlo jen upozornění, úkol se naimportuje).
   repeat: z.unknown().optional(),
+  // F3: ověří `cleanLabels` (neplatný štítek jen upozornění).
+  labels: z.unknown().optional(),
   createdAt: iso,
 });
 
@@ -175,6 +178,7 @@ export function planFromJson(data, { names = DEFAULT_NAMES.cs } = {}) {
         due: task.due,
         note: cleanNote(task.note, warn(title)),
         repeat: cleanRepeat(task.repeat, task.due, warn(title)),
+        labels: cleanLabels(task.labels, warn(title)),
         createdAt: task.createdAt ?? undefined,
         children: toPlanTasks(task._id),
       };

@@ -8,6 +8,7 @@ import { Alert } from '../../ui/Dialog.jsx';
 import { Icon } from '../../ui/Icon.jsx';
 import { ActionMenu } from '../../ui/Menu.jsx';
 import { cx } from '../../ui/cx.js';
+import { LabelEditor } from './LabelEditor.jsx';
 import { RepeatEditor } from './RepeatEditor.jsx';
 import { TaskSubtree } from './TaskSubtree.jsx';
 import styles from './TaskDetail.module.css';
@@ -121,6 +122,7 @@ function DetailBody({
     setPriority,
     setDue,
     setRepeat,
+    setLabels,
     move,
     remove,
     subtaskCount,
@@ -229,6 +231,7 @@ function DetailBody({
             ) : null}
           </div>
           <RepeatEditor task={task} readOnly={readOnly} onChange={setRepeat} />
+          <LabelEditor task={task} readOnly={readOnly} onChange={setLabels} />
         </div>
 
         <div>
