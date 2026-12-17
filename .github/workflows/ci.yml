@@ -177,7 +177,7 @@ jobs:
       # TS10: nejdřív lokální build a sken Trivy; zranitelný image se nikdy nepublikuje.
       # Sestavení jde do cache (gha), následný build-push ho znovu použije.
       - name: Build image pro sken
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
@@ -195,7 +195,7 @@ jobs:
           ignore-unfixed: true
           exit-code: 1
           trivyignores: .trivyignore.yaml
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
