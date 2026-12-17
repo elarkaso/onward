@@ -42,7 +42,7 @@ export default {
     'views.search.label': 'Hledat v úkolech',
     'views.search.placeholder': 'Název nebo text poznámky…',
     'views.search.hint':
-      'Hledá se v názvech a poznámkách všech projektů včetně archivu. Na diakritice nezáleží.',
+      'Hledá se v názvech a poznámkách všech projektů včetně archivu. Na diakritice nezáleží. Bez textu vypíše úkoly podle filtrů.',
     'views.search.offline': 'Hledání funguje jen online. Po připojení se výsledky načtou.',
     'views.search.failed': 'Hledání se nepodařilo. Zkuste to znovu.',
     'views.search.found': {
@@ -52,10 +52,30 @@ export default {
     },
     'views.search.capped': 'Zobrazeno {shown} nejlepších z {total} úkolů',
     'views.search.openOnly': 'Jen otevřené',
+    'views.search.filters': 'Filtry hledání',
+    'views.search.filterLabel': 'Štítek',
+    'views.search.filterPriority': 'Priorita',
+    'views.search.filterDue': 'Termín',
+    'views.search.anyLabel': 'Jakýkoli štítek',
+    'views.search.anyPriority': 'Jakákoli priorita',
+    'views.search.anyDue': 'Jakýkoli termín',
+    'views.search.due.overdue': 'Po termínu',
+    'views.search.due.today': 'Dnes',
+    'views.search.due.week': 'Příštích 7 dní',
+    'views.search.due.none': 'Bez termínu',
     'views.search.results': 'Úkoly',
     'views.search.emptyTitle': 'Nic nenalezeno',
     'views.search.emptyText':
       'Zkuste jiné nebo kratší slovo, třeba jen začátek („dlaž“ najde i „dlažbu“).',
+    'views.search.emptyFiltered':
+      'Žádný úkol neodpovídá zadaným filtrům. Zkuste některý z nich zrušit nebo změnit.',
+
+    // ---------- Štítek (F3) ----------
+    'views.label.title': 'Štítek: {name}',
+    'views.label.subtitle': '{tasks} napříč projekty',
+    'views.label.emptyTitle': 'Žádný otevřený úkol',
+    'views.label.emptyText':
+      'Štítek „{name}“ nemá žádný otevřený úkol v aktivních projektech. Hotové úkoly najdete v hledání s filtrem štítku.',
 
     // ---------- změna termínu z přehledu (N20) ----------
     'views.due.menu': 'Změnit termín: {title}',
@@ -114,7 +134,7 @@ export default {
     'views.search.label': 'Search tasks',
     'views.search.placeholder': 'Title or note text…',
     'views.search.hint':
-      'Searches titles and notes in all projects, including the archive. Accents are ignored.',
+      'Searches titles and notes in all projects, including the archive. Accents are ignored. Without text it lists tasks by the filters.',
     'views.search.offline': 'Search works only online. Results load once you reconnect.',
     'views.search.failed': 'Search failed. Try again.',
     'views.search.found': {
@@ -123,10 +143,30 @@ export default {
     },
     'views.search.capped': 'Showing the top {shown} of {total} tasks',
     'views.search.openOnly': 'Open only',
+    'views.search.filters': 'Search filters',
+    'views.search.filterLabel': 'Label',
+    'views.search.filterPriority': 'Priority',
+    'views.search.filterDue': 'Due date',
+    'views.search.anyLabel': 'Any label',
+    'views.search.anyPriority': 'Any priority',
+    'views.search.anyDue': 'Any due date',
+    'views.search.due.overdue': 'Overdue',
+    'views.search.due.today': 'Today',
+    'views.search.due.week': 'Next 7 days',
+    'views.search.due.none': 'No due date',
     'views.search.results': 'Tasks',
     'views.search.emptyTitle': 'Nothing found',
     'views.search.emptyText':
       'Try a different or shorter word, or just the beginning of one (“pave” also finds “pavement”).',
+    'views.search.emptyFiltered':
+      'No task matches the filters. Try removing or changing one of them.',
+
+    // ---------- Label (F3) ----------
+    'views.label.title': 'Label: {name}',
+    'views.label.subtitle': '{tasks} across projects',
+    'views.label.emptyTitle': 'No open tasks',
+    'views.label.emptyText':
+      'The label “{name}” has no open task in your active projects. Find completed tasks in search with the label filter.',
 
     // ---------- changing the due date from a view (N20) ----------
     'views.due.menu': 'Change due date: {title}',

@@ -108,6 +108,8 @@ services:
       # TS46: strop zadržených dat (koš, „Zpět“) a potvrzení příkazů (prázdné = výchozí).
       QUOTA_RETAINED_MB: ${QUOTA_RETAINED_MB:-}
       QUOTA_RECEIPTS: ${QUOTA_RECEIPTS:-}
+      # F3: různých štítků na účet (prázdné = výchozí).
+      QUOTA_LABELS: ${QUOTA_LABELS:-}
       # TS5: lhůta záloh pro text u smazání účtu (stejná proměnná jako služba backup).
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     secrets: [session_key, mongo_api_password]

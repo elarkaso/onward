@@ -27,12 +27,25 @@ function compareByPlace(a, b) {
   );
 }
 
-/** Patří úkol s termínem `due` do pohledu (rozsah „Dnes“ / „Nadcházející“, N27 bez termínu)? */
-const inRange = (name, data, due) =>
-  name === 'nodue'
-    ? !due
-    : Boolean(due) &&
-      (name === 'today' ? due <= data.today : due > data.today && due <= data.until);
+/**
+ * Patří řádek (nebo nový dokument úkolu) do pohledu s klíčem `key`? Rozsah „Dnes“ /
+ * „Nadcházející“ podle termínu, N27 bez termínu, F3 pohled štítku (`['views', 'label', název]`)
+ * podle štítků úkolu.
+ */
+const inRange = (key, data, { due, labels }) => {
+  const name = key[1];
+  if (name === 'label') return Boolean(labels?.includes(key[2]));
+  if (name === 'nodue') return !due;
+  return (
+    Boolean(due) && (name === 'today' ? due <= data.today : due > data.today && due <= data.until)
+  );
+};
+
+/** Pořadí řádků pohledu: štítek bez termínu (jen podle místa), ostatní jako `compareByPlace`. */
+const compareInView = (name) =>
+  name === 'label'
+    ? (a, b) => compareByPlace({ ...a, due: null }, { ...b, due: null })
+    : compareByPlace;
 
 // ---------------------------------------------------------------------------------------------
 // TS53: pohled nového dne odvozený z uložených dat předchozího dne
@@ -173,6 +186,8 @@ const progressFromState = (state, id) => {
 function patchedRow(row, doc, state) {
   const { note, ...fields } = doc ?? {};
   const next = { ...row, ...fields };
+  // Úkol bez štítků štítky nemá (pole chybí): z řádku se odebere, co dokument už nenese.
+  if (doc && !('labels' in fields)) delete next.labels;
   if (doc && note !== undefined) next.hasNote = note.length > 0;
   if (state?.tasks.has(row._id)) {
     const context = contextFromState(state, state.tasks.get(row._id));
@@ -188,23 +203,26 @@ function newRow(doc, known, state) {
   const stateTask = state?.tasks.get(doc._id);
   const context = stateTask ? contextFromState(state, stateTask) : undefined;
   if (!known && !context) return undefined;
-  return {
+  const row = {
     ...known,
     ...fields,
     hasNote: note !== undefined ? note.length > 0 : (known?.hasNote ?? false),
     progress: stateTask ? progressFromState(state, doc._id) : (known?.progress ?? null),
     context: { ...known?.context, ...context },
   };
+  if (!('labels' in fields)) delete row.labels;
+  return row;
 }
 
 /**
- * Promítne změny příkazu do cache pohledů („Dnes“, „Nadcházející“, „Bez termínu“) a hledání, aby řádky
+ * Promítne změny příkazu do cache pohledů („Dnes“, „Nadcházející“, „Bez termínu“, štítek) a hledání, aby řádky
  * i počet „Dnes“ v navigaci reagovaly hned a offline, stejně jako projekty.
  *
  * - dokončený úkol zůstane v pohledu přeškrtnutý (stejně jako po dokončení bez sítě dřív),
  *   po dokončení fronty ho server z pohledu odstraní;
  * - změněný termín přesune úkol mezi „Dnes“, „Nadcházejícími“ a „Bez termínu“ (ve kterém pohledu úkol chybí,
  *   vznikne řádek z jiného pohledu nebo ze stavu projektu);
+ * - F3: změna štítků přesune úkol do pohledu štítku (a z něj), řádky v hledání ukážou nové štítky;
  * - smazaný úkol, archivovaný projekt nebo oddíl řádky odstraní;
  * - přejmenování projektu, oddílu a rodiče upraví cestu řádku.
  *
@@ -291,7 +309,7 @@ export function applyChangesToViews(queryClient, changes, state) {
           // Přesunutý úkol je ve stavu projektu (před přesunem do jiného projektu `state` obsahuje oba).
           next = patchedRow(next, doc, state);
           // Mimo rozsah pohledu (termín jinam): zmizí. Dokončený v rozsahu zůstane přeškrtnutý.
-          if (isView && !inRange(name, data, next.due)) {
+          if (isView && !inRange(key, data, next)) {
             changed = true;
             continue;
           }
@@ -311,14 +329,14 @@ export function applyChangesToViews(queryClient, changes, state) {
       }
       if (isView) {
         for (const doc of upserts.values()) {
-          if (present.has(doc._id) || doc.done || !inRange(name, data, doc.due)) continue;
+          if (present.has(doc._id) || doc.done || !inRange(key, data, doc)) continue;
           const row = newRow(doc, known.get(doc._id), state);
           if (!row || hidden(row, true)) continue;
           if (row.context.projectStatus === 'archived' || row.context.sectionArchived) continue;
           tasks.push(withPath(row));
           changed = true;
         }
-        if (changed) tasks.sort(compareByPlace);
+        if (changed) tasks.sort(compareInView(name));
       }
       if (changed) queryClient.setQueryData(key, { ...data, tasks });
     }

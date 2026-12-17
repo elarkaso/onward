@@ -8,7 +8,7 @@ import {
 } from '@onward/domain';
 import { z } from 'zod';
 import { SESSION_LIST_LIMIT } from '../config.js';
-import { measureUsage } from '../db/usage.js';
+import { countLabels, measureUsage } from '../db/usage.js';
 import { LOGIN_CLIENT_MULTIPLIER, attemptLimiter, clientKey } from '../http/attempts.js';
 import { audit } from '../http/audit.js';
 import { DomainError, parseInputWith } from '../http/parse.js';
@@ -42,6 +42,8 @@ const PLAN_QUOTA_FIELDS = [
   'tasksPerProject',
   'noteBytes',
   'retainedBytes',
+  // F3: různé štítky (čerpání se měří z úkolů, `countLabels`).
+  'labels',
 ];
 
 /** Porovnání kódu v konstantním čase (délka kódu se neprozradí, obsah taky ne). */
@@ -272,7 +274,10 @@ export default async function authRoutes(
     if (!user) throw new DomainError('UNAUTHORIZED');
     const plan = planSummary(user);
     const quotas = app.quotasByPlan[plan.id];
-    const usage = user.usage ?? (await measureUsage(db, user._id));
+    const usage = {
+      ...(user.usage ?? (await measureUsage(db, user._id))),
+      labels: await countLabels(db, user._id),
+    };
     return {
       plan,
       quotas: Object.fromEntries(PLAN_QUOTA_FIELDS.map((field) => [field, quotas[field]])),

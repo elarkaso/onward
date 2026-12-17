@@ -9,6 +9,8 @@ export const keys = {
   /** Souhrny projektů pro S1, S4, navigaci a D3. */
   projects: (status) => ['projects', status],
   allProjects: ['projects'],
+  /** Plochý stav všech načtených projektů (`['project', id]`); `allProjects` jsou souhrny ze seznamů. */
+  projectStates: ['project'],
   /**
    * Plochý stav jednoho projektu (`ProjectState`).
    * @param {string} id
@@ -29,15 +31,34 @@ export const keys = {
       : days === undefined
         ? ['views', name, today]
         : ['views', name, today, days],
-  /** N5: výsledky hledání podle dotazu; N24: zvlášť jen otevřené úkoly. */
+  /**
+   * F3: pohled jednoho štítku (otevřené úkoly napříč projekty). Je pod `views`, takže ho
+   * `invalidateDerived` obnoví a příkazy ho upravují jako ostatní pohledy.
+   * @param {string} name
+   */
+  labelView: (name) => ['views', 'label', name],
+  /** F3: štítky účtu s počty úkolů (stránka Štítky, nabídka v detailu, hledání a paleta). */
+  labels: ['labels'],
+  /**
+   * N5: výsledky hledání podle dotazu; N24: zvlášť jen otevřené úkoly. F3: filtry (štítek,
+   * priorita, termín + místní dnešek, ze kterého se termín počítá) jsou součástí klíče.
+   * @param {string} query
+   * @param {boolean} [open]
+   * @param {{ label?: string, priority?: string, due?: string, today?: string }} [filters]
+   */
   searchAll: ['search'],
-  search: (query, open = false) => ['search', query, open ? 'open' : 'all'],
+  search: (query, open = false, filters = {}) => [
+    'search',
+    query,
+    open ? 'open' : 'all',
+    ...(filters.label || filters.priority || filters.due ? [filters] : []),
+  ],
   /** N6: koš (smazané položky). */
   trash: ['trash'],
 };
 
 /**
- * Data, která se mění s každou úpravou úkolů (seznamy, pohledy, hledání, koš).
+ * Data, která se mění s každou úpravou úkolů (seznamy, pohledy, hledání, štítky, koš).
  * Po úspěšném příkazu nebo „Zpět“ se jen označí jako zastaralá; načtou se znovu,
  * až je někdo zobrazuje.
  */
@@ -45,5 +66,6 @@ export function invalidateDerived(queryClient) {
   queryClient.invalidateQueries({ queryKey: keys.allProjects });
   queryClient.invalidateQueries({ queryKey: keys.views });
   queryClient.invalidateQueries({ queryKey: keys.searchAll });
+  queryClient.invalidateQueries({ queryKey: keys.labels });
   queryClient.invalidateQueries({ queryKey: keys.trash });
 }

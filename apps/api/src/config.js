@@ -77,6 +77,8 @@ export function loadConfig(env = process.env) {
         DEFAULT_QUOTAS.retainedBytes,
       ),
       receipts: integer(env, 'QUOTA_RECEIPTS', DEFAULT_QUOTAS.receipts, quotaRange),
+      // F3: různých štítků na účet.
+      labels: integer(env, 'QUOTA_LABELS', DEFAULT_QUOTAS.labels, quotaRange),
     },
     /** TS48: přihlášení na účet; nové přihlášení nad strop vyřadí nejstarší. */
     maxSessionsPerUser: integer(env, 'MAX_SESSIONS_PER_USER', DEFAULT_MAX_SESSIONS_PER_USER, {

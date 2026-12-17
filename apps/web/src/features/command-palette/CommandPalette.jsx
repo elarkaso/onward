@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router';
 import { keys } from '../../api/keys.js';
-import { SEARCH_MIN_LENGTH, useProjects, useSearch } from '../../api/queries.js';
+import { SEARCH_MIN_LENGTH, useLabels, useProjects, useSearch } from '../../api/queries.js';
 import { useCommand } from '../../api/useCommand.js';
 import { useOnline } from '../../app/ConnectionStatus.jsx';
 import { useUiStore } from '../../app/uiStore.js';
@@ -126,6 +126,7 @@ function PaletteBody({ onPerform, onClose }) {
   const listId = useId();
   const hintId = useId();
   const { data: projects = [], isPending: loadingProjects } = useProjects('active');
+  const { data: labels = [] } = useLabels();
   const themePreference = useThemeStore((s) => s.preference);
   const localePreference = useLocaleStore((s) => s.preference);
 
@@ -185,6 +186,7 @@ function PaletteBody({ onPerform, onClose }) {
     return buildMainItems({
       query: input,
       projects,
+      labels,
       tasks: fresh?.tasks ?? null,
       totalTasks: fresh?.total ?? 0,
       currentProjectId,
@@ -196,6 +198,7 @@ function PaletteBody({ onPerform, onClose }) {
     mode,
     input,
     projects,
+    labels,
     currentProjectId,
     targetTask,
     online,

@@ -1,4 +1,5 @@
 import { addDays } from './dates.js';
+import { sortLabels, splitLabels } from './labels.js';
 import { firstDue, repeatFromWords } from './repeat.js';
 
 /**
@@ -10,6 +11,9 @@ import { firstDue, repeatFromWords } from './repeat.js';
  * se tak nikdy nesnědí. Český i anglický zápis se poznává bez ohledu na jazyk rozhraní.
  * Dny v týdnu jen celými slovy: zkratky jsou často běžná slova (česky „po“, „ne“, anglicky
  * „sun“, „sat“, „wed“ – „Lie in the sun“ nesmí dostat termín v neděli).
+ *
+ * F3: výjimkou jsou štítky `@štítek`: poznají se kdekoli v textu, protože `@` na začátku slova
+ * běžná věta nemá (`splitLabels`). Termín a priorita se pak hledají na konci zbytku.
  */
 
 /** @typedef {'none' | 'low' | 'medium' | 'high'} QuickPriority */
@@ -212,14 +216,37 @@ function matchRepeat(words, end) {
  * @param {string} text surový název z pole
  * @param {string} today místní dnešek `YYYY-MM-DD`
  * @returns {{ title: string, due: string | null, priority: QuickPriority,
- *   repeat: import('./repeat.js').Repeat | null,
- *   tokens: { kind: 'due' | 'priority' | 'repeat', text: string }[] }}
- *   `tokens` jsou rozpoznané části v pořadí, v jakém stály v textu. F2: opakování bez termínu
- *   dostane termín prvního výskytu (dnes nebo později).
+ *   repeat: import('./repeat.js').Repeat | null, labels: string[],
+ *   tokens: { kind: 'label' | 'due' | 'priority' | 'repeat', text: string }[] }}
+ *   `tokens`: nejdřív štítky, potom koncové části v pořadí, v jakém stály v textu. F2: opakování
+ *   bez termínu dostane termín prvního výskytu (dnes nebo později). F3: `@štítek` kdekoli v textu
+ *   (samostatné slovo); `labels` abecedně, bez duplicit.
  */
 export function parseQuickAdd(text, today) {
-  /** @type {ReturnType<typeof parseQuickAdd>} */
-  const raw = { title: text, due: null, priority: 'none', repeat: null, tokens: [] };
+  const none = { due: null, priority: /** @type {QuickPriority} */ ('none'), repeat: null };
+  const split = splitLabels(text);
+  // Název by zůstal prázdný → text se nechá beze změny (celé zadání je název).
+  if (split.labels.length === 0 || !split.text) {
+    const rest = parseEnd(text, today);
+    return rest ? { ...rest, labels: [] } : { title: text, ...none, labels: [], tokens: [] };
+  }
+  const labels = sortLabels(split.labels);
+  const labelTokens = split.tokens.map((token) => ({
+    kind: /** @type {const} */ ('label'),
+    text: token,
+  }));
+  const rest = parseEnd(split.text, today);
+  if (!rest) return { title: split.text, ...none, labels, tokens: labelTokens };
+  return { ...rest, labels, tokens: [...labelTokens, ...rest.tokens] };
+}
+
+/**
+ * Termín, priorita a opakování z konce textu, nebo `null`, když na konci nic není (nebo by
+ * název zůstal prázdný).
+ * @param {string} text
+ * @param {string} today
+ */
+function parseEnd(text, today) {
   const trimmed = text.trim();
   const words = [...trimmed.matchAll(/\S+/g)].map((m) => ({
     start: m.index,
@@ -233,6 +260,7 @@ export function parseQuickAdd(text, today) {
   let repeat = null;
   /** @type {QuickPriority} */
   let priority = 'none';
+  /** @type {{ kind: 'due' | 'priority' | 'repeat', text: string }[]} */
   const tokens = [];
   const cut = (kind, start) => {
     tokens.unshift({ kind, text: trimmed.slice(words[start].start, words[end - 1].end) });
@@ -259,8 +287,7 @@ export function parseQuickAdd(text, today) {
     cut('due', match.start);
   }
 
-  // Název by zůstal prázdný → text se nechá beze změny (celé zadání je název).
-  if (end === 0 || tokens.length === 0) return raw;
+  if (end === 0 || tokens.length === 0) return null;
   if (repeat && due === null) due = firstDue(repeat, today);
   return { title: trimmed.slice(0, words[end - 1].end), due, priority, repeat, tokens };
 }

@@ -8,6 +8,7 @@ const ROWS = [
   { field: 'projects' },
   { field: 'sections' },
   { field: 'tasks' },
+  { field: 'labels' },
   { field: 'noteBytes', bytes: true },
   { field: 'retainedBytes', bytes: true },
 ];

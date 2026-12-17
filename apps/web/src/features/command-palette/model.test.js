@@ -71,6 +71,7 @@ describe('buildMainItems', () => {
       'today',
       'upcoming',
       'nodue',
+      'labels',
       'trash',
       'theme',
       'language',
@@ -79,6 +80,30 @@ describe('buildMainItems', () => {
     ]);
     // Mimo projekt nemá „Nový úkol“ cíl: vybírá se oddíl.
     expect(items[0].action).toEqual({ type: 'mode', mode: 'newTask' });
+  });
+
+  it('F3: lists labels as navigation targets, filtered without diacritics, at most 30', () => {
+    const labels = [{ name: 'doma' }, { name: 'nákup' }];
+    expect(
+      build('', { labels })
+        .filter((item) => item.group === 'labels')
+        .map((item) => [item.id, item.label, item.action]),
+    ).toEqual([
+      ['label:doma', 'Štítek: doma', { type: 'navigate', to: '/stitky/doma' }],
+      [
+        'label:nákup',
+        'Štítek: nákup',
+        { type: 'navigate', to: `/stitky/${encodeURIComponent('nákup')}` },
+      ],
+    ]);
+    expect(ids(build('nakup', { labels }))).toContain('label:nákup');
+    expect(ids(build('nakup', { labels }))).not.toContain('label:doma');
+    const many = Array.from({ length: 50 }, (_, i) => ({ name: `s${i}` }));
+    expect(build('', { labels: many }).filter((item) => item.group === 'labels')).toHaveLength(30);
+    expect(build('stitky').find((item) => item.id === 'labels')?.action).toEqual({
+      type: 'navigate',
+      to: '/stitky',
+    });
   });
 
   it('finds a section without diacritics and jumping differs from adding a task', () => {

@@ -43,7 +43,7 @@ export function useSectionCard(section, rows, openCount, index, total) {
     startAdding(sectionId);
   }
 
-  function submit({ title, due, priority, repeat }) {
+  function submit({ title, due, priority, repeat, labels }) {
     if (parentId) setExpanded(parentId, true);
     run('task.create', {
       id: crypto.randomUUID(),
@@ -53,6 +53,7 @@ export function useSectionCard(section, rows, openCount, index, total) {
       due,
       priority,
       repeat,
+      labels,
     });
   }
 

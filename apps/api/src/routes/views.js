@@ -1,8 +1,15 @@
-import { SEARCH_LIMITS, addDays, localDateString } from '@onward/domain';
+import {
+  PRIORITIES,
+  SEARCH_DUE_FILTERS,
+  SEARCH_LIMITS,
+  addDays,
+  labelSchema,
+  localDateString,
+} from '@onward/domain';
 import { z } from 'zod';
 import { parseInputWith } from '../http/parse.js';
 import { planRequired } from '../plans.js';
-import { dueTasks, noDueTasks, searchTasks } from '../read-models/views.js';
+import { dueTasks, labelTasks, noDueTasks, searchTasks } from '../read-models/views.js';
 
 /** „Dnes“ závisí na časovém pásmu uživatele, proto ho posílá klient. */
 const today = z.iso.date().optional();
@@ -11,7 +18,10 @@ const upcomingQuery = z.object({
   days: z.coerce.number().int().min(1).max(90).default(14),
 });
 
-/** N4: pohledy „Dnes“ a „Nadcházející“, N27: „Bez termínu“, N5: vyhledávání (N24: jen otevřené). */
+/**
+ * N4: pohledy „Dnes“ a „Nadcházející“, N27: „Bez termínu“, F3: štítek, N5: vyhledávání (N24: jen
+ * otevřené, F3: filtry štítku, priority a termínu).
+ */
 export default async function viewRoutes(app) {
   const { db } = app.mongo;
   const guarded = { preHandler: app.requireUser };
@@ -42,6 +52,12 @@ export default async function viewRoutes(app) {
     noDueTasks(db, { ownerId: request.userId }),
   );
 
+  // F3: otevřené úkoly se štítkem (`name`, normalizuje se jako ve vstupu příkazu).
+  app.get('/api/views/label', guarded, async (request) => {
+    const { name } = parseInputWith(z.object({ name: labelSchema }), request.query);
+    return { label: name, ...(await labelTasks(db, { ownerId: request.userId, label: name })) };
+  });
+
   app.get(
     '/api/search',
     {
@@ -49,7 +65,7 @@ export default async function viewRoutes(app) {
       preHandler: [app.requireUser, app.userLimit({ name: 'search', max: 120, windowMs: 60_000 })],
     },
     async (request) => {
-      const { q, open } = parseInputWith(
+      const query = parseInputWith(
         z.object({
           q: z
             .string()
@@ -57,10 +73,23 @@ export default async function viewRoutes(app) {
             .default(''),
           // N24: `open=1` = jen otevřené úkoly.
           open: z.enum(['0', '1']).default('0'),
+          // F3: filtry (prázdná hodnota = bez filtru).
+          label: z.union([z.literal(''), labelSchema]).optional(),
+          priority: z.enum(['', ...PRIORITIES]).optional(),
+          due: z.enum(['', ...SEARCH_DUE_FILTERS]).optional(),
+          today,
         }),
         request.query,
       );
-      return searchTasks(db, { ownerId: request.userId, query: q, open: open === '1' });
+      return searchTasks(db, {
+        ownerId: request.userId,
+        query: query.q,
+        open: query.open === '1',
+        label: query.label || undefined,
+        priority: query.priority || undefined,
+        due: query.due || undefined,
+        today: query.today ?? localDateString(),
+      });
     },
   );
 }
