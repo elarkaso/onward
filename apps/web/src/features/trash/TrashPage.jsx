@@ -18,7 +18,14 @@ import { Icon } from '../../ui/Icon.jsx';
 import { showToast, useUndoStore } from '../undo/store.js';
 import styles from './TrashPage.module.css';
 
-const KIND_ICON = { task: 'check-c', section: 'list', project: 'folder' };
+const KIND_ICON = { task: 'check-c', tasks: 'check-c', section: 'list', project: 'folder' };
+
+/** Název položky; F4 hromadné smazání: „Mléko a 2 další úkoly“. */
+export function itemTitle(item, t = translate) {
+  return item.kind === 'tasks'
+    ? t('trash.manyTitle', { title: item.title, count: item.counts.tasks - 1 })
+    : item.title;
+}
 
 /** „dnes 10:14“, „včera 18:02“, jinak „2. 12. 2026“ (v jazyce uživatele). */
 export function deletedWhen(iso, now = new Date(), locale = getLocale()) {
@@ -79,7 +86,10 @@ export function TrashPage() {
       }
       invalidateDerived(queryClient);
       useUndoStore.getState().setLastOpId(result.opId);
-      showToast({ message: t('trash.toast.restored', { title: item.title }), opId: result.opId });
+      showToast({
+        message: t('trash.toast.restored', { title: itemTitle(item, t) }),
+        opId: result.opId,
+      });
     } catch (error) {
       showToast({ message: errorMessage(error), tone: 'error' });
       refetch();
@@ -139,7 +149,7 @@ export function TrashPage() {
                   <Icon name={KIND_ICON[item.kind]} />
                 </span>
                 <div className={styles.info}>
-                  <b className={styles.name}>{item.title}</b>
+                  <b className={styles.name}>{itemTitle(item, t)}</b>
                   <small>{describeItem(item, t)}</small>
                   <small className={styles.when}>
                     {t('trash.when', {
@@ -151,7 +161,7 @@ export function TrashPage() {
                 <div className={styles.actions}>
                   <Button
                     icon="restore"
-                    aria-label={t('trash.restoreLabel', { title: item.title })}
+                    aria-label={t('trash.restoreLabel', { title: itemTitle(item, t) })}
                     isDisabled={busy === item.opId}
                     onPress={() => restore(item)}
                   >
@@ -160,7 +170,7 @@ export function TrashPage() {
                   <Button
                     variant="danger"
                     icon="trash"
-                    aria-label={t('trash.purgeLabel', { title: item.title })}
+                    aria-label={t('trash.purgeLabel', { title: itemTitle(item, t) })}
                     onPress={() => setConfirm(item)}
                   >
                     {t('trash.purge')}
@@ -178,7 +188,7 @@ export function TrashPage() {
         title={
           confirm === 'all'
             ? t('trash.confirm.titleAll')
-            : t('trash.confirm.titleOne', { title: confirm?.title ?? '' })
+            : t('trash.confirm.titleOne', { title: confirm ? itemTitle(confirm, t) : '' })
         }
         icon="alert"
         iconTone="danger"

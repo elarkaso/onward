@@ -13,6 +13,12 @@ export default {
 
     // ---------- položka ----------
     'trash.kind.task': 'Úkol',
+    'trash.kind.tasks': 'Úkoly',
+    'trash.manyTitle': {
+      one: '{title} a {count} další úkol',
+      few: '{title} a {count} další úkoly',
+      other: '{title} a {count} dalších úkolů',
+    },
     'trash.kind.section': 'Oddíl',
     'trash.kind.project': 'Projekt',
     'trash.projectDeleted': 'projekt je smazaný',
@@ -61,6 +67,11 @@ export default {
 
     // ---------- item ----------
     'trash.kind.task': 'Task',
+    'trash.kind.tasks': 'Tasks',
+    'trash.manyTitle': {
+      one: '{title} and {count} more task',
+      other: '{title} and {count} more tasks',
+    },
     'trash.kind.section': 'Section',
     'trash.kind.project': 'Project',
     'trash.projectDeleted': 'project is deleted',

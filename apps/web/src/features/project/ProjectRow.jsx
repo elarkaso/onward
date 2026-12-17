@@ -5,6 +5,7 @@ import { useViewStore } from './viewStore.js';
 import { useRowDnd } from './useProjectDnd.js';
 import { useProjectContext } from './ProjectContext.js';
 import { TaskRow } from './TaskRow.jsx';
+import { useSelectionStore } from './selection.js';
 
 /** Řádek v seznamu S2: `TaskRow` napojený na kontext projektu, tažení a stav rozbalení. */
 export function ProjectRow({ row }) {
@@ -14,6 +15,8 @@ export function ProjectRow({ row }) {
   const setExpanded = useViewStore((s) => s.setExpanded);
   // N25: úprava názvu v řádku (F2, menu řádku); jen v aktivním projektu.
   const editing = useViewStore((s) => s.renaming === task._id) && !ctx.readOnly;
+  // F4: úkol ve výběru (každý řádek odebírá jen svůj stav).
+  const picked = useSelectionStore((s) => s.ids.has(task._id));
   const { actions } = ctx;
   // Uloží nový název přes `task.update` (i offline, přes frontu) a po Enter / Esc vrátí fokus.
   const onRenameDone = useCallback(
@@ -41,7 +44,8 @@ export function ProjectRow({ row }) {
       hasChildren={hasChildren}
       progress={progress}
       expanded={expanded}
-      selected={ctx.selectedId === task._id}
+      selected={picked}
+      current={ctx.selectedId === task._id}
       tabbable={ctx.tabbableId === task._id}
       readOnly={ctx.readOnly}
       mobile={ctx.mobile}
@@ -50,7 +54,7 @@ export function ProjectRow({ row }) {
       dnd={dnd}
       onToggleDone={ctx.actions.complete}
       onToggleExpanded={(t) => setExpanded(t._id)}
-      onOpen={ctx.openTask}
+      onOpen={ctx.clickRow}
       onMove={ctx.openMove}
       onMenu={ctx.openMenu}
       onFocusRow={ctx.setRoving}

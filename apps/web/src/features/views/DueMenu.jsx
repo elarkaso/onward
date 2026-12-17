@@ -1,17 +1,19 @@
 import { addDays } from '@onward/domain';
 import { dueLabel } from '../../i18n/dates.js';
 import { useLocale, useT } from '../../i18n/index.js';
-import { ActionMenu, AnchoredMenu } from '../../ui/Menu.jsx';
+import { ActionMenu, AnchoredMenu, ButtonMenu } from '../../ui/Menu.jsx';
 
 /**
  * N20: nabídka rychlých termínů — Dnes, Zítra, Za týden, Bez termínu (vlastní datum je v detailu).
  * Bez `anchorRef` má vlastní tlačítko (řádek v přehledech). N26: s `anchorRef` je ovládaná
- * zvenčí a ukotvená na řádku (zkratka D v projektu).
- * @param {{ task: { title: string, due: string | null }, today: string,
+ * zvenčí a ukotvená na řádku (zkratka D v projektu). F4: `button` = textové tlačítko (lišta
+ * hromadných akcí); `task.title` je pak popis výběru a `task.due` společný termín (nebo `undefined`).
+ * @param {{ task: { title: string, due?: string | null }, today: string,
  *   onChange: (due: string | null, message: string) => void,
- *   anchorRef?: { current: HTMLElement | null }, open?: boolean, onClose?: () => void }} props
+ *   anchorRef?: { current: HTMLElement | null }, open?: boolean, onClose?: () => void,
+ *   button?: string }} props
  */
-export function DueMenu({ task, today, onChange, anchorRef, open = false, onClose }) {
+export function DueMenu({ task, today, onChange, anchorRef, open = false, onClose, button }) {
   const t = useT();
   const locale = useLocale();
   const label = t('views.due.menu', { title: task.title });
@@ -46,5 +48,6 @@ export function DueMenu({ task, today, onChange, anchorRef, open = false, onClos
       />
     );
   }
+  if (button) return <ButtonMenu label={button} icon="cal" items={items} />;
   return <ActionMenu label={label} icon="cal" items={items} />;
 }

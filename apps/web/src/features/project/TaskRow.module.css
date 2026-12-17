@@ -14,10 +14,22 @@
 .task:hover {
   background: var(--color-bg-hover);
 }
-.selected,
-.selected:hover {
+/* Úkol otevřený v detailu: pruh vlevo. */
+.current,
+.current:hover {
   background: var(--color-bg-selected);
   box-shadow: inset 3px 0 0 var(--color-primary);
+}
+/* F4: úkol ve výběru. Rámeček nese význam i bez rozlišení barev (WCAG 1.4.1). */
+.picked,
+.picked:hover {
+  background: var(--color-bg-selected);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.current.picked {
+  box-shadow:
+    inset 3px 0 0 var(--color-primary),
+    inset 0 0 0 2px var(--color-primary);
 }
 .dragging {
   opacity: 0.4;

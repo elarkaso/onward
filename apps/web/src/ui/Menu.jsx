@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/no-autofocus -- fokus v dialogu a v přihlášení se řídí záměrně (D2: začíná na „Zrušit“) */
 import { Menu, MenuItem, MenuTrigger, Popover, Separator, Text } from 'react-aria-components';
-import { IconButton } from './Button.jsx';
+import { Button, IconButton } from './Button.jsx';
 import styles from './Menu.module.css';
 import { cx } from './cx.js';
 import { Icon } from './Icon.jsx';
@@ -69,6 +69,24 @@ export function ActionMenu({
   return (
     <MenuTrigger onOpenChange={onOpenChange}>
       <IconButton label={label} icon={icon} size={size} />
+      <Popover placement={placement} className={styles.popover}>
+        <MenuList items={items} label={label} />
+      </Popover>
+    </MenuTrigger>
+  );
+}
+
+/**
+ * F4: menu s textovým tlačítkem (lišta hromadných akcí). `label` je text tlačítka i jméno menu.
+ * @param {{ label: string, items: MenuEntry[], icon?: string,
+ *   placement?: import('react-aria-components').Placement, isDisabled?: boolean }} props
+ */
+export function ButtonMenu({ label, items, icon, placement = 'bottom start', isDisabled }) {
+  return (
+    <MenuTrigger>
+      <Button icon={icon} isDisabled={isDisabled}>
+        {label}
+      </Button>
       <Popover placement={placement} className={styles.popover}>
         <MenuList items={items} label={label} />
       </Popover>

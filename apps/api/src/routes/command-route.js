@@ -2,7 +2,7 @@ import { LABEL_LIMITS } from '@onward/domain';
 import { runCommand } from '../db/run-command.js';
 import { quotaError } from '../db/usage.js';
 import { clientIdOf } from '../http/client-id.js';
-import { projectIdOf } from '../db/project-state.js';
+import { projectIdOf, projectIdsOf } from '../db/project-state.js';
 
 /**
  * Vytvoří handler, který z HTTP požadavku složí vstup příkazu a spustí ho.
@@ -29,6 +29,9 @@ export function commandHandler(app, type, resolveScope) {
   };
 }
 
+/** F4: dotaz na vybrané úkoly vlastníka pro `projectIdsOf`. */
+const ownerTasks = (input, { ownerId, session }) => ({ ownerId, ids: input.ids, session });
+
 /**
  * Pomocníci pro `resolveScope`: ke kterému projektu dokument patří. Co se z projektu načte,
  * určuje příkaz sám (`commandReads`, TS14).
@@ -48,6 +51,14 @@ export function scopes(db) {
     /** přesun úkolu: zdrojový i cílový projekt */
     taskMove: async (input, ctx) =>
       only(await lookup('tasks', input.id, ctx), await lookup('sections', input.sectionId, ctx)),
+    /** F4: projekty všech vybraných úkolů (doména ověří, že je jeden) */
+    tasks: async (input, ctx) => only(...(await projectIdsOf(db, ownerTasks(input, ctx)))),
+    /** F4: hromadný přesun: projekty vybraných úkolů a cílový projekt */
+    tasksMove: async (input, ctx) =>
+      only(
+        ...(await projectIdsOf(db, ownerTasks(input, ctx))),
+        await lookup('sections', input.sectionId, ctx),
+      ),
     /**
      * F3: projekty s úkoly se štítkem `input.name`. Přejmenování a smazání štítku mění všechny
      * jeho úkoly v jedné transakci; nad `LABEL_LIMITS.renameTasks` úkolů je odmítne dřív, než je

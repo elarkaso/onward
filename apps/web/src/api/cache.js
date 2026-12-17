@@ -38,7 +38,8 @@ export function locateProjectId(queryClient, type, input) {
   if (type === 'section.create') return input.projectId;
   const states = queryClient.getQueriesData({ queryKey: ['project'] });
   const collection = type.startsWith('section.') ? 'sections' : 'tasks';
-  const id = type === 'task.create' ? input.sectionId : input.id;
+  // F4: hromadné příkazy (`ids`) patří projektu vybraných úkolů (doména hlídá, že je jeden).
+  const id = type === 'task.create' ? input.sectionId : (input.id ?? input.ids?.[0]);
   const lookup = type === 'task.create' ? 'sections' : collection;
   for (const [, state] of states) {
     const doc = state?.[lookup]?.get(id);

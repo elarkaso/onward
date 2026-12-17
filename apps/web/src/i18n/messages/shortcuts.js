@@ -23,6 +23,10 @@ export default {
     'shortcuts.row.outdent': 'Vynořit o úroveň',
     'shortcuts.row.moveTo': 'Přesunout do…',
     'shortcuts.row.delete': 'Smazat',
+    'shortcuts.row.selectRange':
+      'Vybrat víc úkolů (také Shift + klik); zkratky a lišta pak jednají na celém výběru',
+    'shortcuts.row.selectToggle': 'Přidat úkol do výběru / odebrat (také Ctrl + klik)',
+    'shortcuts.row.selectAll': 'Vybrat všechny viditelné úkoly',
     'shortcuts.row.undo': 'Zpět (poslední akce)',
     'shortcuts.row.help': 'Tato nápověda',
     'shortcuts.singleKeysOn': 'Jednoklávesové zkratky: zapnuto',
@@ -53,6 +57,10 @@ export default {
     'shortcuts.row.outdent': 'Outdent one level',
     'shortcuts.row.moveTo': 'Move to…',
     'shortcuts.row.delete': 'Delete',
+    'shortcuts.row.selectRange':
+      'Select several tasks (also Shift + click); shortcuts and the bar then act on the whole selection',
+    'shortcuts.row.selectToggle': 'Add the task to the selection / remove it (also Ctrl + click)',
+    'shortcuts.row.selectAll': 'Select all visible tasks',
     'shortcuts.row.undo': 'Undo (last action)',
     'shortcuts.row.help': 'This help',
     'shortcuts.singleKeysOn': 'Single-key shortcuts: on',

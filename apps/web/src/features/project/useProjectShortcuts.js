@@ -1,5 +1,6 @@
 import { childrenOf, stepListTarget, sectionsOf } from '@onward/domain';
 import { useShortcuts } from '../shortcuts/useShortcuts.js';
+import { useSelectionStore } from './selection.js';
 import {
   ROW,
   adjacentRow,
@@ -38,13 +39,21 @@ function focusWhenRendered(taskId, sectionId, frames = 30) {
  * D = nabídka rychlého termínu. Jednoklávesové zkratky vypíná přepínač (WCAG 2.1.4, `useShortcuts`);
  * v archivu nic nedělají.
  *
+ * F4: výběr více úkolů. Shift+↑/↓ rozšíří výběr o sousední řádek, Shift+mezerník přidá nebo
+ * odebere řádek s fokusem, Ctrl+A vybere všechny viditelné řádky, Esc výběr zruší. Je-li
+ * vybraných víc úkolů a řádek s fokusem je mezi nimi, X / mezerník, Delete, 0–3, D a M jednají
+ * na celém výběru (jeden hromadný příkaz).
+ *
  * @param {{ projectId: string, readOnly: boolean, board: boolean, detailOpen: boolean, actions: any,
  *   getState: () => any, run: (type: string, input: any, options?: any) => any,
  *   closeDetail: () => void, openTask: (task: any) => void, openMove: (task: any) => void,
  *   newTask: (sectionId: string | null) => void, setExpanded: (id: string, force?: boolean) => void,
  *   isExpanded: (id: string) => boolean, requestDelete: (task: any) => void,
  *   focusFirstRow: () => HTMLElement | null, startRename: (id: string) => void,
- *   openDue: (task: any, row: HTMLElement) => void }} deps
+ *   openDue: (task: any, row: HTMLElement) => void, getOrder: () => string[],
+ *   bulk: ReturnType<typeof import('./useBulkActions.js').useBulkActions>,
+ *   openMoveSelection: (ids: string[]) => void,
+ *   openDueSelection: (ids: string[], row: HTMLElement) => void }} deps
  */
 export function useProjectShortcuts(deps) {
   const {
@@ -65,7 +74,43 @@ export function useProjectShortcuts(deps) {
     focusFirstRow,
     startRename,
     openDue,
+    getOrder,
+    bulk,
+    openMoveSelection,
+    openDueSelection,
   } = deps;
+
+  /** F4: vybrané úkoly v pořadí řádků, když jich je víc a řádek s fokusem je mezi nimi. */
+  const selectionFor = (row) => {
+    const { ids } = useSelectionStore.getState();
+    const id = rowTaskId(row);
+    if (readOnly || ids.size < 2 || !id || !ids.has(id)) return null;
+    return getOrder().filter((taskId) => ids.has(taskId));
+  };
+
+  /** F4: řádek s fokusem v seznamu projektu (ne v detailu), jen když jde měnit. */
+  const selectableRow = () => {
+    const row = focusedRow();
+    const id = rowTaskId(row);
+    return row && id && !readOnly && getOrder().includes(id) ? { row, id } : null;
+  };
+
+  /** F4: Shift+↑/↓ — fokus na sousední řádek a výběr od kotvy po něj. */
+  const extend = (direction) => () => {
+    const target = selectableRow();
+    if (!target) return false;
+    const selection = useSelectionStore.getState();
+    if (!selection.anchorId || !selection.ids.has(selection.anchorId)) {
+      selection.selectRange(getOrder(), target.id);
+    }
+    const next = adjacentRow(target.row, direction);
+    const nextId = rowTaskId(next);
+    if (next && nextId) {
+      next.focus();
+      useSelectionStore.getState().selectRange(getOrder(), nextId);
+    }
+    return true;
+  };
 
   const task = (row) => {
     const id = rowTaskId(row);
@@ -90,7 +135,9 @@ export function useProjectShortcuts(deps) {
     if (event.key === ' ' && event.target !== row) return false;
     const t = task(row);
     if (!t) return false;
-    actions.complete(t);
+    const picked = selectionFor(row);
+    if (picked) bulk.complete(picked);
+    else actions.complete(t);
     return true;
   };
 
@@ -156,7 +203,9 @@ export function useProjectShortcuts(deps) {
   const priority = (value) => () => {
     const target = editableTask();
     if (!target) return false;
-    actions.setPriority(target.t, value);
+    const picked = selectionFor(target.row);
+    if (picked) bulk.setPriority(picked, value);
+    else actions.setPriority(target.t, value);
     return true;
   };
 
@@ -203,8 +252,26 @@ export function useProjectShortcuts(deps) {
       return true;
     },
     Escape: () => {
+      const selection = useSelectionStore.getState();
+      if (selection.ids.size || selection.selecting) {
+        selection.clear();
+        return true;
+      }
       if (!detailOpen) return false;
       closeDetail();
+      return true;
+    },
+    'Shift+ArrowDown': extend('next'),
+    'Shift+ArrowUp': extend('prev'),
+    'Shift+Space': () => {
+      const target = selectableRow();
+      if (!target) return false;
+      useSelectionStore.getState().toggle(target.id);
+      return true;
+    },
+    '$mod+a': () => {
+      if (!selectableRow()) return false;
+      useSelectionStore.getState().selectAll(getOrder());
       return true;
     },
     'Alt+ArrowUp': step('up'),
@@ -217,7 +284,9 @@ export function useProjectShortcuts(deps) {
       const row = focusedRow();
       const t = row && task(row);
       if (!t || readOnly) return false;
-      openMove(t);
+      const picked = selectionFor(row);
+      if (picked) openMoveSelection(picked);
+      else openMove(t);
       return true;
     },
     F2: () => {
@@ -233,14 +302,18 @@ export function useProjectShortcuts(deps) {
     d: () => {
       const target = editableTask();
       if (!target) return false;
-      openDue(target.t, target.row);
+      const picked = selectionFor(target.row);
+      if (picked) openDueSelection(picked, target.row);
+      else openDue(target.t, target.row);
       return true;
     },
     Delete: () => {
       const row = focusedRow();
       const t = row && task(row);
       if (!t || readOnly) return false;
-      requestDelete(t);
+      const picked = selectionFor(row);
+      if (picked) bulk.remove(picked);
+      else requestDelete(t);
       return true;
     },
   });

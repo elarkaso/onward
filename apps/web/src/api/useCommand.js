@@ -273,6 +273,9 @@ export async function reapplyCommands(queryClient, commands) {
   }
 }
 
+/** F2, F4: příkazy, které mohou splnit výskyt opakovaného úkolu (místní dnešek zařízení). */
+const WITH_TODAY = new Set(['task.complete', 'task.move', 'task.completeMany', 'task.moveMany']);
+
 /**
  * Spustí příkaz: okamžitě ho provede nad cache (optimisticky) a zařadí k odeslání.
  * Mutace jednoho projektu odcházejí v pořadí (`scope`). Bez sítě čekají ve frontě
@@ -293,7 +296,7 @@ export function runCommand(queryClient, type, rawInput, options = {}) {
   try {
     // F2: dokončení opakovaného úkolu počítá další termín od „dneška“ zařízení. Datum se doplní
     // tady, v okamžiku akce: optimistický běh i server (i příkaz z fronty offline) počítají totéž.
-    if ((type === 'task.complete' || type === 'task.move') && rawInput?.today === undefined) {
+    if (WITH_TODAY.has(type) && rawInput?.today === undefined) {
       rawInput = { ...rawInput, today: localDateString() };
     }
     input = parseInput(type, rawInput); // neplatný vstup se nikam nezařadí
